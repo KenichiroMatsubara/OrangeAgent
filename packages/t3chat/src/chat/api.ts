@@ -112,10 +112,10 @@ export interface ChatTransport {
   /** Remembers the level of effort chosen, for the next message and the next screen. */
   chooseEffort?(effort: ModelEffort): void;
   /**
-   * Saves a file of the conversation to Drive: in a folder the person chooses when `choose`, or in
-   * the default one. Resolves with where it was saved, or null when the person chose nothing.
+   * Saves a file of the conversation to Drive, in a folder the person chooses each time; there is no
+   * default folder. Resolves with where it was saved, or null when the person chose no folder.
    */
-  saveToDrive?(fileId: string, choose: boolean): Promise<{ readonly url: string } | null>;
+  saveToDrive?(fileId: string): Promise<{ readonly url: string } | null>;
   /** Lets the person choose files in Drive and resolves with them, to attach as files from their computer; none when they chose nothing. */
   pickDriveFiles?(): Promise<ReadonlyArray<File>>;
   /** Where each attachment of a message can be read, by its id, when the transport knows. */

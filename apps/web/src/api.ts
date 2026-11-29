@@ -355,7 +355,7 @@ export const api = {
   chatCapabilities: (accountId: string): Promise<ChatCapabilities> => request(account(accountId, '/chat-capabilities')),
   /** What Google Picker is opened with, or null where it is not configured. */
   chatDrivePicker: (accountId: string): Promise<ChatDrivePicker | null> => post(account(accountId, '/chat-drive-picker')),
-  /** Saves a file of a conversation to Drive, in the folder chosen or in AI に聞く. */
+  /** Saves a file of a conversation to Drive, in the folder chosen with Google Picker. */
   saveChatFileToDrive: (accountId: string, threadId: string, fileId: string, input: ChatDriveSave): Promise<ChatDriveSaved> =>
     post(account(accountId, `/chat-threads/${segment(threadId)}/files/${segment(fileId)}/drive`), input),
   /** A Drive file a member picked, as the file itself, to attach to a message. */
