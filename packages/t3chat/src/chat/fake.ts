@@ -632,10 +632,10 @@ export const createFakeTransport = (options: FakeTransportOptions = {}): ChatTra
 
   const fork = async (): Promise<string> => FAKE_FORK_ID;
 
-  // The sample's Drive saves into a folder of its own after a moment, and its Picker hands over one file.
-  const saveToDrive = async (fileId: string, choose: boolean): Promise<{ readonly url: string }> => {
+  // The sample's Drive saves into the folder chosen after a moment, and its Picker hands over one file.
+  const saveToDrive = async (fileId: string): Promise<{ readonly url: string }> => {
     await new Promise((done) => setTimeout(done, 600 * pace));
-    return { url: `https://drive.google.com/drive/folders/${choose ? 'chosen' : 'ai-ni-kiku'}?file=${encodeURIComponent(fileId)}` };
+    return { url: `https://drive.google.com/drive/folders/chosen?file=${encodeURIComponent(fileId)}` };
   };
   const pickDriveFiles = async (): Promise<ReadonlyArray<File>> =>
     [new File([pdfText(['Minutes, November 2026', 'Weekly meeting moved to Thursday 15:00'])], '11月の議事録.pdf', { type: 'application/pdf' })];

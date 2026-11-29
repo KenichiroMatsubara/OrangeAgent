@@ -2,7 +2,7 @@ import { CHAT_MODE_LABELS, CHAT_THREAD_FORM, isChatApproval, isChatDelivery, isC
 
 import { aiConnection, requiredAiConnection, withModel, type AiConnection } from '../ai';
 import { modelEfforts } from '../effort';
-import { CHAT_DRIVE_FOLDER_NAME, DRIVE_ID, pickedDriveFiles, pickerConfigured, PICKER_SCOPES, PickedFileRefused, uploadFileToDrive } from '../chat-drive';
+import { DRIVE_ID, pickedDriveFiles, pickerConfigured, PICKER_SCOPES, PickedFileRefused, uploadFileToDrive } from '../chat-drive';
 import { readChatUploads } from '../chat-store';
 import { now } from '../clock';
 import type { Forked } from '../conversation';
@@ -415,20 +415,20 @@ export const threadRoutes = (providers: Providers) => {
   }));
 
   /**
-   * Saves a file of the conversation to the Automation Inbox's Drive: in the
-   * folder the member chose with Google Picker, or, without one, in OrangeAgent's
-   * AI に聞く folder at the top of My Drive.
+   * Saves a file of the conversation to the Automation Inbox's Drive, in the
+   * folder the member chose with Google Picker. There is no default folder:
+   * without one chosen, nothing is saved.
    */
   routes.post('/organizations/:accountId/chat-threads/:threadId/files/:fileId/drive', accountRoute<Partial<ChatDriveSave>>(async (request): Promise<ChatDriveSaved> => {
-    const folderId = typeof request.body.folderId === 'string' ? request.body.folderId.trim() : undefined;
-    if (folderId !== undefined && !DRIVE_ID.test(folderId)) throw invalid('保存先のフォルダを読み取れませんでした。');
+    const folderId = typeof request.body.folderId === 'string' ? request.body.folderId.trim() : '';
+    if (!folderId) throw invalid('保存先のフォルダを選んでください。');
+    if (!DRIVE_ID.test(folderId)) throw invalid('保存先のフォルダを読み取れませんでした。');
     const { env, accountId, database, key, params } = request;
     const file = await readFile({ database, bucket: env.RECOVERY_RECEIPTS, key, threadId: params.threadId ?? '', fileId: params.fileId ?? '' });
     if (!file) throw notFound('このファイルは見つかりませんでした。');
     if (!await hasAutomationInbox(database)) throw invalid('Drive に保存するには、「接続」でメールボックスを接続してください。');
     const { accessToken } = await openInbox({ env, accountId, database, google: providers.google });
-    const folder = folderId ?? await providers.google.drive.ensureFolderPath(accessToken, [CHAT_DRIVE_FOLDER_NAME]);
-    const saved = await uploadFileToDrive({ file, folderId: folder, google: providers.google, accessToken: async () => accessToken });
+    const saved = await uploadFileToDrive({ file, folderId, google: providers.google, accessToken: async () => accessToken });
     return { fileId: saved.driveFileId, url: saved.url };
   }));
 

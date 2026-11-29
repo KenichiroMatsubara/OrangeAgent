@@ -499,7 +499,7 @@ describe('the Operator Chat routes', () => {
     expect((await picker.json() as { data: ChatDrivePicker | null }).data).toMatchObject({ apiKey: 'picker-key', appId: '1234567890', accessToken: expect.any(String) });
   });
 
-  it('saves a file of the conversation to the folder the member chose, or to AI に聞く', async () => {
+  it('saves a file of the conversation only to the folder the member chose, and makes no folder of its own', async () => {
     fixture = await createAutomationTestApp();
     const thread = await create(fixture);
     await fixture.r2.bucket.put('chat-files/organization-1/sheet', new TextEncoder().encode('xlsx'));
@@ -509,16 +509,18 @@ describe('the Operator Chat routes', () => {
     );
     const save = (body: unknown, fileId = 'sheet') => drive.fetch(fixture!.jsonRequest(`${base}/${thread.id}/files/${fileId}/drive`, body), fixture!.environment);
 
+    const before = providers.google.drive.files.length;
     const chosen = await save({ folderId: 'folder-chosen-123' });
-    const default_ = await save({});
+    const none = await save({});
     const bad = await save({ folderId: 'no/such' });
-    const missing = await save({}, 'nothing');
+    const missing = await save({ folderId: 'folder-chosen-123' }, 'nothing');
 
     expect((await chosen.json() as { data: ChatDriveSaved }).data).toMatchObject({ url: expect.stringContaining('drive.example') });
-    expect(default_.status).toBe(200);
+    expect(none.status).toBe(400);
     expect(bad.status).toBe(400);
     expect(missing.status).toBe(404);
-    expect(providers.google.drive.files.slice(-2).map((file) => [file.filename, file.folderId])).toEqual([['予定.xlsx', 'folder-chosen-123'], ['予定.xlsx', 'folder:AI に聞く']]);
+    expect(providers.google.drive.files.slice(before).map((file) => [file.filename, file.folderId])).toEqual([['予定.xlsx', 'folder-chosen-123']]);
+    expect(providers.google.drive.folders).not.toContain('folder:AI に聞く');
   });
 
   it('hands the composer a Drive file the member picked as the file itself, a Google document as its export', async () => {

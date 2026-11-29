@@ -1041,12 +1041,12 @@ describe('what the chat shows', () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     render(<ChatSurface threadId={THREAD_ID} transport={transport} />);
 
-    const choose = await screen.findByRole('button', { name: '請求一覧.pdf の保存先を選ぶ' }, { timeout: 10_000 });
+    const choose = await screen.findByRole('button', { name: '請求一覧.pdf の保存先を選んで Drive に保存' }, { timeout: 10_000 });
     await act(async () => {
       await user.click(choose);
     });
 
-    await waitFor(() => expect(saveToDrive).toHaveBeenCalledWith('pdf-1', true));
+    await waitFor(() => expect(saveToDrive).toHaveBeenCalledWith('pdf-1'));
     const link = await screen.findByRole('link', { name: 'Drive で開く' });
     expect(link.getAttribute('href')).toBe('https://drive.google.com/file/d/saved');
   }, 30_000);

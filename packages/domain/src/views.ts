@@ -804,9 +804,9 @@ export interface ChatDrivePicker {
   accessToken: string;
 }
 
-/** Saving a file of a conversation to Drive: in the folder chosen with Google Picker, or, without one, in OrangeAgent's AI に聞く folder. */
+/** Saving a file of a conversation to Drive, in the folder the person chose with Google Picker; there is no default folder. */
 export interface ChatDriveSave {
-  folderId?: string;
+  folderId: string;
 }
 
 /** Where a file of a conversation was saved in Drive. */

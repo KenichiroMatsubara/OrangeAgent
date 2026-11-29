@@ -329,8 +329,8 @@ function Conversation({ threadId, transport, onOpenThread, onTitle, onManageMode
     };
   }, [completedRunId, threadId, transport]);
   const fileCommands = useMemo<FileCommands>(() => ({
-    saveToDrive: transport.saveToDrive ? (fileId, choose) => transport.saveToDrive?.(fileId, choose) ?? Promise.resolve(null) : null,
-    chooseFolder: drivePicker,
+    // Without Google Picker no folder can be chosen, so a file is not saved to Drive at all.
+    saveToDrive: transport.saveToDrive && drivePicker ? (fileId) => transport.saveToDrive?.(fileId) ?? Promise.resolve(null) : null,
   }), [transport, drivePicker]);
   const runtimeMode = projection?.thread.runtimeMode ?? 'approval-required';
   // Until the server says which modes it offers, the composer offers only the one the conversation is in.
