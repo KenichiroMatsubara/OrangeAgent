@@ -42,7 +42,7 @@ import type { ChatFileAttachment, ChatMessage } from '~/types';
 
 import type { ChatDecision, ChatMode, ChatQueueChange, ChatSurfaceProps, ChatTransport } from './api.ts';
 import { COMPOSER_FIXED, ENVIRONMENT_ID, failed, NO_MODEL, noop, useModelChoices, writtenText } from './composer.tsx';
-import { FileContext, type FileCommands } from './files.tsx';
+import { FileContext, FilePreview, type FileCommands, opensInBrowser, type PreviewedFile, saveFile } from './files.tsx';
 import { ChatFrame } from './frame.tsx';
 import { offerSuggestion } from './suggestion.ts';
 import { chatModeOf, runtimeModeOf } from './modes.ts';
@@ -58,15 +58,16 @@ const NO_ATTACHMENT_URLS: ReadonlyMap<string, string> = new Map();
 
 
 /** Opens a person's or an answer's file where the transport serves it: a PDF in the browser, anything else saved, as the server says. */
-const openFile = (url: string | undefined, file: ChatFileAttachment, download: boolean): void => {
-  if (url === undefined) return;
+/** A sent file where the Worker serves it, for its preview or for saving it. */
+const servedFile = (url: string | undefined, file: ChatFileAttachment): PreviewedFile | null =>
+  url === undefined ? null : { name: file.name, mimeType: file.mimeType, sizeBytes: file.sizeBytes, url };
+
+/** A PDF opens in the browser, which shows it on a phone too. */
+const openInBrowser = (file: PreviewedFile): void => {
   const link = document.createElement('a');
-  link.href = url;
-  if (download) link.download = file.name;
-  else {
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-  }
+  link.href = file.url;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
   link.click();
 };
 
@@ -230,6 +231,8 @@ function Conversation({ threadId, transport, onOpenThread, onTitle, onManageMode
   const [editing, setEditing] = useState<RunId | null>(null);
   // A picture opened full size, from a message or an answer.
   const [expanded, setExpanded] = useState<ExpandedImagePreview | null>(null);
+  // A sent file opened in its preview.
+  const [previewed, setPreviewed] = useState<PreviewedFile | null>(null);
   // The subagent whose own conversation is open, by that conversation's id.
   const [openedThread, setOpenedThread] = useState<ThreadId | null>(null);
   const wide = useMediaQuery('(min-width: 768px)');
@@ -498,8 +501,16 @@ function Conversation({ threadId, transport, onOpenThread, onTitle, onManageMode
           onForkFromRun={forkFromRun}
           isRevertingCheckpoint={rewinding !== null}
           onImageExpand={setExpanded}
-          onFileOpen={(file) => openFile(attachmentUrls.get(file.id), file, false)}
-          onFileDownload={(file) => openFile(attachmentUrls.get(file.id), file, true)}
+          onFileOpen={(file) => {
+            const served = servedFile(attachmentUrls.get(file.id), file);
+            if (served === null) return;
+            if (opensInBrowser(served)) openInBrowser(served);
+            else setPreviewed(served);
+          }}
+          onFileDownload={(file) => {
+            const served = servedFile(attachmentUrls.get(file.id), file);
+            if (served !== null) void saveFile(served).catch(() => openInBrowser(served));
+          }}
           activeThreadEnvironmentId={ENVIRONMENT_ID}
           markdownCwd={undefined}
           resolvedTheme="light"
@@ -617,6 +628,7 @@ function Conversation({ threadId, transport, onOpenThread, onTitle, onManageMode
         />
       )}
       {expanded === null ? null : <ExpandedImageDialog preview={expanded} onClose={() => setExpanded(null)} />}
+      <FilePreview file={previewed} origin="送ったファイル" onClose={() => setPreviewed(null)} />
     </div>
     </FileContext>
   );
