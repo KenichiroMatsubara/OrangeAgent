@@ -1,5 +1,6 @@
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import ExcelJS from 'exceljs';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 // t3code's i18n runs in the browser build only; Node would resolve its server entry.
@@ -591,7 +592,7 @@ describe('what the chat shows', () => {
     await waitFor(() => expect(spacer()).toBe('237px'));
   }, 30_000);
 
-  it('shows the pictures an answer wrote inline, opening full size, and its other files as links by name', async () => {
+  it('shows the pictures an answer wrote inline, opening full size, a PDF as a link, and its other files as buttons that open a preview', async () => {
     const answered: DomainEvent[] = [
       event('run.created', run('running')),
       event('turn-item.updated', userItem('請求をまとめて')),
@@ -615,8 +616,8 @@ describe('what the chat shows', () => {
     expect(pdf.getAttribute('href')).toBe('https://orangeagent.test/files/pdf-1');
     expect(pdf.getAttribute('target')).toBe('_blank');
     expect(pdf.textContent).toContain('PDF · 60.4 KB');
-    const csv = screen.getByRole('link', { name: /請求\.csv/u });
-    expect(csv.getAttribute('download')).toBe('請求.csv');
+    expect(screen.queryByRole('link', { name: /請求\.csv/u })).toBeNull();
+    expect(screen.getByRole('button', { name: '請求.csv をダウンロード' })).not.toBeNull();
     expect(document.body.textContent).not.toContain('(empty response)');
 
     await act(async () => {
@@ -624,6 +625,64 @@ describe('what the chat shows', () => {
     });
     const dialog = await screen.findByRole('dialog');
     expect(dialog.querySelector('img')?.getAttribute('src')).toBe('https://orangeagent.test/files/chart-1');
+  }, 30_000);
+
+  it('opens an answer\'s workbook in a preview that shows its cells, read from where the Worker serves it', async () => {
+    const answered: DomainEvent[] = [
+      event('run.created', run('running')),
+      event('turn-item.updated', userItem('登録用紙にまとめて')),
+      event('turn-item.updated', {
+        ...item, id: ids.item('answer-1'), ordinal: 1, status: 'completed', type: 'assistant_message', messageId: ids.message('answer-1'), text: 'まとめました。', streaming: false,
+        attachments: [{ type: 'file', id: ids.attachment('csv-1'), name: '登録用紙.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', sizeBytes: 10_162 }],
+      } as TurnItem),
+      event('run.updated', { ...run('running'), status: 'completed', completedAt: utc(AT + 2_000) }),
+    ];
+    const workbook = new ExcelJS.Workbook();
+    workbook.addWorksheet('登録用紙').getRow(1).values = ['酒井 英二', 'さかい えいじ'];
+    const bytes = new Uint8Array(await workbook.xlsx.writeBuffer());
+    const fetched = vi.fn(async () => new Response(bytes, { headers: { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' } }));
+    vi.stubGlobal('fetch', fetched);
+    // jsdom's Blob is not the one Node's URL.createObjectURL takes; the preview reads the file back by this URL, which the stubbed fetch serves.
+    vi.stubGlobal('URL', class extends URL {
+      static override createObjectURL(): string {
+        return 'blob:workbook';
+      }
+
+      static override revokeObjectURL(): void {}
+    });
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    render(<ChatSurface threadId={THREAD_ID} transport={transportOf(answered)} />);
+
+    await act(async () => {
+      await user.click(await screen.findByRole('button', { name: /^登録用紙\.xlsx.*開く$/u }, { timeout: 10_000 }));
+    });
+
+    const dialog = await screen.findByRole('dialog');
+    expect(fetched).toHaveBeenCalledWith('https://orangeagent.test/files/csv-1', { credentials: 'include' });
+    await waitFor(() => expect(dialog.querySelector('[data-office-sheet="登録用紙"]')?.textContent).toContain('さかい えいじ'), { timeout: 10_000 });
+    expect(dialog.textContent).toContain('答えのファイル');
+  }, 30_000);
+
+  it('shows a file an answer wrote between its calls under the words it ended with, not on a row of its own', async () => {
+    const answered: DomainEvent[] = [
+      event('run.created', run('running')),
+      event('turn-item.updated', userItem('登録用紙にまとめて')),
+      event('turn-item.updated', { ...item, id: ids.item('answer-1'), ordinal: 1, status: 'completed', type: 'assistant_message', messageId: ids.message('answer-1'), text: 'メールを探します。', streaming: false } as TurnItem),
+      event('turn-item.updated', {
+        ...item, id: ids.item('answer-2'), ordinal: 2, status: 'completed', type: 'assistant_message', messageId: ids.message('answer-2'), text: '', streaming: false,
+        attachments: [{ type: 'file', id: ids.attachment('csv-1'), name: '登録用紙.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', sizeBytes: 10_162 }],
+      } as TurnItem),
+      event('turn-item.updated', { ...item, id: ids.item('answer-3'), ordinal: 3, status: 'completed', type: 'assistant_message', messageId: ids.message('answer-3'), text: '登録用紙を作りました。', streaming: false } as TurnItem),
+      event('run.updated', { ...run('running'), status: 'completed', completedAt: utc(AT + 2_000) }),
+    ];
+    const { container } = render(<ChatSurface threadId={THREAD_ID} transport={transportOf(answered)} />);
+
+    await screen.findByText('登録用紙を作りました。', {}, { timeout: 10_000 });
+    const files = container.querySelectorAll('[data-answer-files="true"]');
+    expect(files).toHaveLength(1);
+    const last = screen.getByText('登録用紙を作りました。').closest('[data-timeline-row-kind]') ?? screen.getByText('登録用紙を作りました。').parentElement?.parentElement?.parentElement;
+    expect(last?.parentElement?.textContent).toContain('登録用紙.xlsx');
+    expect(document.body.textContent?.indexOf('登録用紙.xlsx')).toBeGreaterThan(document.body.textContent?.indexOf('登録用紙を作りました。') ?? Infinity);
   }, 30_000);
 
   it('names each call in words and opens it to its arguments, its own name, and, when it failed, why, as an error', async () => {

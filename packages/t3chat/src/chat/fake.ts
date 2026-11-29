@@ -31,6 +31,7 @@ import {
   TurnItemId,
 } from '@t3tools/contracts';
 import * as DateTime from 'effect/DateTime';
+import { strToU8, zipSync } from 'fflate';
 
 import { callPreview, toolLabel, type PreviewEvent } from '@mail/domain';
 
@@ -101,6 +102,33 @@ const pdfUrl = (): string => {
   return typeof URL.createObjectURL === 'function'
     ? URL.createObjectURL(new Blob([text], { type: 'application/pdf' }))
     : `data:application/pdf;base64,${btoa(text)}`;
+};
+
+/** The invoices as a workbook, built here so the preview has one to show: a merged title, numbers and a second sheet. */
+const workbookUrl = (): string => {
+  const part = (body: string): Uint8Array => strToU8(`<?xml version="1.0" encoding="UTF-8"?>${body}`);
+  const main = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+  const strings = ['10月の請求', '取引先', '金額', '状態', '株式会社ミナト', '未払い', '青葉デザイン', '支払済', '北斗システム', '合計'];
+  const cell = (reference: string, value: string | number, style = 0): string =>
+    typeof value === 'number' ? `<c r="${reference}" s="${style}"><v>${value}</v></c>` : `<c r="${reference}" t="s"><v>${strings.indexOf(value)}</v></c>`;
+  const rows = [
+    ['10月の請求'],
+    ['取引先', '金額', '状態'],
+    ['株式会社ミナト', 88_000, '未払い'],
+    ['青葉デザイン', 52_800, '支払済'],
+    ['北斗システム', 44_000, '支払済'],
+  ].map((row, index) => `<row r="${index + 1}">${row.map((value, column) => cell(`${'ABC'[column]}${index + 1}`, value, 1)).join('')}</row>`).join('');
+  const bytes = zipSync({
+    '[Content_Types].xml': part('<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>'),
+    'xl/workbook.xml': part(`<workbook ${main}><sheets><sheet name="請求" sheetId="1" r:id="rId1"/><sheet name="集計" sheetId="2" r:id="rId2"/></sheets></workbook>`),
+    'xl/_rels/workbook.xml.rels': part('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="worksheet" Target="worksheets/sheet2.xml"/></Relationships>'),
+    'xl/sharedStrings.xml': part(`<sst ${main}>${strings.map((each) => `<si><t>${each}</t></si>`).join('')}</sst>`),
+    'xl/styles.xml': part(`<styleSheet ${main}><cellXfs><xf numFmtId="0"/><xf numFmtId="3"/></cellXfs></styleSheet>`),
+    'xl/worksheets/sheet1.xml': part(`<worksheet ${main}><cols><col min="1" max="1" width="18"/><col min="2" max="3" width="12"/></cols><sheetData>${rows}</sheetData><mergeCells><mergeCell ref="A1:C1"/></mergeCells></worksheet>`),
+    'xl/worksheets/sheet2.xml': part(`<worksheet ${main}><sheetData><row r="1">${cell('A1', '合計')}${cell('B1', 184_800, 1)}</row></sheetData></worksheet>`),
+  });
+  const type = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  return typeof URL.createObjectURL === 'function' ? URL.createObjectURL(new Blob([bytes], { type })) : `data:${type};base64,`;
 };
 
 const base = (id: string, run: RunId, start: number, end: number | null, status: Status) => ({
@@ -233,6 +261,7 @@ const T2_ASSISTANT: AssistantItem = {
   attachments: [
     { type: 'image', id: ChatAttachmentId.make('att-chart'), name: '10月の請求内訳.png', mimeType: 'image/png', sizeBytes: 23_404 },
     { type: 'file', id: ChatAttachmentId.make('att-invoices'), name: '10月請求一覧.pdf', mimeType: 'application/pdf', sizeBytes: 61_877 },
+    { type: 'file', id: ChatAttachmentId.make('att-workbook'), name: '10月請求一覧.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', sizeBytes: 2_310 },
   ],
 };
 /** The event the change names, as OrangeAgent recorded it. */
@@ -629,6 +658,6 @@ export const createFakeTransport = (options: FakeTransportOptions = {}): ChatTra
     chooseModel: (model) => {
       chosen = model;
     },
-    attachmentUrls: new Map([['att-seikyusho', IMAGE], ['att-chart', CHART], ['att-invoices', pdfUrl()]]),
+    attachmentUrls: new Map([['att-seikyusho', IMAGE], ['att-chart', CHART], ['att-invoices', pdfUrl()], ['att-workbook', workbookUrl()]]),
   };
 };
