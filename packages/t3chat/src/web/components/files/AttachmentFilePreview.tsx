@@ -35,6 +35,7 @@ import { namedClipboardTarget, useCopyToClipboard } from "~/hooks/useCopyToClipb
 import { useClientSettings } from "~/hooks/useSettings";
 import { cn } from "~/lib/utils";
 
+import { OfficeViewer } from "@t3tools/chat/viewer.tsx";
 import { PreviewImage } from "./PreviewImage";
 import { AudioPreview } from "./AudioPreview";
 import { BrowserDocumentFrame } from "./BrowserDocumentFrame";
@@ -294,6 +295,9 @@ export function AttachmentFilePreview(props: {
     ) : (
       <ReadOnlySourcePreview name={props.name} text={content.text} wordWrap={wordWrap} />
     )
+  ) : kind === "xlsx" || kind === "docx" || kind === "pptx" ? (
+    // OrangeAgent: t3code's Office viewers were left out; this reads a file's cells and text.
+    <OfficeViewer url={url} kind={kind} />
   ) : kind === "pdf" || kind === "html" ? (
     <BrowserDocumentFrame
       src={url}
