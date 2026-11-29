@@ -642,6 +642,14 @@ describe('what the chat shows', () => {
     const bytes = new Uint8Array(await workbook.xlsx.writeBuffer());
     const fetched = vi.fn(async () => new Response(bytes, { headers: { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' } }));
     vi.stubGlobal('fetch', fetched);
+    // jsdom's Blob is not the one Node's URL.createObjectURL takes; the preview reads the file back by this URL, which the stubbed fetch serves.
+    vi.stubGlobal('URL', class extends URL {
+      static override createObjectURL(): string {
+        return 'blob:workbook';
+      }
+
+      static override revokeObjectURL(): void {}
+    });
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     render(<ChatSurface threadId={THREAD_ID} transport={transportOf(answered)} />);
 
