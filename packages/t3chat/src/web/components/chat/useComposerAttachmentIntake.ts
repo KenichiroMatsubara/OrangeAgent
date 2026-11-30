@@ -130,7 +130,8 @@ export function useComposerAttachmentIntake(input: {
       readonly skipImageInlineChip?: boolean;
     },
   ): Promise<boolean> => {
-    if (!activeThreadId || files.length === 0 || isRevertingCheckpointRef.current) return false;
+    // OrangeAgent: the box a conversation starts from has none yet; its draft holds what is attached until it is sent.
+    if (files.length === 0 || isRevertingCheckpointRef.current) return false;
     if (
       pendingUserInputs.length > 0 &&
       (!supportsQuestionAttachments ||
@@ -473,7 +474,6 @@ export function useComposerAttachmentIntake(input: {
     }
 
     const canStageAttachment =
-      Boolean(activeThreadId) &&
       !isRevertingCheckpointRef.current &&
       questionCanAttach &&
       hasAttachmentSlot;
