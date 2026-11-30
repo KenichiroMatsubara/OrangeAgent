@@ -769,7 +769,7 @@ const table: { [K in Method]: Row<K> } = {
     kind: 'json', route: 'POST /api/organizations/:accountId/chat-drive-picker', call: (c) => c.chatDrivePicker(A),
     sends: { method: 'POST', path: '/api/organizations/org-1/chat-drive-picker' }, data: { apiKey: 'key', appId: '1234567890', accessToken: 'token' },
   },
-  // Reads `folderId`; without one, the file goes into AI に聞く.
+  // Reads `folderId`, which is required: there is no default folder.
   saveChatFileToDrive: {
     kind: 'json', route: 'POST /api/organizations/:accountId/chat-threads/:threadId/files/:fileId/drive',
     call: (c) => c.saveChatFileToDrive(A, 'thread-1', 'file-1', { folderId: 'folder-chosen-1' }),
