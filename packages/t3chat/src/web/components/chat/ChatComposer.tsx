@@ -2217,7 +2217,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     }
     // Sending now would leave a still-compressing image out of the turn, so wait for it.
     if (
-      activeThreadId &&
       submitAfterPreparingImages(() => submitComposerRef.current(dispatchMode, submissionIntent))
     ) {
       event?.preventDefault();
@@ -2852,7 +2851,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     if (
       folders.length > 0 ||
       (!pastedContext &&
-        activeThreadId &&
         files.length > 0 &&
         shouldHandleComposerAttachmentPaste({ files, plainText, bypassAutoAttachment }))
     ) {
