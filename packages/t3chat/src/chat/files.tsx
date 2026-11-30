@@ -4,10 +4,10 @@
  * (`attachments`, apps/worker/src/timeline.ts), each read where the transport says. A picture
  * shows inline and opens full size; a PDF opens in the browser; any other file opens in a preview
  * (`FilePreview`), which shows a workbook's sheets, a document's text, a CSV as a table, and saves
- * the file. Each can be saved to the device, and to Drive, in OrangeAgent's AI に聞く folder or,
- * where Google Picker is configured, a folder the member chooses.
+ * the file. Each can be saved to the device and, where Google Picker is configured, to Drive, in a
+ * folder the member chooses each time. There is no default folder in Drive.
  */
-import { CloudUploadIcon, DownloadIcon, ExternalLinkIcon, FileTextIcon, FolderOpenIcon } from 'lucide-react';
+import { CloudUploadIcon, DownloadIcon, ExternalLinkIcon, FileTextIcon } from 'lucide-react';
 import { createContext, type ReactElement, use, useEffect, useState } from 'react';
 
 import type { ExpandedImagePreview } from '~/components/chat/ExpandedImagePreview';
@@ -25,19 +25,17 @@ const kindOf = (file: ChatFileAttachment): string => {
 
 /** What an answer's files can be done with beyond opening them, which ChatSurface fills from its transport. */
 export interface FileCommands {
-  /** Saves a file to Drive, in a folder chosen with Google Picker when `choose`; resolves with where, or null when nothing was saved. */
-  readonly saveToDrive: ((fileId: string, choose: boolean) => Promise<{ readonly url: string } | null>) | null;
-  /** Whether a folder can be chosen; otherwise a file is saved in AI に聞く. */
-  readonly chooseFolder: boolean;
+  /** Saves a file to Drive, in a folder chosen with Google Picker; resolves with where, or null when no folder was chosen. Null where no folder can be chosen. */
+  readonly saveToDrive: ((fileId: string) => Promise<{ readonly url: string } | null>) | null;
 }
 
-export const FileContext = createContext<FileCommands>({ saveToDrive: null, chooseFolder: false });
+export const FileContext = createContext<FileCommands>({ saveToDrive: null });
 
 type Saving = { readonly state: 'idle' } | { readonly state: 'saving' } | { readonly state: 'saved'; readonly url: string } | { readonly state: 'failed'; readonly message: string };
 
-/** Saving one file to Drive: 「Drive に保存」, 「保存先を選ぶ」 where a folder can be chosen, and, once saved, a link to it there. */
+/** Saving one file to Drive: 「Drive に保存…」 asks for the folder each time, and, once saved, a link to it there. */
 function DriveSave({ fileId, name }: { readonly fileId: string; readonly name: string }): ReactElement | null {
-  const { saveToDrive, chooseFolder } = use(FileContext);
+  const { saveToDrive } = use(FileContext);
   const [saving, setSaving] = useState<Saving>({ state: 'idle' });
   if (saveToDrive === null) return null;
   if (saving.state === 'saved') {
@@ -47,9 +45,9 @@ function DriveSave({ fileId, name }: { readonly fileId: string; readonly name: s
       </a>
     );
   }
-  const save = (choose: boolean): void => {
+  const save = (): void => {
     setSaving({ state: 'saving' });
-    saveToDrive(fileId, choose).then(
+    saveToDrive(fileId).then(
       (saved) => setSaving(saved ? { state: 'saved', url: saved.url } : { state: 'idle' }),
       (error: unknown) => setSaving({ state: 'failed', message: error instanceof Error ? error.message : 'Drive に保存できませんでした。' }),
     );
@@ -58,14 +56,9 @@ function DriveSave({ fileId, name }: { readonly fileId: string; readonly name: s
   const button = 'inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-60';
   return (
     <span className="inline-flex flex-wrap items-center gap-1" data-drive-save={fileId}>
-      <button type="button" className={button} disabled={busy} onClick={() => save(false)} aria-label={`${name} を Drive に保存`}>
-        <CloudUploadIcon aria-hidden className="size-3.5" />{busy ? '保存しています…' : 'Drive に保存'}
+      <button type="button" className={button} disabled={busy} onClick={save} aria-label={`${name} の保存先を選んで Drive に保存`}>
+        <CloudUploadIcon aria-hidden className="size-3.5" />{busy ? '保存しています…' : 'Drive に保存…'}
       </button>
-      {chooseFolder ? (
-        <button type="button" className={button} disabled={busy} onClick={() => save(true)} aria-label={`${name} の保存先を選ぶ`}>
-          <FolderOpenIcon aria-hidden className="size-3.5" />保存先を選ぶ
-        </button>
-      ) : null}
       {saving.state === 'failed' ? <span role="alert" className="text-xs text-destructive-foreground">{saving.message}</span> : null}
     </span>
   );

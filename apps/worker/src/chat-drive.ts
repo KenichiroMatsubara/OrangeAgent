@@ -11,16 +11,13 @@ import { renderPdfWithOffice } from './microsoft';
 import type { GoogleProvider } from './providers';
 import type { Bindings } from './types';
 
-/** The folder at the top of My Drive a file a member saves from a conversation goes in when they choose none. */
-export const CHAT_DRIVE_FOLDER_NAME = 'AI に聞く';
-
 /** The one scope a token handed to the browser for Google Picker carries. */
 export const PICKER_SCOPES: readonly string[] = ['https://www.googleapis.com/auth/drive.file'];
 
 /** A Drive file or folder id as Google Picker hands it over. */
 export const DRIVE_ID = /^[A-Za-z0-9_-]{10,200}$/u;
 
-/** Whether Google Picker is configured, without which no Drive file is attached and a file is saved into the AI に聞く folder. */
+/** Whether Google Picker is configured, without which no Drive file is attached and no file of a conversation is saved to Drive. */
 export const pickerConfigured = (env: Bindings): boolean => Boolean(env.GOOGLE_PICKER_API_KEY?.trim() && env.GOOGLE_PICKER_APP_ID?.trim());
 
 /**

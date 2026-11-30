@@ -262,16 +262,12 @@ export const createThreadTransport = (input: { accountId: string; threadId: stri
     fork: async (runId) => (await api.forkChatThread(accountId, threadId, runId)).id,
     suggestion: () => api.chatThreadSuggestion(accountId, threadId),
     ...choicesOf(accountId, surroundings),
-    saveToDrive: async (fileId, choose) => {
-      let folderId: string | undefined;
-      if (choose) {
-        const picker = await api.chatDrivePicker(accountId);
-        if (!picker) throw new Error('保存先を選ぶ機能は設定されていません。「Drive に保存」で AI に聞く フォルダに保存してください。');
-        const folder = await surroundings.chooseDriveFolder(picker);
-        if (!folder) return null;
-        folderId = folder.id;
-      }
-      const saved = await api.saveChatFileToDrive(accountId, threadId, fileId, folderId ? { folderId } : {});
+    saveToDrive: async (fileId) => {
+      const picker = await api.chatDrivePicker(accountId);
+      if (!picker) throw new Error('Drive の保存先を選ぶ機能が設定されていないので、Drive には保存できません。「ダウンロード」で端末に保存してください。');
+      const folder = await surroundings.chooseDriveFolder(picker);
+      if (!folder) return null;
+      const saved = await api.saveChatFileToDrive(accountId, threadId, fileId, { folderId: folder.id });
       return { url: saved.url };
     },
     changeQueue: async (change) => {

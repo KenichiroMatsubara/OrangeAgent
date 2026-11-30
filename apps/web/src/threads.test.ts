@@ -255,21 +255,20 @@ describe('the Operator Chat transport', () => {
     expect(api.forkChatThread).toHaveBeenCalledWith('org-1', 'thread-1', 'run-1');
   });
 
-  it('saves a file to Drive in the folder chosen with Google Picker, or in AI に聞く, and nothing when the person chose no folder', async () => {
+  it('saves a file to Drive only in the folder chosen with Google Picker, and nothing when the person chose no folder or Picker is not configured', async () => {
     const transport = createThreadTransport({ accountId: 'org-1', threadId: 'thread-1', surroundings: surroundings().value });
     const picker = { apiKey: 'key', appId: '1', accessToken: 'token' };
-    vi.mocked(api.chatDrivePicker).mockResolvedValue(picker);
+    vi.mocked(api.chatDrivePicker).mockResolvedValueOnce(picker).mockResolvedValueOnce(picker).mockResolvedValueOnce(null);
     vi.mocked(chooseDriveFolder).mockResolvedValueOnce({ id: 'folder-1', name: '請求' }).mockResolvedValueOnce(null);
     vi.mocked(api.saveChatFileToDrive).mockResolvedValue({ fileId: 'drive-1', url: 'https://drive.google.com/file/d/drive-1' });
 
-    expect(await transport.saveToDrive?.('file-1', true)).toEqual({ url: 'https://drive.google.com/file/d/drive-1' });
-    expect(await transport.saveToDrive?.('file-1', false)).toEqual({ url: 'https://drive.google.com/file/d/drive-1' });
-    expect(await transport.saveToDrive?.('file-1', true)).toBeNull();
+    expect(await transport.saveToDrive?.('file-1')).toEqual({ url: 'https://drive.google.com/file/d/drive-1' });
+    expect(await transport.saveToDrive?.('file-1')).toBeNull();
+    await expect(transport.saveToDrive?.('file-1')).rejects.toThrow('Drive には保存できません');
 
     expect(chooseDriveFolder).toHaveBeenCalledWith(picker);
-    expect(api.saveChatFileToDrive).toHaveBeenNthCalledWith(1, 'org-1', 'thread-1', 'file-1', { folderId: 'folder-1' });
-    expect(api.saveChatFileToDrive).toHaveBeenNthCalledWith(2, 'org-1', 'thread-1', 'file-1', {});
-    expect(api.saveChatFileToDrive).toHaveBeenCalledTimes(2);
+    expect(api.saveChatFileToDrive).toHaveBeenCalledWith('org-1', 'thread-1', 'file-1', { folderId: 'folder-1' });
+    expect(api.saveChatFileToDrive).toHaveBeenCalledTimes(1);
   });
 
   it('attaches the Drive files picked with Google Picker as the files the Worker reads them as', async () => {
