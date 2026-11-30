@@ -5,7 +5,7 @@
  * same composer, so they type, send, attach, and treat the Enter key alike.
  */
 import { replaceComposerContextReferences } from '@t3tools/shared/composerContextReferences.ts';
-import { EnvironmentId, type ModelSelection } from '@t3tools/contracts';
+import { EnvironmentId, type ModelSelection, type ThreadId } from '@t3tools/contracts';
 import { DEFAULT_RESOLVED_KEYBINDINGS } from '@t3tools/shared/keybindings.ts';
 import { EFFORT_LABELS, modelLabel, shortModelLabel, type ModelEffort } from '@mail/domain';
 import { ChevronDownIcon, CpuIcon, HardDriveIcon, SlidersHorizontalIcon } from 'lucide-react';
@@ -34,6 +34,16 @@ const NO_EFFORTS: ReadonlyArray<ModelEffort> = [];
 /** Says what the transport refused, in its own words; what happened otherwise arrives as the conversation's events. */
 export const failed = (title: string, error: unknown): void => {
   toastManager.add({ type: 'error', title, description: error instanceof Error ? error.message : String(error) });
+};
+
+/**
+ * What the composer could not take or do (a picture of a kind no model reads, one file too many),
+ * shown where the person is looking. t3code keeps it on the conversation; OrangeAgent has no place
+ * there for it, and the box a conversation starts from has no conversation. A cleared error shows nothing.
+ */
+export const composerError = (_threadId: ThreadId | null, error: string | null): void => {
+  if (error === null || error === '') return;
+  toastManager.add({ type: 'error', title: error });
 };
 
 /** What a person wrote, with each picture or file named in it by its name; the files travel beside it. */
@@ -105,7 +115,7 @@ export const COMPOSER_FIXED = {
   onOpenProviderSetup: noop,
   getModelDisabledReason: () => null,
   scheduleComposerFocus: noop,
-  setThreadError: noop,
+  setThreadError: composerError,
   onFileOpen: noop,
 } satisfies Partial<ChatComposerProps>;
 

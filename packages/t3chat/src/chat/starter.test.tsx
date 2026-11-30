@@ -107,6 +107,22 @@ describe('the box a conversation starts from', () => {
     expect(options.files.map((file) => file.name).sort()).toEqual(['memo.txt', 'チラシ.png'].sort());
   }, 30_000);
 
+  it('says why a picture it cannot take was not attached', async () => {
+    const source = sourceOf();
+    const user = userEvent.setup({ pointerEventsCheck: 0, applyAccept: false });
+    const { container } = render(<ChatStarter source={source} busy={false} />);
+    await screen.findByTestId('composer-editor', {}, { timeout: 10_000 });
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const scan = new File([new Uint8Array([0, 0, 0, 12])], 'scan.jp2', { type: 'image/jp2' });
+
+    await act(async () => {
+      await user.upload(input, scan);
+    });
+
+    expect(await screen.findByText(/scan\.jp2.*サポートされていない画像形式です/, {}, { timeout: 10_000 })).toBeTruthy();
+    expect(useComposerDraftStore.getState().getComposerDraft(DRAFT)?.images ?? []).toEqual([]);
+  }, 30_000);
+
   it('starts the conversation on Enter at a keyboard, with the model chosen in the box', async () => {
     const source = sourceOf();
     const user = userEvent.setup({ pointerEventsCheck: 0 });
