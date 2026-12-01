@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { ChatSurfaceProps, ChatTransport } from '@mail/t3chat';
 
 import { api } from '../api';
+import { ArtifactPane } from '../artifact';
 import { useAccount } from '../dashboard';
 import { accountUrl } from '../router';
 import { createThreadTransport } from '../threads';
@@ -41,19 +42,26 @@ interface ChatProps {
   readonly onOpenThread: (threadId: string) => void;
   readonly onTitle: (title: string) => void;
   readonly onManageModels: () => void;
+  readonly onOpenArtifact: (artifact: OpenedArtifact) => void;
 }
 
-const DemoChat = ({ threadId, onOpenThread, onTitle, onManageModels }: ChatProps) => {
+/** An Artifact an answer wrote, opened beside the conversation. */
+interface OpenedArtifact {
+  readonly name: string;
+  readonly title: string;
+}
+
+const DemoChat = ({ threadId, onOpenThread, onTitle, onManageModels, onOpenArtifact }: ChatProps) => {
   const { threadId: sample, transport, fork } = use(loadDemo());
   const ChatSurface = useContext(SurfaceContext);
-  return <ChatSurface threadId={threadId === fork ? fork : sample} transport={transport} onOpenThread={onOpenThread} onTitle={onTitle} onManageModels={onManageModels} />;
+  return <ChatSurface threadId={threadId === fork ? fork : sample} transport={transport} onOpenThread={onOpenThread} onTitle={onTitle} onManageModels={onManageModels} onOpenArtifact={onOpenArtifact} />;
 };
 
-const LiveChat = ({ threadId, onOpenThread, onTitle, onManageModels }: ChatProps) => {
+const LiveChat = ({ threadId, onOpenThread, onTitle, onManageModels, onOpenArtifact }: ChatProps) => {
   const { account } = useAccount();
   const transport = useMemo(() => createThreadTransport({ accountId: account.accountId, threadId }), [account.accountId, threadId]);
   const ChatSurface = useContext(SurfaceContext);
-  return <ChatSurface threadId={threadId} transport={transport} onOpenThread={onOpenThread} onTitle={onTitle} onManageModels={onManageModels} />;
+  return <ChatSurface threadId={threadId} transport={transport} onOpenThread={onOpenThread} onTitle={onTitle} onManageModels={onManageModels} onOpenArtifact={onOpenArtifact} />;
 };
 
 /**
@@ -67,6 +75,7 @@ const ThreadScreen = () => {
   const navigate = useNavigate();
   const [title, setTitle] = useState('');
   const [managing, setManaging] = useState<'rename' | 'delete' | null>(null);
+  const [artifact, setArtifact] = useState<OpenedArtifact | null>(null);
   const list = accountUrl('chat');
   const open = useCallback((opened: string) => navigate(`${list}/${encodeURIComponent(opened)}`), [list, navigate]);
   // The model menu's way to add models: the connections screen, opened at the AI Connection.
@@ -80,12 +89,15 @@ const ThreadScreen = () => {
       <button type="button" className={styles.action} aria-label="会話の名前を変える" title="会話の名前を変える" disabled={!title} onClick={() => setManaging('rename')}><Pencil size={16} aria-hidden="true" /></button>
       <button type="button" className={styles.action} aria-label="会話を削除" title="会話を削除" disabled={!title} onClick={() => setManaging('delete')}><Trash2 size={16} aria-hidden="true" /></button>
     </nav>
-    <div className={styles.chat}>
-      <Suspense fallback={<SkeletonBlock height={320} />}>
-        {import.meta.env.MODE === 'mock'
-          ? <DemoChat key={threadId} threadId={threadId} onOpenThread={open} onTitle={setTitle} onManageModels={manageModels} />
-          : <LiveChat key={threadId} threadId={threadId} onOpenThread={open} onTitle={setTitle} onManageModels={manageModels} />}
-      </Suspense>
+    <div className={styles.body}>
+      <div className={styles.chat}>
+        <Suspense fallback={<SkeletonBlock height={320} />}>
+          {import.meta.env.MODE === 'mock'
+            ? <DemoChat key={threadId} threadId={threadId} onOpenThread={open} onTitle={setTitle} onManageModels={manageModels} onOpenArtifact={setArtifact} />
+            : <LiveChat key={threadId} threadId={threadId} onOpenThread={open} onTitle={setTitle} onManageModels={manageModels} onOpenArtifact={setArtifact} />}
+        </Suspense>
+      </div>
+      {artifact && <ArtifactPane key={artifact.name} name={artifact.name} title={artifact.title} onClose={() => setArtifact(null)} />}
     </div>
     {managing === 'rename' && <RenameSheet
       title={title}

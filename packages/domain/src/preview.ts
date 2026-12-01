@@ -157,8 +157,32 @@ const cancelPreview = (args: Readonly<Record<string, unknown>>, before: PreviewE
     'Google カレンダーから消し、誰にもメールは送りません',
   ].join('\n');
 
+/** How many of each kind of change a write of an Artifact's documents makes, in words. */
+const changeCounts = (changes: unknown): string => {
+  const ops = Array.isArray(changes) ? changes.map((change) => (change !== null && typeof change === 'object' ? (change as { op?: unknown }).op : undefined)) : [];
+  const count = (op: string): number => ops.filter((entry) => entry === op).length;
+  const parts = [
+    count('set') ? `書き込み ${count('set')} 件` : '',
+    count('update') ? `変更 ${count('update')} 件` : '',
+    count('delete') ? `削除 ${count('delete')} 件` : '',
+  ].filter(Boolean);
+  return parts.join('、') || '変更なし';
+};
+
+/** An Artifact's page is too long to read in a preview, so it is told by its name and size. */
+const artifactPagePreview = (args: Readonly<Record<string, unknown>>): string => [
+  `アーティファクト：${text(args.title) || text(args.name) || '（なし）'}${text(args.title) && text(args.name) ? `（${text(args.name)}）` : ''}`,
+  `ページ：${(typeof args.html === 'string' ? args.html.length : 0).toLocaleString('ja-JP')} 文字を書きます`,
+  '同じ名前のものがあれば画面を書き換えます。保存済みのデータは変えません',
+].join('\n');
+
+const artifactDataPreview = (args: Readonly<Record<string, unknown>>): string => [
+  `アーティファクト：${text(args.name) || '（なし）'}`,
+  `データ：${changeCounts(args.changes)}`,
+].join('\n');
+
 /** The tools whose calls a preview shows, and those of them that name an event OrangeAgent recorded. */
-export const PREVIEWED_TOOLS: readonly string[] = ['mail.send', 'mail.draft', 'create_scheduled_event', 'update_scheduled_event', 'cancel_scheduled_event'];
+export const PREVIEWED_TOOLS: readonly string[] = ['mail.send', 'mail.draft', 'create_scheduled_event', 'update_scheduled_event', 'cancel_scheduled_event', 'artifact.write', 'artifact.save'];
 export const EVENT_TOOLS: readonly string[] = ['update_scheduled_event', 'cancel_scheduled_event'];
 
 /**
@@ -177,6 +201,10 @@ export const callPreview = (name: string, args: Readonly<Record<string, unknown>
       return updatePreview(args, before);
     case 'cancel_scheduled_event':
       return cancelPreview(args, before);
+    case 'artifact.write':
+      return artifactPagePreview(args);
+    case 'artifact.save':
+      return artifactDataPreview(args);
     default:
       return null;
   }

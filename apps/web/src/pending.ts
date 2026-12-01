@@ -38,6 +38,8 @@ export const pendingKey = {
   skillUpdate: (skillId: string): string => `skill:update:${skillId}`,
   skillDelete: (skillId: string): string => `skill:delete:${skillId}`,
   skillImport: 'skill:import',
+  artifactRestore: 'artifact:restore',
+  artifactRemove: 'artifact:remove',
   memorySave: 'memory:save',
   memorySearch: 'memory:search',
   memoryUpdate: (memoryId: string): string => `memory:update:${memoryId}`,

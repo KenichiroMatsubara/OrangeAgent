@@ -22,7 +22,7 @@ const USER_DATA_POLICY = 'https://developers.google.com/terms/api-services-user-
 const GOOGLE_CONNECTIONS = 'https://myaccount.google.com/connections';
 
 /** When the privacy policy last changed, in Asia/Tokyo. */
-const UPDATED = { ja: '2026年11月23日', en: 'November 23, 2026' } as const;
+const UPDATED = { ja: '2026年12月1日', en: 'December 1, 2026' } as const;
 
 const STYLE = `
 :root { color-scheme: light dark; --text: #1f2328; --muted: #59636e; --line: #d1d9e0; --accent: #c2410c; --back: #ffffff; }
@@ -117,7 +117,7 @@ const PRIVACY = layout('プライバシーポリシー / Privacy Policy · Orang
 <li>Google Meet：会議の情報と文字起こしの読み取り、自動文字起こしの設定。</li>
 <li>Google Tasks：タスクの読み取り、作成、変更。</li>
 </ul>
-<p><strong>使っているうちに作られるもの</strong>：チャットの会話と添付ファイル、エージェントの実行の記録（使ったツールとその結果）、連絡先、エージェントへの指示（Skill）、エージェントが覚えた事柄、定期実行の設定、届けたメッセージの記録、上げた録音とその文字起こし、エージェントが使うブラウザのログイン状態。</p>
+<p><strong>使っているうちに作られるもの</strong>：チャットの会話と添付ファイル、エージェントの実行の記録（使ったツールとその結果）、連絡先、エージェントへの指示（Skill）、エージェントが覚えた事柄、定期実行の設定、届けたメッセージの記録、上げた録音とその文字起こし、エージェントが使うブラウザのログイン状態、エージェントが作った小さなアプリ（アーティファクト）とそこに入力した記録。</p>
 <p><strong>利用者がつないだ外部サービス</strong>：LINE、Discord、AI モデルの提供元などの認証情報。Microsoft アカウントをつないだときは、名前、メールアドレス、OneDrive のこのアプリ専用のフォルダへの許可。</p>
 
 <h2>データの使い方</h2>
@@ -151,7 +151,7 @@ const PRIVACY = layout('プライバシーポリシー / Privacy Policy · Orang
 
 <h2>残す期間と消し方</h2>
 <ul>
-<li>データは、利用者がこのアプリを使っている間残します。会話、記憶、連絡先、Skill などは、画面から消せます。</li>
+<li>データは、利用者がこのアプリを使っている間残します。会話、記憶、連絡先、Skill、アーティファクトなどは、画面から消せます。</li>
 <li>消したデータも、障害から戻すための仕組みに最大35日残ります（データベースの巻き戻しは30日、外部への書き込みの受領記録は35日）。</li>
 <li>ログインは、最後に使ってから30日で切れます。</li>
 <li>Google のデータへの許可は、<a href="${GOOGLE_CONNECTIONS}">Google アカウントの「サードパーティ製のアプリとサービス」</a>からいつでも取り消せます。取り消したあとは、Google のデータを読みません。</li>
@@ -183,7 +183,7 @@ const PRIVACY = layout('プライバシーポリシー / Privacy Policy · Orang
 <li>Google Meet: read meeting information and transcripts, and turn on automatic transcription.</li>
 <li>Google Tasks: read, create, and change tasks.</li>
 </ul>
-<p><strong>Data created as you use the app</strong>: chat conversations and their attachments, records of the agent's runs (the tools it used and their results), contacts, instructions for the agent (Skills), things the agent remembers, scheduled task settings, records of delivered messages, recordings you upload and their transcripts, and the sign-in state of the browser the agent uses.</p>
+<p><strong>Data created as you use the app</strong>: chat conversations and their attachments, records of the agent's runs (the tools it used and their results), contacts, instructions for the agent (Skills), things the agent remembers, scheduled task settings, records of delivered messages, recordings you upload and their transcripts, the sign-in state of the browser the agent uses, and the small apps the agent builds for you (Artifacts) with the records you enter in them.</p>
 <p><strong>External services you connect</strong>: credentials for LINE, Discord, AI model providers, and similar services. If you connect a Microsoft account: your name, email address, and permission for the app's own folder in OneDrive.</p>
 
 <h2>How we use data</h2>
@@ -217,7 +217,7 @@ const PRIVACY = layout('プライバシーポリシー / Privacy Policy · Orang
 
 <h2>Retention and deletion</h2>
 <ul>
-<li>Data is kept while you use the app. You can delete conversations, memories, contacts, Skills, and more from the app.</li>
+<li>Data is kept while you use the app. You can delete conversations, memories, contacts, Skills, Artifacts, and more from the app.</li>
 <li>Deleted data may remain for up to 35 days in the systems used to recover from failures (30 days of database point-in-time recovery, and 35 days of receipts for writes to external services).</li>
 <li>Sign-ins expire 30 days after they were last used.</li>
 <li>You can revoke the app's access to your Google data at any time from <a href="${GOOGLE_CONNECTIONS}">"Third-party apps &amp; services" in your Google Account</a>. After that, the app no longer reads your Google data.</li>

@@ -234,7 +234,7 @@ describe('Schema Lifecycle', () => {
 
     expect(receipt).toMatchObject({
       kind: 'organization',
-      currentMigration: '0068_contacts_only_reached.sql',
+      currentMigration: '0069_artifacts.sql',
       appliedMigrations: [
         '0001_tasks.sql',
         '0002_line_destination_roster.sql',
@@ -304,6 +304,7 @@ describe('Schema Lifecycle', () => {
         '0066_key_browsers.sql',
         '0067_plain_access_tokens.sql',
         '0068_contacts_only_reached.sql',
+        '0069_artifacts.sql',
       ],
     });
     expect(database.rows<{ display_name: string }>(
@@ -336,7 +337,7 @@ describe('Schema Lifecycle', () => {
       category: 'migration_apply_failed',
       kind: 'organization',
       currentMigration: '0000_initial.sql',
-      expectedMigration: '0068_contacts_only_reached.sql',
+      expectedMigration: '0069_artifacts.sql',
     });
 
     database.execute('DROP INDEX tasks_source_role_deadline_title_idx');
@@ -345,7 +346,7 @@ describe('Schema Lifecycle', () => {
       kind: 'organization',
       database: database.binding,
     })).resolves.toMatchObject({
-      currentMigration: '0068_contacts_only_reached.sql',
+      currentMigration: '0069_artifacts.sql',
     });
   });
 
@@ -366,7 +367,7 @@ describe('Schema Lifecycle', () => {
       category: 'checksum_mismatch',
       kind: 'organization',
       currentMigration: '0000_initial.sql',
-      expectedMigration: '0068_contacts_only_reached.sql',
+      expectedMigration: '0069_artifacts.sql',
     });
   });
 
@@ -382,7 +383,7 @@ describe('Schema Lifecycle', () => {
     await expect(schemaLifecycle.ensureCurrent({
       kind: 'organization',
       database: database.binding,
-    })).resolves.toMatchObject({ currentMigration: '0068_contacts_only_reached.sql' });
+    })).resolves.toMatchObject({ currentMigration: '0069_artifacts.sql' });
   });
 
   it('accepts the legacy Operational Task Roles checksum recorded by the local schema lifecycle', async () => {
@@ -397,7 +398,7 @@ describe('Schema Lifecycle', () => {
     await expect(schemaLifecycle.ensureCurrent({
       kind: 'organization',
       database: database.binding,
-    })).resolves.toMatchObject({ currentMigration: '0068_contacts_only_reached.sql' });
+    })).resolves.toMatchObject({ currentMigration: '0069_artifacts.sql' });
   });
 
   it('carries a Task named by a legacy role across unassigned', async () => {
@@ -429,7 +430,7 @@ describe('Schema Lifecycle', () => {
     job('job-other', 'gmail.sync', '{"historyId":"1"}', 'gmail.sync:1', 'succeeded');
 
     await expect(schemaLifecycle.ensureCurrent({ kind: 'organization', database: database.binding }))
-      .resolves.toMatchObject({ currentMigration: '0068_contacts_only_reached.sql' });
+      .resolves.toMatchObject({ currentMigration: '0069_artifacts.sql' });
 
     expect(database.rows<{ id: string; kind: string; payload: string; idempotency_key: string }>(
       'SELECT id, kind, payload, idempotency_key FROM jobs ORDER BY id',
@@ -452,7 +453,7 @@ describe('Schema Lifecycle', () => {
       .rejects.toMatchObject({
         category: 'migration_apply_failed',
         currentMigration: '0029_agent_email_summary.sql',
-        expectedMigration: '0068_contacts_only_reached.sql',
+        expectedMigration: '0069_artifacts.sql',
       });
     expect(database.rows<{ kind: string }>('SELECT kind FROM jobs')).toEqual([{ kind: 'task_reminder' }]);
   });
@@ -584,7 +585,7 @@ describe('Schema Lifecycle', () => {
     );
 
     await expect(schemaLifecycle.ensureCurrent({ kind: 'organization', database: database.binding }))
-      .resolves.toMatchObject({ currentMigration: '0068_contacts_only_reached.sql' });
+      .resolves.toMatchObject({ currentMigration: '0069_artifacts.sql' });
 
     expect(database.rows("SELECT name FROM sqlite_master WHERE name LIKE 'proposed_actions%'")).toEqual([]);
   });
@@ -670,7 +671,7 @@ describe('Schema Lifecycle', () => {
     );
 
     await expect(schemaLifecycle.ensureCurrent({ kind: 'organization', database: database.binding }))
-      .resolves.toMatchObject({ currentMigration: '0068_contacts_only_reached.sql' });
+      .resolves.toMatchObject({ currentMigration: '0069_artifacts.sql' });
 
     expect(database.rows('SELECT id, parent_turn_id FROM chat_turns ORDER BY conversation_id, position')).toEqual([
       { id: 'one-a', parent_turn_id: null },
@@ -706,7 +707,7 @@ describe('Schema Lifecycle', () => {
     );
 
     await expect(schemaLifecycle.ensureCurrent({ kind: 'organization', database: database.binding }))
-      .resolves.toMatchObject({ currentMigration: '0068_contacts_only_reached.sql' });
+      .resolves.toMatchObject({ currentMigration: '0069_artifacts.sql' });
 
     expect(database.rows('SELECT id, source, conversation_id, turn_id, content, content_hash, state, received_at FROM memory_episodes ORDER BY id')).toEqual([
       { id: 'legacy-chat-1', source: 'legacy', conversation_id: 'talk', turn_id: 'turn-1', content: '山田さんは和食が好き', content_hash: 'legacy:chat-1', state: 'committed', received_at: '2026-11-01T01:00:00.000Z' },
@@ -762,7 +763,7 @@ describe('Schema Lifecycle', () => {
     database.execute("INSERT INTO settings (key, value, updated_at) VALUES ('task_reminders_enabled', 'true', ?), ('task_reminder_days', '[7,3]', ?), ('morning_notice_sent_for', ?, ?), ('kept', '1', ?)", at, at, at, at, at);
 
     await expect(schemaLifecycle.ensureCurrent({ kind: 'organization', database: database.binding }))
-      .resolves.toMatchObject({ currentMigration: '0068_contacts_only_reached.sql' });
+      .resolves.toMatchObject({ currentMigration: '0069_artifacts.sql' });
 
     expect(database.rows('SELECT id, state, contact_list_id, next_run_at FROM automations ORDER BY id')).toEqual([
       { id: 'mail', state: 'archived', contact_list_id: null, next_run_at: null },
@@ -791,7 +792,7 @@ describe('Schema Lifecycle', () => {
     const before = database.rows<Record<string, unknown>>('SELECT * FROM mcp_servers ORDER BY id');
 
     await expect(schemaLifecycle.ensureCurrent({ kind: 'organization', database: database.binding }))
-      .resolves.toMatchObject({ currentMigration: '0068_contacts_only_reached.sql' });
+      .resolves.toMatchObject({ currentMigration: '0069_artifacts.sql' });
 
     expect(database.rows('SELECT * FROM mcp_servers ORDER BY id')).toEqual(before.map((row) => ({ ...row, oauth_envelope: null, oauth_error: null })));
   });
@@ -806,7 +807,7 @@ describe('Schema Lifecycle', () => {
     const before = database.rows<Record<string, unknown>>('SELECT * FROM chat_conversations');
 
     await expect(schemaLifecycle.ensureCurrent({ kind: 'organization', database: database.binding }))
-      .resolves.toMatchObject({ currentMigration: '0068_contacts_only_reached.sql' });
+      .resolves.toMatchObject({ currentMigration: '0069_artifacts.sql' });
 
     expect(database.rows('SELECT * FROM chat_conversations')).toEqual(before);
     expect(database.rows('SELECT id, title, last_sequence, created_at, updated_at FROM chat_threads')).toEqual([
@@ -823,7 +824,7 @@ describe('Schema Lifecycle', () => {
     const before = legacy.map((table) => database.rows<Record<string, unknown>>(`SELECT * FROM ${table} ORDER BY id`));
 
     await expect(schemaLifecycle.ensureCurrent({ kind: 'organization', database: database.binding }))
-      .resolves.toMatchObject({ currentMigration: '0068_contacts_only_reached.sql' });
+      .resolves.toMatchObject({ currentMigration: '0069_artifacts.sql' });
 
     // The old chat's rows stay as they were but for the Run of the exchange left being written, which 0063 fails.
     const after = legacy.map((table) => database.rows<Record<string, unknown>>(`SELECT * FROM ${table} ORDER BY id`));
@@ -856,7 +857,7 @@ describe('Schema Lifecycle', () => {
     const before = database.rows<Record<string, unknown>>('SELECT * FROM chat_threads');
 
     await expect(schemaLifecycle.ensureCurrent({ kind: 'organization', database: database.binding }))
-      .resolves.toMatchObject({ currentMigration: '0068_contacts_only_reached.sql' });
+      .resolves.toMatchObject({ currentMigration: '0069_artifacts.sql' });
 
     expect(database.rows('SELECT * FROM chat_threads')).toEqual(before);
     expect(database.rows('SELECT * FROM chat_thread_modes')).toEqual([]);
@@ -879,7 +880,7 @@ describe('Schema Lifecycle', () => {
     const before = database.rows<Record<string, unknown>>('SELECT * FROM chat_files');
 
     await expect(schemaLifecycle.ensureCurrent({ kind: 'organization', database: database.binding }))
-      .resolves.toMatchObject({ currentMigration: '0068_contacts_only_reached.sql' });
+      .resolves.toMatchObject({ currentMigration: '0069_artifacts.sql' });
 
     expect(database.rows('SELECT * FROM chat_files')).toEqual(before.map((row) => ({ ...row, origin: 'response', position: 0 })));
     expect(() => database.execute(
@@ -905,7 +906,7 @@ describe('Schema Lifecycle', () => {
     skill('99999999-1111-2222-3333-444444444444', 'タスクのリマインド');
 
     await expect(schemaLifecycle.ensureCurrent({ kind: 'organization', database: database.binding }))
-      .resolves.toMatchObject({ currentMigration: '0068_contacts_only_reached.sql' });
+      .resolves.toMatchObject({ currentMigration: '0069_artifacts.sql' });
 
     expect(database.rows<Record<string, unknown>>('SELECT id, name, title, directory FROM skills ORDER BY id')).toEqual([
       { id: '99999999-1111-2222-3333-444444444444', name: 'skill-999999991111', title: 'タスクのリマインド', directory: null },
@@ -929,7 +930,7 @@ describe('Schema Lifecycle', () => {
     const turns = database.rows<Record<string, unknown>>('SELECT * FROM chat_turns ORDER BY id');
 
     await expect(schemaLifecycle.ensureCurrent({ kind: 'organization', database: database.binding }))
-      .resolves.toMatchObject({ currentMigration: '0068_contacts_only_reached.sql' });
+      .resolves.toMatchObject({ currentMigration: '0069_artifacts.sql' });
 
     const after = database.rows<Record<string, unknown>>('SELECT * FROM runs ORDER BY id');
     // 0065 adds each Run's browser time, 0 for every Run written before it.
@@ -951,7 +952,7 @@ describe('Schema Lifecycle', () => {
     const before = database.rows<Record<string, unknown>>('SELECT * FROM chat_threads');
 
     await expect(schemaLifecycle.ensureCurrent({ kind: 'organization', database: database.binding }))
-      .resolves.toMatchObject({ currentMigration: '0068_contacts_only_reached.sql' });
+      .resolves.toMatchObject({ currentMigration: '0069_artifacts.sql' });
 
     expect(database.rows('SELECT * FROM chat_threads')).toEqual(before);
     expect(database.rows('SELECT * FROM push_subscriptions')).toEqual([]);
@@ -1045,8 +1046,8 @@ describe('Schema Lifecycle', () => {
     ]);
 
     expect(receipts).toEqual([
-      expect.objectContaining({ currentMigration: '0068_contacts_only_reached.sql' }),
-      expect.objectContaining({ currentMigration: '0068_contacts_only_reached.sql' }),
+      expect.objectContaining({ currentMigration: '0069_artifacts.sql' }),
+      expect.objectContaining({ currentMigration: '0069_artifacts.sql' }),
     ]);
   });
 
@@ -1055,7 +1056,7 @@ describe('Schema Lifecycle', () => {
     database.execute("INSERT INTO runs (id, trigger, execution_mode, status, started_at, updated_at) VALUES ('run-1', 'chat', 'unattended', 'completed', '2026-11-22T00:00:00.000Z', '2026-11-22T00:00:00.000Z')");
 
     await expect(schemaLifecycle.ensureCurrent({ kind: 'organization', database: database.binding }))
-      .resolves.toMatchObject({ currentMigration: '0068_contacts_only_reached.sql' });
+      .resolves.toMatchObject({ currentMigration: '0069_artifacts.sql' });
 
     expect(database.rows<{ browser_ms: number }>("SELECT browser_ms FROM runs WHERE id = 'run-1'")).toEqual([{ browser_ms: 0 }]);
     expect(() => database.execute("UPDATE runs SET browser_ms = -1 WHERE id = 'run-1'")).toThrow('CHECK');
@@ -1065,7 +1066,7 @@ describe('Schema Lifecycle', () => {
     const database = databaseBefore('0066_key_browsers.sql');
 
     await expect(schemaLifecycle.ensureCurrent({ kind: 'organization', database: database.binding }))
-      .resolves.toMatchObject({ currentMigration: '0068_contacts_only_reached.sql' });
+      .resolves.toMatchObject({ currentMigration: '0069_artifacts.sql' });
 
     expect(database.rows('SELECT key_id FROM key_browsers')).toEqual([]);
     database.execute("INSERT INTO key_browsers (key_id, session_id, target_id, updated_at) VALUES ('token-1', 'session-1', 'target-1', '2026-11-23T00:00:00.000Z')");
@@ -1080,7 +1081,7 @@ describe('Schema Lifecycle', () => {
     database.execute("INSERT INTO suppressions (key, scope, tool, recorded_at, expires_at) VALUES ('token-1 channel.send x', 'token-1', 'channel.send', '2026-11-20', NULL), ('automation-1 channel.send x', 'automation-1', 'channel.send', '2026-11-20', NULL)");
 
     await expect(schemaLifecycle.ensureCurrent({ kind: 'organization', database: database.binding }))
-      .resolves.toMatchObject({ currentMigration: '0068_contacts_only_reached.sql' });
+      .resolves.toMatchObject({ currentMigration: '0069_artifacts.sql' });
 
     expect(database.rows('SELECT id, account_id, name, token_hash, last_used_at, created_at, updated_at FROM access_tokens')).toEqual([
       { id: 'token-1', account_id: 'account-1', name: 'cowork', token_hash: 'hash-1', last_used_at: '2026-11-20T00:00:00.000Z', created_at: '2026-01-01', updated_at: '2026-01-02' },
@@ -1123,7 +1124,7 @@ describe('Schema Lifecycle', () => {
 
     database.execute("UPDATE tasks SET google_task_id = 'google-1' WHERE id = 'task-1'");
     await expect(schemaLifecycle.ensureCurrent({ kind: 'organization', database: database.binding }))
-      .resolves.toMatchObject({ currentMigration: '0068_contacts_only_reached.sql' });
+      .resolves.toMatchObject({ currentMigration: '0069_artifacts.sql' });
 
     expect(database.rows("SELECT name FROM sqlite_master WHERE name LIKE '%member%' OR sql LIKE '%member%'")).toEqual([]);
     expect(database.rows("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('attendance', 'event_recipients', 'portal_invitations', 'member_link_tokens', 'contact_link_tokens', 'tasks', 'guard_every_task_in_google')")).toEqual([]);

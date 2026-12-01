@@ -74,6 +74,9 @@ import type {
   MemoryDetail,
   MemoryList,
   MemorySearch,
+  Artifact,
+  ArtifactDataRequest,
+  ArtifactDetail,
   Skill,
   SkillFileMove,
   Run,
@@ -181,6 +184,10 @@ const sendFile = <T>(path: string, method: 'POST' | 'PUT', file: Blob): Promise<
 const skillFileUrl = (accountId: string, skillId: string, path: string): string =>
   account(accountId, `/skills/${segment(skillId)}/file?path=${encodeURIComponent(path)}`);
 
+/** Where an Artifact's page is served, inside the frame that keeps it from the session; the session cookie authorises it. */
+const artifactPageUrl = (accountId: string, name: string, revision?: number): string =>
+  account(accountId, `/artifacts/${segment(name)}/page${revision === undefined ? '' : `?revision=${revision}`}`);
+
 let bootstrapInFlight: Promise<AppState> | undefined;
 const bootstrap = (): Promise<AppState> => {
   if (bootstrapInFlight) return bootstrapInFlight;
@@ -231,6 +238,14 @@ export const api = {
     if (!response.ok) throw new ApiError((await responseBody<never>(response))?.error ?? {}, response.status);
     return response.blob();
   },
+  artifacts: (accountId: string): Promise<Artifact[]> => request(account(accountId, '/artifacts')),
+  artifact: (accountId: string, name: string): Promise<ArtifactDetail> => request(account(accountId, `/artifacts/${segment(name)}`)),
+  artifactPageUrl,
+  /** What an Artifact's page asked of its documents, answered for that Artifact alone. */
+  artifactData: (accountId: string, name: string, asked: ArtifactDataRequest): Promise<unknown> => post(account(accountId, `/artifacts/${segment(name)}/data`), asked),
+  /** Shows an earlier revision of the page again, as a new revision. */
+  restoreArtifact: (accountId: string, name: string, revision: number): Promise<Artifact> => post(account(accountId, `/artifacts/${segment(name)}/restore`), { revision }),
+  removeArtifact: (accountId: string, name: string): Promise<{ name: string; removed: boolean }> => remove(account(accountId, `/artifacts/${segment(name)}`)),
   memories: (accountId: string): Promise<MemoryList> => request(account(accountId, '/memories')),
   /** The same search an AI's memory.search makes; the words are sent in the body, not the address. */
   searchMemories: (accountId: string, query: string): Promise<MemorySearch> => post(account(accountId, '/memories/search'), { query }),

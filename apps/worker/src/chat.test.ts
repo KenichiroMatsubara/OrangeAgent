@@ -21,8 +21,8 @@ const listing = (tools: Array<{ name: string; description?: string }>): McpFetch
   }), { headers: { 'Content-Type': 'application/json' } });
 };
 
-const internalNames = ['query_scheduled_events', 'query_contacts', 'channel.send', 'reminder.schedule'];
-const readNames = ['query_scheduled_events', 'query_contacts'];
+const readNames = ['query_scheduled_events', 'query_contacts', 'artifact.read', 'artifact.query'];
+const internalNames = [...readNames, 'channel.send', 'reminder.schedule', 'artifact.write', 'artifact.save'];
 
 describe('tool resolution', () => {
   it('binds no external tool to a run held for approval, whose approval would come after the call', async () => {
@@ -66,7 +66,7 @@ describe('tool resolution', () => {
     expect(resolved.tools.map((tool) => tool.name)).toEqual([
       ...readNames, 'mail.search', 'mail.read', 'calendar.search', 'drive.search', 'drive.read', 'meet.search', 'meet.read', 'tasks.search',
       'tasks.create', 'tasks.update', 'channel.send', 'reminder.schedule', 'mail.send', 'mail.draft', 'create_scheduled_event', 'update_scheduled_event', 'cancel_scheduled_event', 'attach_event_files', 'record_event_response',
-      'drive.create_folder', 'drive.move', 'drive.rename', 'drive.trash', 'meet.transcribe',
+      'artifact.write', 'artifact.save', 'drive.create_folder', 'drive.move', 'drive.rename', 'drive.trash', 'meet.transcribe',
     ]);
   });
 

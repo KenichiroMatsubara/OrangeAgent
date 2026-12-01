@@ -5,7 +5,9 @@ import { defineConfig, type Plugin } from 'vite';
 // loads this config through Vite's module runner (`--configLoader runner`).
 import { t3chat } from '@mail/t3chat/vite';
 
-import { mockResponse, mockSkillFile, startMockAt, type MockEntry } from './src/mock';
+import { ARTIFACT_FRAME_POLICY, artifactFrame } from '@mail/domain';
+
+import { mockArtifactPage, mockResponse, mockSkillFile, startMockAt, type MockEntry } from './src/mock';
 
 /** Milliseconds every mocked response waits, so loading states can be seen. */
 const delay = Number(process.env.MOCK_DELAY ?? 0);
@@ -43,6 +45,13 @@ const mockApi = (): Plugin => ({
         if (skillFile) {
           response.setHeader('Content-Type', skillFile.mediaType);
           response.end(Buffer.from(skillFile.bytes));
+          return;
+        }
+        const page = request.method === 'GET' ? mockArtifactPage(url.pathname, url.search) : null;
+        if (page !== null) {
+          response.setHeader('Content-Type', 'text/html; charset=utf-8');
+          response.setHeader('Content-Security-Policy', ARTIFACT_FRAME_POLICY);
+          response.end(artifactFrame(page));
           return;
         }
         const answer = mockResponse(request.method ?? 'GET', url.pathname, await readBody(request), url.search, String(request.headers['content-type'] ?? ''));

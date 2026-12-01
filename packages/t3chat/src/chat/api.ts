@@ -131,6 +131,8 @@ export interface ChatSurfaceProps {
   readonly onTitle?: (title: string) => void;
   /** Opens the screen where the models a message may be answered by are added and ordered. */
   readonly onManageModels?: () => void;
+  /** Opens an Artifact an answer wrote, by its name; left out, an Artifact is named under its answer but not opened. */
+  readonly onOpenArtifact?: (artifact: { readonly name: string; readonly title: string }) => void;
 }
 
 /** What a conversation is started with besides its first message's words. */
