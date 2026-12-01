@@ -86,7 +86,8 @@ function Starter({ source, busy, onManageModels, ref }: ChatStarterProps): React
               routeThreadRef={START_THREAD_REF}
               multipleModelSelections={multipleModels}
               onMultipleModelSelectionsChange={setMultipleModels}
-              activeThreadId={null}
+              // The draft's own id: t3code takes pasted, dropped and picked files only into a conversation's composer.
+              activeThreadId={START_THREAD_REF.threadId}
               activeThread={undefined}
               activeThreadRuns={[]}
               // The box is the page's main thing; it never folds to a line as a conversation's does.
