@@ -5,9 +5,10 @@
  * shows inline and opens full size; a PDF opens in the browser; any other file opens in a preview
  * (`FilePreview`), which shows a workbook's sheets, a document's text, a CSV as a table, and saves
  * the file. Each can be saved to the device and, where Google Picker is configured, to Drive, in a
- * folder the member chooses each time. There is no default folder in Drive.
+ * folder the member chooses each time. There is no default folder in Drive. An Artifact the answer
+ * wrote is offered among them as a card that opens it (`gatherArtifacts`).
  */
-import { CloudUploadIcon, DownloadIcon, ExternalLinkIcon, FileTextIcon } from 'lucide-react';
+import { AppWindowIcon, CloudUploadIcon, DownloadIcon, ExternalLinkIcon, FileTextIcon } from 'lucide-react';
 import { createContext, type ReactElement, use, useEffect, useState } from 'react';
 
 import type { ExpandedImagePreview } from '~/components/chat/ExpandedImagePreview';
@@ -15,6 +16,8 @@ import { AttachmentFilePreview } from '~/components/files/AttachmentFilePreview'
 import { Dialog, DialogPopup, DialogTitle } from '~/components/ui/dialog';
 import { formatBytes } from '~/lib/formatBytes';
 import { type ChatAttachment, type ChatFileAttachment, type ChatImageAttachment, isFileAttachment, isImageAttachment } from '~/types';
+
+import { cardArtifact } from './gather.ts';
 
 /** The kind a file's name or type says it is, in words. */
 const kindOf = (file: ChatFileAttachment): string => {
@@ -27,9 +30,11 @@ const kindOf = (file: ChatFileAttachment): string => {
 export interface FileCommands {
   /** Saves a file to Drive, in a folder chosen with Google Picker; resolves with where, or null when no folder was chosen. Null where no folder can be chosen. */
   readonly saveToDrive: ((fileId: string) => Promise<{ readonly url: string } | null>) | null;
+  /** Opens an Artifact an answer wrote. Null where nothing can show one. */
+  readonly openArtifact: ((artifact: { readonly name: string; readonly title: string }) => void) | null;
 }
 
-export const FileContext = createContext<FileCommands>({ saveToDrive: null });
+export const FileContext = createContext<FileCommands>({ saveToDrive: null, openArtifact: null });
 
 type Saving = { readonly state: 'idle' } | { readonly state: 'saving' } | { readonly state: 'saved'; readonly url: string } | { readonly state: 'failed'; readonly message: string };
 
@@ -166,12 +171,18 @@ export function AnswerFiles({
   readonly onImageExpand: (preview: ExpandedImagePreview) => void;
 }): ReactElement | null {
   const images = (attachments ?? []).filter(isImageAttachment).filter((image): image is ChatImageAttachment & { readonly previewUrl: string } => typeof image.previewUrl === 'string');
-  const files = (attachments ?? []).filter(isFileAttachment);
+  const artifacts = (attachments ?? []).filter(isFileAttachment).flatMap((file) => cardArtifact(file) ?? []);
+  const files = (attachments ?? []).filter(isFileAttachment).filter((file) => cardArtifact(file) === null);
   const [opened, setOpened] = useState<PreviewedFile | null>(null);
-  if (images.length === 0 && files.length === 0) return null;
+  if (images.length === 0 && files.length === 0 && artifacts.length === 0) return null;
   const gallery: ExpandedImagePreview['images'] = images.map((image) => ({ src: image.previewUrl, name: image.name, mimeType: image.mimeType }));
   return (
     <div className="mt-2 flex flex-col gap-2" data-answer-files="true">
+      {artifacts.length > 0 ? (
+        <ul className="flex flex-col gap-1.5">
+          {artifacts.map((artifact) => <li key={artifact.name}><ArtifactCard artifact={artifact} /></li>)}
+        </ul>
+      ) : null}
       {images.length > 0 ? (
         <div className="flex flex-wrap gap-2">
           {images.map((image, index) => (
@@ -214,6 +225,27 @@ export function AnswerFiles({
       ) : null}
       <FilePreview file={opened} origin="答えのファイル" onClose={() => setOpened(null)} />
     </div>
+  );
+}
+
+/** An Artifact the answer wrote, by the name a person reads: a button that opens it where something can show it, and its name alone elsewhere. */
+function ArtifactCard({ artifact }: { readonly artifact: { readonly name: string; readonly title: string } }): ReactElement {
+  const { openArtifact } = use(FileContext);
+  const label = (
+    <>
+      <AppWindowIcon aria-hidden className="size-5 shrink-0 text-muted-foreground" />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-medium group-hover/file:underline">{artifact.title}</span>
+        <span className="block text-xs text-muted-foreground">アーティファクト</span>
+      </span>
+      {openArtifact === null ? null : <span className="shrink-0 text-xs text-muted-foreground">開く</span>}
+    </>
+  );
+  if (openArtifact === null) return <span className={CARD} data-artifact={artifact.name}>{label}</span>;
+  return (
+    <button type="button" className={CARD} data-artifact={artifact.name} aria-label={`アーティファクト「${artifact.title}」を開く`} onClick={() => openArtifact(artifact)}>
+      {label}
+    </button>
   );
 }
 

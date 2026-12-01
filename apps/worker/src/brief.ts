@@ -67,6 +67,9 @@ export const brief = (input: {
   if (has('skill.write')) {
     lines.push(`To change how a Skill works, read it first with ${call('activate_skill')} or ${call('read_skill_resource')}, then write the change with ${call('skill.write')}. A Skill is read later by a run that knows nothing of this conversation, so write every step and rule it needs into it; a script it carries is a JavaScript ES module (.mjs), never Python.`);
   }
+  if (has('artifact.write')) {
+    lines.push(`An Artifact is a small app the person opens in OrangeAgent, one HTML page with documents of its own. Make or rewrite one with ${call('artifact.write')} when they want something to keep using, such as a log or a tracker; read it first with ${call('artifact.read')}, and read or change its documents with ${call('artifact.query')} and ${call('artifact.save')}.`);
+  }
   if (input.memories.length) {
     lines.push('', 'What this person asked OrangeAgent to keep in mind (from Memory, newest first):', ...input.memories.map((memory) => `- ${clipped(memory, MEMORY_LENGTH)}`));
   }

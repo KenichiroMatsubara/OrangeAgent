@@ -15,6 +15,7 @@ import { BROWSER_TOOLS, selectTools, toolNamed, type ToolName, type ToolRun } fr
 import { asc, eq } from 'drizzle-orm';
 
 import { SCHEDULED_EVENT_QUERY_TOOL, queryScheduledEvents, scheduledEventQuery } from './agenda';
+import { artifactWriteCall, performArtifactWrite, queryArtifact, readArtifact } from './artifacts';
 import { contactChannels } from './channel';
 import { CODE_RUN_DESCRIPTION, performCodeRun, type CodeContext } from './code';
 import { AGENT_RUN_DESCRIPTION } from './subagent';
@@ -430,6 +431,79 @@ export const TOOL_DESCRIPTIONS: Readonly<Record<ToolName, ToolDescription>> = {
       additionalProperties: false,
     },
   },
+  'artifact.read': {
+    description: 'With no name, list the Account’s Artifacts. With one, read that Artifact: its page as it is written (html) and the collections its documents are in. Read one before you rewrite it.',
+    parameters: {
+      type: 'object',
+      properties: {
+        name: { type: 'string' },
+      },
+      additionalProperties: false,
+    },
+  },
+  'artifact.query': {
+    description: 'Read an Artifact’s documents: one by id, or a collection’s, oldest first, at most 200 at a time. Each is { id, data, version, createdAt, updatedAt }.',
+    parameters: {
+      type: 'object',
+      properties: {
+        name: { type: 'string' },
+        collection: { type: 'string' },
+        id: { type: 'string', description: 'One document; leave out to list.' },
+        where: { type: 'object', description: 'field: value it equals, or field: { eq, ne, gt, gte, lt, lte }. A field is named by its path, such as status or owner.name.' },
+        orderBy: { type: 'string', description: 'A field to order by.' },
+        descending: { type: 'boolean' },
+        limit: { type: 'integer' },
+        offset: { type: 'integer' },
+      },
+      required: ['name', 'collection'],
+      additionalProperties: false,
+    },
+  },
+  'artifact.write': {
+    description: [
+      'Make or rewrite an Artifact: a small app the person opens in OrangeAgent, such as a log, a tracker, a form, or a chart, written as one whole HTML file with its CSS and JavaScript inline.',
+      'A new name makes one. An existing name replaces its page and keeps its documents: read it first with artifact.read and send the page back whole.',
+      'The page reaches no network: no fetch, no outside pictures; scripts, styles, and fonts are inline or from https://cdnjs.cloudflare.com.',
+      'It keeps what it records in documents of its own through orangeagent.db, defined before its scripts run, every call a promise: list(collection, { where, orderBy, descending, limit, offset }) answers { documents, more }; get(collection, id); add(collection, data); set(collection, id, data); update(collection, id, fields); remove(collection, id). A document is { id, data, version, createdAt, updatedAt }, and where is as artifact.query takes it.',
+      'It cannot call your tools: what it should show of mail, events, or anything else, put into its documents with artifact.save. Write it for a phone as well as a desktop.',
+    ].join(' '),
+    parameters: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'Lowercase letters, digits, and hyphens, such as visitor-log.' },
+        title: { type: 'string', description: 'The name the person reads.' },
+        html: { type: 'string' },
+      },
+      required: ['name', 'title', 'html'],
+      additionalProperties: false,
+    },
+  },
+  'artifact.save': {
+    description: 'Change an Artifact’s documents, all of the changes or none: set writes a document whole (leave id out to add one), update merges fields into one, delete removes one. A version, when given, must be the one the document was read at.',
+    parameters: {
+      type: 'object',
+      properties: {
+        name: { type: 'string' },
+        changes: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              op: { type: 'string', enum: ['set', 'update', 'delete'] },
+              collection: { type: 'string', description: 'A lowercase name, such as visits.' },
+              id: { type: 'string' },
+              data: { type: 'object' },
+              version: { type: 'integer' },
+            },
+            required: ['op', 'collection'],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ['name', 'changes'],
+      additionalProperties: false,
+    },
+  },
   'skill.write': {
     description: 'Write one text file of a Skill whole, replacing it: SKILL.md (front matter: name in lowercase letters, digits, and hyphens, when it applies, metadata.display-name; body: instructions) or a file beside it; a script is a JavaScript ES module (.mjs), never Python. Read it first and send it back whole. A new name makes a new Skill. Non-text files go in with skill.save_file.',
     parameters: {
@@ -605,6 +679,8 @@ export const accountReadHandlers = (database: D1Database): ToolHandlers => {
   const db = drizzleAccountDatabase(database);
   return {
     query_scheduled_events: async (arguments_) => queryScheduledEvents(db, scheduledEventQuery(arguments_)),
+    'artifact.read': async (arguments_) => readArtifact(db, arguments_),
+    'artifact.query': async (arguments_) => queryArtifact(db, arguments_),
     query_contacts: async () => {
       const rows = await db.select({
         id: contacts.id, name: contacts.name, email: contacts.email, state: contacts.state,
@@ -616,7 +692,7 @@ export const accountReadHandlers = (database: D1Database): ToolHandlers => {
 };
 
 /** Every tool that writes: what a Planned Write can freeze. */
-export type WriteToolName = Exclude<ToolName, 'mail.search' | 'mail.read' | 'calendar.search' | 'drive.search' | 'drive.read' | 'meet.search' | 'meet.read' | 'tasks.search' | 'query_scheduled_events' | 'query_contacts' | 'activate_skill' | 'read_skill_resource' | 'web.search' | 'memory.search' | 'run.token' | 'file.hand' | 'code.run' | 'agent.run' | 'browser.open' | 'browser.read' | 'browser.click' | 'browser.type' | 'browser.select' | 'browser.press'>;
+export type WriteToolName = Exclude<ToolName, 'mail.search' | 'mail.read' | 'calendar.search' | 'drive.search' | 'drive.read' | 'meet.search' | 'meet.read' | 'tasks.search' | 'query_scheduled_events' | 'query_contacts' | 'artifact.read' | 'artifact.query' | 'activate_skill' | 'read_skill_resource' | 'web.search' | 'memory.search' | 'run.token' | 'file.hand' | 'code.run' | 'agent.run' | 'browser.open' | 'browser.read' | 'browser.click' | 'browser.type' | 'browser.select' | 'browser.press'>;
 
 export const isWriteTool = (name: string): name is WriteToolName => Boolean(toolNamed(name)?.writes);
 
@@ -671,6 +747,9 @@ export const writeCall = (name: WriteToolName, input: Record<string, unknown>): 
     case 'skill.save_file':
     case 'skill.delete_file':
       return skillWriteCall(name, input);
+    case 'artifact.write':
+    case 'artifact.save':
+      return artifactWriteCall(name, input);
     case 'memory.add':
       if (typeof input.content !== 'string' || !input.content.trim()) throw new Error('memory.add requires content.');
       return { content: input.content.trim() };
@@ -836,6 +915,9 @@ export const performWrite = async (context: ToolContext, name: WriteToolName, ca
     case 'skill.delete_file':
       if (!context.skills) return { isError: true, message: 'This run holds no Skills.' };
       return performSkillWrite(context.skills, name, call, context.generatedFiles?.read);
+    case 'artifact.write':
+    case 'artifact.save':
+      return performArtifactWrite(drizzleAccountDatabase(database), name, call);
     case 'memory.add':
       if (!context.memory?.author) return { isError: true, message: 'This run may not keep memories.' };
       return addMemory(context.memory.store, String(call.content), context.memory.author);

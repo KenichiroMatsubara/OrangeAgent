@@ -15,6 +15,8 @@
 export type ToolName =
   | 'query_scheduled_events'
   | 'query_contacts'
+  | 'artifact.read'
+  | 'artifact.query'
   | 'mail.search'
   | 'mail.read'
   | 'calendar.search'
@@ -53,6 +55,8 @@ export type ToolName =
   | 'skill.write'
   | 'skill.save_file'
   | 'skill.delete_file'
+  | 'artifact.write'
+  | 'artifact.save'
   | 'memory.add'
   | 'drive.create_folder'
   | 'drive.move'
@@ -134,6 +138,9 @@ const write = (name: ToolName, reachesContacts: boolean, rest: Pick<Tool, 'perfo
 export const TOOLS: readonly Tool[] = [
   read('query_scheduled_events'),
   read('query_contacts'),
+  // An Artifact is kept in the Account's own database, so every run reads the ones it has.
+  read('artifact.read'),
+  read('artifact.query'),
   read('mail.search', ['google']),
   read('mail.read', ['google']),
   read('calendar.search', ['google']),
@@ -196,6 +203,9 @@ export const TOOLS: readonly Tool[] = [
   // A file Claude wrote is the conversation's, so only the conversation that holds it, which holds the Skills too, puts one into a Skill.
   write('skill.save_file', false, { needs: ['generated_files'] }),
   write('skill.delete_file', false, { needs: ['skills'] }),
+  // Writing an Artifact's page or its documents changes what the Account's own screen shows and reaches nobody.
+  write('artifact.write', false),
+  write('artifact.save', false),
   // Filing the Drive reaches nobody: nothing is shared, and nothing is deleted,
   // since putting a file away moves it into OrangeAgent's own trash folder.
   write('drive.create_folder', false, { performedNeeds: 'google' }),
@@ -326,6 +336,10 @@ export const toolNamed = (name: string): Tool | undefined => TOOLS.find((tool) =
 export const TOOL_LABELS: Readonly<Record<string, string>> ={
   query_scheduled_events: '予定を調べる',
   query_contacts: '連絡先を調べる',
+  'artifact.read': 'アーティファクトを読む',
+  'artifact.query': 'アーティファクトのデータを調べる',
+  'artifact.write': 'アーティファクトを作る',
+  'artifact.save': 'アーティファクトのデータを変える',
   'tasks.search': 'Google ToDo のタスクを調べる',
   'tasks.create': 'Google ToDo にタスクを登録する',
   'tasks.update': 'Google ToDo のタスクを変える',
