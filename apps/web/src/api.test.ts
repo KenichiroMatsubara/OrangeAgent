@@ -21,6 +21,7 @@ import type {
   OperatorToken,
   Preset,
   StuckJob,
+  Artifact,
   AutomationWarning,
 } from '@mail/domain';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -142,6 +143,7 @@ const roster: GuestRegistrationRoster = {
   affiliations: [{ affiliation: '東町内会', attending: 1 }],
   guests: [{ name: '中村 誠', affiliation: '東町内会', attending: true }],
 };
+const artifact: Artifact = { id: 'artifact-1', name: 'visitor-log', title: '来客の記録', revision: 1, dataBytes: 0, createdAt: AT, updatedAt: AT };
 const warning: AutomationWarning = { id: 'warning-1', sourceMessageId: 'message-1', code: 'unreadable', message: '添付を読めませんでした。', createdAt: AT };
 const stuck: StuckJob = { id: 'job-1', kind: 'mail', state: 'claimed', attempts: 3, availableAt: AT, lastError: null, updatedAt: AT };
 const preview: ContactImportPreview = {
@@ -284,6 +286,37 @@ const table: { [K in Method]: Row<K> } = {
     call: (c) => c.moveSkillFiles(A, 'skill-1', { from: 'examples', to: 'samples' }),
     sends: { method: 'POST', path: '/api/organizations/org-1/skills/skill-1/move', body: { json: { from: 'examples', to: 'samples' } } },
     data: skill(),
+  },
+  artifacts: {
+    kind: 'json', route: 'GET /api/organizations/:accountId/artifacts', call: (c) => c.artifacts(A),
+    sends: { method: 'GET', path: '/api/organizations/org-1/artifacts' }, data: [artifact],
+  },
+  artifact: {
+    kind: 'json', route: 'GET /api/organizations/:accountId/artifacts/:name', call: (c) => c.artifact(A, 'visitor-log'),
+    sends: { method: 'GET', path: '/api/organizations/org-1/artifacts/visitor-log' },
+    data: { ...artifact, revisions: [{ revision: 1, title: '来客の記録', size: 120, createdAt: AT }], collections: [{ collection: 'visits', documents: 2 }] },
+  },
+  // Reads `?revision=` as the revision to show; left out, the one shown.
+  artifactPageUrl: {
+    kind: 'url', route: 'GET /api/organizations/:accountId/artifacts/:name/page',
+    call: (c) => c.artifactPageUrl(A, 'visitor-log', 2),
+    url: '/api/organizations/org-1/artifacts/visitor-log/page?revision=2',
+  },
+  // Reads the whole body as the request a page made of its documents.
+  artifactData: {
+    kind: 'json', route: 'POST /api/organizations/:accountId/artifacts/:name/data',
+    call: (c) => c.artifactData(A, 'visitor-log', { op: 'list', collection: 'visits', where: { who: '田中' } }),
+    sends: { method: 'POST', path: '/api/organizations/org-1/artifacts/visitor-log/data', body: { json: { op: 'list', collection: 'visits', where: { who: '田中' } } } },
+    data: { documents: [], more: false },
+  },
+  // Reads `revision`.
+  restoreArtifact: {
+    kind: 'json', route: 'POST /api/organizations/:accountId/artifacts/:name/restore', call: (c) => c.restoreArtifact(A, 'visitor-log', 1),
+    sends: { method: 'POST', path: '/api/organizations/org-1/artifacts/visitor-log/restore', body: { json: { revision: 1 } } }, data: artifact,
+  },
+  removeArtifact: {
+    kind: 'json', route: 'DELETE /api/organizations/:accountId/artifacts/:name', call: (c) => c.removeArtifact(A, 'visitor-log'),
+    sends: { method: 'DELETE', path: '/api/organizations/org-1/artifacts/visitor-log' }, data: { name: 'visitor-log', removed: true },
   },
   skillFileUrl: {
     kind: 'url', route: 'GET /api/organizations/:accountId/skills/:skillId/file',

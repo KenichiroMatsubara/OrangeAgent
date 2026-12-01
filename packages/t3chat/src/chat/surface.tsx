@@ -208,10 +208,11 @@ interface Sending {
 /** How long an accepted message waits for its answer to show before the composer stops waiting. */
 const SENDING_LIMIT_MS = 15_000;
 
-function Conversation({ threadId, transport, onOpenThread, onTitle, onManageModels }: {
+function Conversation({ threadId, transport, onOpenThread, onTitle, onManageModels, onOpenArtifact }: {
   readonly threadId: ThreadId;
   readonly transport: ChatTransport;
   readonly onOpenThread?: ((threadId: string) => void) | undefined;
+  readonly onOpenArtifact?: ChatSurfaceProps['onOpenArtifact'];
   readonly onTitle?: ((title: string) => void) | undefined;
   readonly onManageModels?: (() => void) | undefined;
 }): ReactElement {
@@ -331,7 +332,8 @@ function Conversation({ threadId, transport, onOpenThread, onTitle, onManageMode
   const fileCommands = useMemo<FileCommands>(() => ({
     // Without Google Picker no folder can be chosen, so a file is not saved to Drive at all.
     saveToDrive: transport.saveToDrive && drivePicker ? (fileId) => transport.saveToDrive?.(fileId) ?? Promise.resolve(null) : null,
-  }), [transport, drivePicker]);
+    openArtifact: onOpenArtifact ?? null,
+  }), [transport, drivePicker, onOpenArtifact]);
   const runtimeMode = projection?.thread.runtimeMode ?? 'approval-required';
   // Until the server says which modes it offers, the composer offers only the one the conversation is in.
   const providers = useMemo(() => [orangeagentProvider(offered === null ? [runtimeMode] : offered.map(runtimeModeOf))], [offered, runtimeMode]);
@@ -638,10 +640,10 @@ function Conversation({ threadId, transport, onOpenThread, onTitle, onManageMode
  * The chat for one conversation. It fills its parent, which gives it a height; everything it
  * draws is inside `.t3chat`, where the copied styles are scoped (chat.css).
  */
-export default function ChatSurface({ threadId, transport, onOpenThread, onTitle, onManageModels }: ChatSurfaceProps): ReactElement {
+export default function ChatSurface({ threadId, transport, onOpenThread, onTitle, onManageModels, onOpenArtifact }: ChatSurfaceProps): ReactElement {
   return (
     <ChatFrame className="flex h-full min-h-0 w-full flex-col">
-      <Conversation threadId={ThreadId.make(threadId)} transport={transport} onOpenThread={onOpenThread} onTitle={onTitle} onManageModels={onManageModels} />
+      <Conversation threadId={ThreadId.make(threadId)} transport={transport} onOpenThread={onOpenThread} onTitle={onTitle} onManageModels={onManageModels} onOpenArtifact={onOpenArtifact} />
     </ChatFrame>
   );
 }
