@@ -86,7 +86,6 @@ export const createRequestContext = (request: Request, env: Bindings): RequestCo
   const owner = async (accountId: string): Promise<{ session: SessionRow; account: AccountRow }> => {
     const people = await signedIn();
     if (people.length === 0) throw unauthenticated();
-    const membership = await controlDatabase(env.CONTROL_DB).select({
       identityId: accountIdentities.identityId,
       id: accounts.id,
       name: accounts.name,
@@ -100,9 +99,6 @@ export const createRequestContext = (request: Request, env: Bindings): RequestCo
         eq(accountIdentities.state, 'active'),
       ))
       .get();
-    const person = membership && people.find((candidate) => candidate.identity_id === membership.identityId);
-    if (!membership || !person) throw noAccess('このアカウントへのアクセス権がありません。');
-    const { id, name, status, database_id, binding_name } = membership;
     return { session: person, account: { id, name, status, database_id, binding_name } };
   };
 
@@ -112,21 +108,16 @@ export const createRequestContext = (request: Request, env: Bindings): RequestCo
     requiredSession,
     owner,
     async account(accountId) {
-      const { session: currentSession, account: membership } = await owner(accountId);
-      if (membership.status !== 'active') throw accountUnavailable('このアカウントは現在利用できません。');
       let database: D1Database | null = null;
       try {
         database = (await databases.open({
           kind: 'organization',
-          bindingName: membership.binding_name,
-          databaseId: membership.database_id,
         })).raw;
       } catch (error) {
         if (!(error instanceof DatabaseBindingUnavailableError)) throw error;
       }
       return {
         session: currentSession,
-        account: membership,
         database,
       };
     },

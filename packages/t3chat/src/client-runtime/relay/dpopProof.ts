@@ -40,7 +40,6 @@ const sha256Base64Url = (data: Uint8Array) =>
     Effect.map(Base64Url.encode),
   );
 
-/** RFC 7638 thumbprint: SHA-256 over the required members in lexicographic order. */
 export const thumbprint = (jwk: DpopPublicJwk) =>
   sha256Base64Url(utf8(JSON.stringify({ crv: jwk.crv, kty: jwk.kty, x: jwk.x, y: jwk.y })));
 

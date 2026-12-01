@@ -25,7 +25,6 @@ const surroundings = (options: { starter?: string | null; watching?: string[]; d
       claimed.add(key);
       return true;
     },
-    subscriptions: async (members) => (options.devices ?? [device('identity-1', 'https://push.example.net/1')]).filter((entry) => members.includes(entry.identityId)),
     push: async (subscription, payload, sent) => {
       pushed.push({ endpoint: subscription.endpoint, payload, ...sent });
       return options.results?.[subscription.endpoint] ?? 'sent';
@@ -62,7 +61,6 @@ describe('what a notification says', () => {
 });
 
 describe('sending a notice', () => {
-  it('sends to every browser of the members it is for, urgently for an approval, under one topic per conversation and kind', async () => {
     const { ports, pushed } = surroundings({ devices: [device('identity-1', 'https://push.example.net/1'), device('identity-1', 'https://push.example.net/2'), device('identity-3', 'https://push.example.net/3')] });
 
     expect(await deliverNotice(notice(), ports)).toEqual({ sent: 2 });

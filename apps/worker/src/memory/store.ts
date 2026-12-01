@@ -25,14 +25,12 @@ export interface MemoryStore {
 
 /**
  * Who keeps a memory: Operator Chat's AI, which a memory does not link to a
- * conversation of (ADR 0201), the AI of a member's own CLI, or a member on 記憶.
  */
 export type MemoryAuthor =
   | { kind: 'chat' }
   | { kind: 'cli'; name: string }
   | { kind: 'person'; name: string };
 
-/** The member who kept it, or whose CLI did; empty for Operator Chat's AI. */
 const nameOf = (author: MemoryAuthor): string => author.kind === 'cli' || author.kind === 'person' ? author.name : '';
 
 export type MemoryRow = typeof memories.$inferSelect;
@@ -40,7 +38,6 @@ export type MemoryRow = typeof memories.$inferSelect;
 export const memoryStoreOf = (env: Pick<Bindings, 'AI' | 'MEMORY_INDEX'>, db: AccountDatabase, accountId: string): MemoryStore =>
   ({ db, vectors: memoryVectorsOf(env, accountId), at: () => new Date() });
 
-const PROVENANCE: Record<number, MemoryProvenance> = { 1: 'member', 2: 'confirmed', 3: 'proposed', 4: 'inferred', 5: 'external' };
 
 export const viewOf = (row: MemoryRow): Memory => ({
   id: row.id,
@@ -107,7 +104,6 @@ const episodeFor = async (store: MemoryStore, content: string, author: MemoryAut
   await store.db.insert(memoryEpisodes).values({
     id,
     source: author.kind,
-    memberName: nameOf(author),
     conversationId: null,
     turnId: null,
     content,
@@ -163,15 +159,12 @@ export const saveMemory = async (store: MemoryStore, input: { content: string; a
   await batch(store.db, [
     store.db.insert(memories).values(row),
     ...termWrites(store.db, row.id, row.content),
-    store.db.insert(memoryChanges).values({ at: timestamp, actorKind: author.kind === 'person' ? 'member' : author.kind === 'cli' ? 'cli' : 'chat', actorName: row.authorName, action: 'add', memoryId: row.id }),
   ]);
   const indexed = await indexMemories(store, [row]);
   return { memory: viewOf(indexed ? { ...row, indexedAt: store.at().toISOString() } : row), duplicate: false };
 };
 
 /**
- * Changes a memory's words as a member corrects them on 記憶: the
- * correction is the member's own words, so it becomes the memory's Episode,
  * and the words before are kept in its history.
  */
 export const updateMemory = async (store: MemoryStore, input: { id: string; content: string; editor: string }): Promise<Memory | null> => {
@@ -197,7 +190,6 @@ export const updateMemory = async (store: MemoryStore, input: { id: string; cont
       evidenceStart: after.evidenceStart, evidenceEnd: after.evidenceEnd, indexedAt: null,
     }).where(eq(memories.id, input.id)),
     ...termWrites(store.db, input.id, input.content),
-    store.db.insert(memoryChanges).values({ at: timestamp, actorKind: 'member', actorName: input.editor, action: 'correct', memoryId: input.id, detail: JSON.stringify({ before: before.content, episodeId: before.episodeId }) }),
   ]);
   const indexed = await indexMemories(store, [after]);
   return viewOf(indexed ? { ...after, indexedAt: store.at().toISOString() } : after);
@@ -207,7 +199,6 @@ export const updateMemory = async (store: MemoryStore, input: { id: string; cont
 const blanked = (content: string, start: number, end: number): string =>
   content.slice(0, start) + '■'.repeat(Math.max(0, end - start)) + content.slice(end);
 
-/** The Episodes a memory rested on before a member corrected it, as its history records them. */
 const earlierEpisodes = async (store: MemoryStore, id: string): Promise<string[]> => {
   const corrections = await store.db.select({ detail: memoryChanges.detail }).from(memoryChanges)
     .where(and(eq(memoryChanges.memoryId, id), eq(memoryChanges.action, 'correct'))).all();
@@ -246,7 +237,6 @@ export const eraseMemory = async (store: MemoryStore, input: { id: string; actor
   const writes: BatchItem<'sqlite'>[] = [
     store.db.delete(memories).where(eq(memories.id, input.id)),
     store.db.update(memoryChanges).set({ detail: null }).where(eq(memoryChanges.memoryId, input.id)),
-    store.db.insert(memoryChanges).values({ at: timestamp, actorKind: 'member', actorName: input.actor, action: 'erase', memoryId: input.id }),
   ];
   for (const episode of episodes) {
     const current = episode.id === row.episodeId;
@@ -280,7 +270,6 @@ export const memoryDetail = async (store: MemoryStore, id: string): Promise<Memo
     episode: episode
       ? {
         source: episode.source,
-        memberName: episode.memberName,
         content: episode.content,
         evidence: row.evidenceStart !== null && row.evidenceEnd !== null ? { start: row.evidenceStart, end: row.evidenceEnd } : null,
         conversationId: episode.conversationId,

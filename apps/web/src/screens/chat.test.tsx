@@ -188,7 +188,6 @@ describe('AI に聞く screen', () => {
     expect(api.chatThreads).toHaveBeenCalledTimes(2);
   });
 
-  it('deletes a conversation only once the member confirms it, saying what goes and what stays', async () => {
     vi.mocked(api.deleteChatThread).mockResolvedValue({ id: 'thread-2', deleted: true });
     const user = userEvent.setup();
     renderScreen('chat', chat, '/chat', ready, Browser);

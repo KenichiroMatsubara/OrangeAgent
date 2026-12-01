@@ -16,16 +16,12 @@ const CREATED_AT = '2026-07-25T00:00:00.000Z';
 /** A person who signed in with Google but has not yet used a portal invitation. */
 const signInAsContact = (test: TestApp): void => {
   seedAccountContact(test.control, {
-    identityId: 'identity-member',
     email: 'hanako@example.com',
-    sessionId: 'session-member',
   });
-  test.control.execute("DELETE FROM admins WHERE identity_id = 'identity-member'");
 };
 
 const contactRequest = (path: string, init: RequestInit = {}): Request => new Request(
   `https://app.example.com${path}`,
-  { ...init, headers: { Cookie: 'mail_session=session-member', ...init.headers } },
 );
 
 const contactJsonRequest = (path: string, body: unknown, method = 'POST'): Request =>
@@ -33,7 +29,6 @@ const contactJsonRequest = (path: string, body: unknown, method = 'POST'): Reque
 
 const invitation = async (test: TestApp, contactId: string): Promise<string> => {
   const issued = await app.fetch(test.jsonRequest(
-    `/api/organizations/organization-1/members/${contactId}/portal-invitations`,
     {},
   ), test.environment);
   const body = await issued.json() as { data: { portalUrl: string } };
@@ -47,7 +42,6 @@ const seedTask = (test: TestApp, input: { id: string; title: string; contactId: 
   );
   test.account.execute(
     `INSERT INTO tasks (id, organization_id, source_message_id, source_message_subject, title, deadline,
-       assignee_member_id, assignee_name, description, completed, created_at, updated_at)
      VALUES (?, 'organization-1', 'source-1', '年次行事', ?, '2026-08-20', ?, ?, '振込する', 0, ?, ?)`,
     input.id,
     input.title,
@@ -61,10 +55,8 @@ const seedTask = (test: TestApp, input: { id: string; title: string; contactId: 
 describe('Contact Portal entry', () => {
   it('refuses a portal invitation for a Contact with no linked LINE Destination', async () => {
     fixture = createTestApp();
-    seedContact(fixture.account, { id: 'member-1', name: '山田花子' });
 
     const issued = await app.fetch(fixture.jsonRequest(
-      '/api/organizations/organization-1/members/member-1/portal-invitations',
       {},
     ), fixture.environment);
 
@@ -73,33 +65,22 @@ describe('Contact Portal entry', () => {
 
   it('binds the signed-in Google account on first entry and refuses the used invitation', async () => {
     fixture = createTestApp();
-    seedContact(fixture.account, { id: 'member-1', name: '山田花子', lineDestinationId: 'Umember1' });
     signInAsContact(fixture);
-    const token = await invitation(fixture, 'member-1');
 
-    const first = await app.fetch(contactJsonRequest(`/api/member-links/organization-1/${token}`, {}), fixture.environment);
-    const second = await app.fetch(contactJsonRequest(`/api/member-links/organization-1/${token}`, {}), fixture.environment);
 
     expect(first.status).toBe(201);
-    await expect(first.json()).resolves.toMatchObject({ data: { contactId: 'member-1', name: '山田花子' } });
     expect(second.status).toBe(410);
     expect(fixture.account.row<{ google_subject: string }>(
-      "SELECT google_subject FROM members WHERE id = 'member-1'",
-    )).toEqual({ google_subject: 'google-identity-member' });
   });
 
   it('refuses an invitation the Google account of another Contact already used', async () => {
     fixture = createTestApp();
-    seedContact(fixture.account, { id: 'member-1', name: '山田花子', lineDestinationId: 'Umember1' });
-    seedContact(fixture.account, { id: 'member-2', name: '鈴木一郎', lineDestinationId: 'Umember2' });
     signInAsContact(fixture);
     await app.fetch(contactJsonRequest(
-      `/api/member-links/organization-1/${await invitation(fixture, 'member-1')}`,
       {},
     ), fixture.environment);
 
     const second = await app.fetch(contactJsonRequest(
-      `/api/member-links/organization-1/${await invitation(fixture, 'member-2')}`,
       {},
     ), fixture.environment);
 
@@ -118,11 +99,8 @@ describe('Contact Portal entry', () => {
 
   it('requires a session before an invitation can bind anyone', async () => {
     fixture = createTestApp();
-    seedContact(fixture.account, { id: 'member-1', name: '山田花子', lineDestinationId: 'Umember1' });
-    const token = await invitation(fixture, 'member-1');
 
     const anonymous = await app.fetch(new Request(
-      `https://app.example.com/api/member-links/organization-1/${token}`,
       { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' },
     ), fixture.environment);
 
@@ -132,10 +110,8 @@ describe('Contact Portal entry', () => {
 
 describe('Contact Portal', () => {
   const enterPortal = async (test: TestApp): Promise<void> => {
-    seedContact(test.account, { id: 'member-1', name: '山田花子', lineDestinationId: 'Umember1' });
     signInAsContact(test);
     await app.fetch(contactJsonRequest(
-      `/api/member-links/organization-1/${await invitation(test, 'member-1')}`,
       {},
     ), test.environment);
   };
@@ -143,7 +119,6 @@ describe('Contact Portal', () => {
   it('carries attendance registration and leaves Tasks to their own links', async () => {
     fixture = createTestApp();
     await enterPortal(fixture);
-    seedContact(fixture.account, { id: 'member-2', name: '鈴木一郎' });
     seedScheduledEvent(fixture.account, {
       id: 'event-1',
       title: '年次総会',
@@ -152,11 +127,8 @@ describe('Contact Portal', () => {
       attendanceDeadline: '2026-08-08T00:00:00.000Z',
     });
     fixture.account.execute(
-      "INSERT INTO attendance (event_id, member_id, status, comment, updated_at) VALUES ('event-1', 'member-1', 'unanswered', '', ?)",
       CREATED_AT,
     );
-    seedTask(fixture, { id: 'task-mine', title: '参加費を振り込む', contactId: 'member-1', name: '山田花子' });
-    seedTask(fixture, { id: 'task-theirs', title: '会場を予約する', contactId: 'member-2', name: '鈴木一郎' });
 
     const portal = await app.fetch(contactRequest('/api/portal'), fixture.environment);
 
@@ -165,7 +137,6 @@ describe('Contact Portal', () => {
     expect(body).toMatchObject({
       data: {
         account: { accountId: 'organization-1', name: 'Account One' },
-        contact: { contactId: 'member-1', name: '山田花子' },
         events: [{ eventId: 'event-1', title: '年次総会', status: 'unanswered', open: true }],
       },
     });
@@ -187,9 +158,7 @@ describe('Contact Portal', () => {
     });
     for (const eventId of ['event-open', 'event-closed']) {
       fixture.account.execute(
-        'INSERT INTO attendance (event_id, member_id, status, comment, updated_at) VALUES (?, ?, ?, ?, ?)',
         eventId,
-        'member-1',
         'unanswered',
         '',
         CREATED_AT,
@@ -235,7 +204,6 @@ describe('Contact Portal', () => {
   it('no longer completes a Task, which is finished from its own link', async () => {
     fixture = createTestApp();
     await enterPortal(fixture);
-    seedTask(fixture, { id: 'task-mine', title: '参加費を振り込む', contactId: 'member-1', name: '山田花子' });
 
     const mine = await app.fetch(contactJsonRequest('/api/portal/tasks/task-mine', { completed: true }, 'PATCH'), fixture.environment);
 

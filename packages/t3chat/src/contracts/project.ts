@@ -6,7 +6,6 @@ import { ModelSelection } from "./modelSelection.ts";
 import {
   CommandId,
   ForwardCompatibleUnion,
-  isUnknownUnionMember,
   IsoDateTime,
   NonNegativeInt,
   PositiveInt,
@@ -14,7 +13,6 @@ import {
   ThreadId,
   TrimmedNonEmptyString,
   TrimmedString,
-  type UnknownUnionMember,
 } from "./baseSchemas.ts";
 
 const PROJECT_SEARCH_ENTRIES_MAX_LIMIT = 200;
@@ -140,14 +138,11 @@ const ProjectLucideIconWithLegacyMonogram = Schema.Struct({
   monogramText: Schema.optional(ProjectMonogramText),
   monogram: Schema.optional(ProjectMonogramText),
 });
-const projectIconMembers = [
   ProjectLucideIconWithLegacyMonogram,
   ProjectEmojiIcon,
   ProjectMonogramIcon,
 ] as const;
-type ProjectIconMember = (typeof projectIconMembers)[number]["Type"];
 
-const fromLegacyMonogram = (icon: ProjectIconMember): ProjectIconOverride => {
   if (icon.kind !== "lucide") return icon;
   const text = icon.monogramText ?? icon.monogram;
   return text === undefined
@@ -155,25 +150,19 @@ const fromLegacyMonogram = (icon: ProjectIconMember): ProjectIconOverride => {
     : { kind: "monogram", text, color: icon.color };
 };
 
-export const StoredProjectIcon = Schema.Union(projectIconMembers).pipe(
   Schema.decodeTo(
     Schema.toType(ProjectIconOverride),
-    SchemaTransformation.transform<ProjectIconOverride, ProjectIconMember>({
       decode: fromLegacyMonogram,
       encode: (icon) => icon,
     }),
   ),
 );
 
-export const ReceivedProjectIcon = ForwardCompatibleUnion(projectIconMembers, "kind").pipe(
   Schema.decodeTo(
     Schema.NullOr(Schema.toType(ProjectIconOverride)),
     SchemaTransformation.transform<
       ProjectIconOverride | null,
-      ProjectIconMember | UnknownUnionMember<"kind">
     >({
-      decode: (icon) => (isUnknownUnionMember(icon) ? null : fromLegacyMonogram(icon)),
-      encode: (icon) => icon as ProjectIconMember,
     }),
   ),
 );

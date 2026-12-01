@@ -1,7 +1,5 @@
 /**
- * The browsers each member turned Operator Chat's notifications on in
  * (migration 0062), and the notifications each answer has sent, so none is
- * sent twice. A browser is one push address: handed to another member, it is
  * theirs from then on.
  */
 
@@ -19,7 +17,6 @@ export interface Subscription extends PushTarget {
   identityId: string;
 }
 
-/** Keeps a browser's subscription for the member, replacing whatever the same push address held. */
 export const saveSubscription = async (input: {
   database: D1Database;
   identityId: string;
@@ -33,7 +30,6 @@ export const saveSubscription = async (input: {
     .onConflictDoUpdate({ target: pushSubscriptions.endpoint, set: values }).run();
 };
 
-/** Stops notifying the member's browser at `endpoint`; another member's browser is left as it is. */
 export const removeSubscription = async (input: { database: D1Database; identityId: string; endpoint: string }): Promise<void> => {
   await accountDatabase(input.database).delete(pushSubscriptions)
     .where(and(eq(pushSubscriptions.endpoint, input.endpoint), eq(pushSubscriptions.identityId, input.identityId))).run();
@@ -44,7 +40,6 @@ export const forgetEndpoint = async (database: D1Database, endpoint: string): Pr
   await accountDatabase(database).delete(pushSubscriptions).where(eq(pushSubscriptions.endpoint, endpoint)).run();
 };
 
-/** Every browser of these members. */
 export const subscriptionsOf = async (database: D1Database, identityIds: readonly string[]): Promise<Subscription[]> => {
   if (!identityIds.length) return [];
   return accountDatabase(database).select({
@@ -52,7 +47,6 @@ export const subscriptionsOf = async (database: D1Database, identityIds: readonl
   }).from(pushSubscriptions).where(inArray(pushSubscriptions.identityId, [...identityIds])).all();
 };
 
-/** The member who started the conversation, or null for one nobody is named as starting. */
 export const threadStarter = async (database: D1Database, threadId: string): Promise<string | null> =>
   (await accountDatabase(database).select({ identityId: chatThreads.createdByIdentity }).from(chatThreads).where(eq(chatThreads.id, threadId)).get())?.identityId ?? null;
 

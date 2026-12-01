@@ -72,7 +72,6 @@ const messagePayload = (message: MemoryMessage): GmailPart => {
   return {
     headers: [
       { name: 'Subject', value: message.subject ?? '' },
-      { name: 'From', value: message.sender ?? 'member@example.com' },
     ],
     ...(attachments.length
       ? { mimeType: 'multipart/mixed', parts: [text, ...attachments] }

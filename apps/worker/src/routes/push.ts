@@ -49,7 +49,6 @@ const endpointOf = (env: Bindings, value: unknown): string => {
 };
 
 /**
- * Operator Chat's notifications on one browser of one member: whether the
  * deployment can send any, and turning them on and off for the browser that
  * asks. Which conversations notify whom is the conversation's object's.
  */
@@ -58,7 +57,6 @@ export const pushRoutes = resource();
 /** The VAPID public key a browser subscribes with, or null where the Worker holds no VAPID keys. */
 pushRoutes.get('/organizations/:accountId/push', accountRoute(async ({ env }): Promise<PushSettings> => ({ publicKey: vapidOf(env)?.publicKey ?? null })));
 
-/** Notifies this member on the browser that subscribed, from now on; a browser that subscribed again replaces what it had handed over. */
 pushRoutes.post('/organizations/:accountId/push/devices', accountRoute<Partial<PushDevice>>(async (request): Promise<PushDeviceState> => {
   if (!vapidOf(request.env)) throw invalid('この OrangeAgent には通知の鍵（VAPID）が設定されていないため、通知を送れません。');
   const { keys, label } = request.body;
@@ -74,7 +72,6 @@ pushRoutes.post('/organizations/:accountId/push/devices', accountRoute<Partial<P
   return { subscribed: true };
 }));
 
-/** Stops notifying this member on the browser that asks. */
 pushRoutes.delete('/organizations/:accountId/push/devices', accountRoute<Partial<PushDeviceRemoval>>(async (request): Promise<PushDeviceState> => {
   const { endpoint } = request.body;
   if (typeof endpoint !== 'string' || !endpoint) throw invalid('どの端末の通知を止めるかが分かりません。');

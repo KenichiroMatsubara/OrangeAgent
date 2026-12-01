@@ -23,7 +23,6 @@ const connectLine = async (app_: TestApp): Promise<void> => {
 
 const seedReachableContact = (app_: TestApp, input: { id: string; name: string; destination?: string }): void => {
   app_.account.execute(
-    `INSERT INTO members (id, organization_id, name, email, state, tags, created_at, updated_at)
      VALUES ('${input.id}', 'organization-1', '${input.name}', '${input.id}@example.com', 'active', '[]', '2026-08-01T00:00:00.000Z', '2026-08-01T00:00:00.000Z')`,
   );
   if (!input.destination) return;
@@ -32,7 +31,6 @@ const seedReachableContact = (app_: TestApp, input: { id: string; name: string; 
      VALUES ('dest-${input.id}', (SELECT id FROM connections WHERE kind = 'line' LIMIT 1), '${input.destination}', 'user', '${input.name}', 'discovered', 'manual', '2026-08-01T00:00:00.000Z', '2026-08-01T00:00:00.000Z')`,
   );
   app_.account.execute(
-    `INSERT INTO member_line_destinations (member_id, line_destination_id, created_at)
      VALUES ('${input.id}', 'dest-${input.id}', '2026-08-01T00:00:00.000Z')`,
   );
 };

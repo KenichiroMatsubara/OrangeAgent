@@ -10,7 +10,6 @@ let appliedCss = "";
 
 type RuleParent = Pick<CSSStyleSheet, "cssRules" | "deleteRule">;
 
-// @keyframes also has both members, but its deleteRule takes a keyframe selector.
 const isRuleParent = (rule: CSSRule): rule is CSSRule & RuleParent =>
   "cssRules" in rule && "deleteRule" in rule && !(rule instanceof CSSKeyframesRule);
 

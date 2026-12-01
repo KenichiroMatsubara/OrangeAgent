@@ -134,13 +134,11 @@ entryRoutes.delete('/onboarding', async (context) => {
 
 entryRoutes.get('/auth/me', async (context) => {
   const session = await createRequestContext(context.req.raw, context.env).requiredSession();
-  const memberships = await controlDatabase(context.env.CONTROL_DB).select({
     accountId: accountIdentities.accountId,
     name: accounts.name,
     status: accounts.status,
   }).from(accountIdentities).innerJoin(accounts, eq(accounts.id, accountIdentities.accountId))
     .where(and(eq(accountIdentities.identityId, session.identity_id), eq(accountIdentities.state, 'active'), isNotNull(accounts.databaseId))).all();
-  return json(context, { email: session.email, displayName: session.display_name, accounts: memberships });
 });
 
 entryRoutes.get('/bootstrap', async (context) => {

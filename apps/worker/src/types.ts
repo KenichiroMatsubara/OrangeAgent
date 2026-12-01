@@ -19,7 +19,6 @@ export interface Bindings {
   /** The Microsoft Entra app OrangeAgent connects a Microsoft account through; without both, PDFs are rendered by Google alone. */
   MICROSOFT_CLIENT_ID?: string;
   MICROSOFT_CLIENT_SECRET?: string;
-  /** Google Picker's browser API key; with the app id, Operator Chat attaches a file from Drive and saves one in a folder a member chooses. */
   GOOGLE_PICKER_API_KEY?: string;
   /** The Google Cloud project number Picker grants `drive.file` access for. */
   GOOGLE_PICKER_APP_ID?: string;
@@ -30,7 +29,6 @@ export interface Bindings {
   VAPID_PRIVATE_KEY?: string;
   VAPID_SUBJECT?: string;
   /**
-   * Workers AI, which reads each memory's meaning and predicts what a member is likely to write next in
    * Operator Chat; unbound in local development, where the Memory is searched by its words and nothing is suggested.
    */
   AI?: Ai;

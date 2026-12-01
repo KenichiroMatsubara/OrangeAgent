@@ -54,7 +54,6 @@ Automation Inbox がつながっているときだけ使えます。
 - **サブエージェント**：`agent.run`。
 - **外部の MCP サーバーのツール**。
 
-メールの添付ファイル、Drive のファイル、Web の PDF や画像は、テキストに変換せずファイルのままエージェントに渡します。画像とテキスト系のファイル（テキスト、CSV、JSON、XML）は中身をそのまま渡します。PDF・Word・Excel などは名前だけを伝え、エージェントは `code.run` でそのファイルを開きます。名前は `[OrangeAgent: …]` の括弧書きで伝えます。括弧なしの英語の命令がメンバーのメッセージの最後に付くと、Haiku はそれに英語で答えるからです。
 
 ## 書き込みの扱い
 
@@ -157,7 +156,6 @@ Account が「ブラウザ」画面でオンにすると、チャットと定期
 
 ### Automation Inbox
 
-「接続」画面から、Account のメンバーが Google アカウントを1つつなぎます。求める権限は `gmail.readonly`、`gmail.send`、`https://mail.google.com/`、`calendar.events.owned`、`drive.file`、`drive`、`meetings.space.readonly`、`meetings.space.settings`、`tasks` です。一部だけの許可ではつながりません。つないだあとに付け直せるのは、同じ Google アカウントだけです。つないでいない Account のエージェントには、Google のツールを渡しません。
 
 つないだアカウントの許可は、Automation の実行前に更新します。Google が `invalid_grant` を返したときだけ停止し、メールで知らせます。
 
@@ -215,7 +213,6 @@ Automation Inbox が開いた会議と参加した会議の、文字起こしを
 
 OrangeAgent は MCP サーバーとして呼べます。
 
-- **Operator Token**：メンバー本人の CLI（Claude Code など）やアプリ（Claude など）が、そのメンバーとして使う鍵です。90日もちます。CLI はログインコードで、アプリは OAuth で受け取ります。チャットと同じことができます。
 - **Access Token**：外部のエージェントに渡す鍵です。Operator Token と同じツール（Google のメール・カレンダー・Drive・Meet・ToDo、Skill、記憶、ウェブ、ブラウザ）を使えます。発行する画面で決めるのは、名前と使えるツール（Tool Grant）だけです。ツールはメール・予定と出欠・連絡先とメッセージなど扱うものごとに分けて並び、それぞれに「読むだけです」「相手に届きます」「中身を変えます」「サイトをその場で操作します」のどれかを添えます。発行するときは全部に印が付いています。送る相手はチャットと同じく絞らず、同じ送信を止めることもしません。
 - どちらの鍵にも、チャットと同じ説明を渡します。チャットにあってどちらの鍵にもないのは、チャットで作ったファイル（`file.hand`、`drive.save_file`、`drive.make_pdf`、`skill.save_file`）、Run Token、`code.run` です。どれも OrangeAgent が自分で動かす Run の中にしかないものです。チャットにツールを足すと、この3つの種類でなければ、どちらの鍵にも届きます。
 

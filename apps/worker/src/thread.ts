@@ -9,13 +9,9 @@
  * rewritten, or moved at `/queue`, a call waiting for approval answered at `/respond`,
  * the approval mode set at `/mode`, an answer stopped at `/interrupt`, an
  * earlier message asked again at `/rewind`, the conversation renamed at
- * `/rename`, continued as a new one at `/fork`, what the member is likely
  * to write next read at `/suggestion`, and stopped before it is deleted at
  * `/close`, all by the Worker's routes, which have already checked the
- * member.
  *
- * Each socket is the member's whose screen opened it, and the screen says over
- * it whether the conversation is in view; a member with any socket in view is
  * not notified of what the conversation's answers do (notices.ts).
  *
  * The conversation's code, and with it t3code's schemas and reducer, is
@@ -33,7 +29,6 @@ import { activeAccountDatabase } from './routes/request-context';
 import type { Conversation } from './conversation';
 import type { Suggester } from './suggestion';
 import { visibilityOf, type Notice } from './notices';
-import { THREAD_ACCOUNT_HEADER, THREAD_HEADER, THREAD_MEMBER_HEADER, type ThreadTarget } from './threads';
 import type { Bindings } from './types';
 
 const TARGET = 'target';
@@ -42,14 +37,12 @@ const HEARTBEAT_MS = 30_000;
 
 /** Whose screen a socket is, and whether the screen has the conversation in view, kept with the socket through hibernation. */
 interface Watcher {
-  member: string | null;
   visible: boolean;
 }
 
 const watcherOf = (socket: WebSocket): Watcher | null => {
   const attached = socket.deserializeAttachment() as Partial<Watcher> | null;
   if (!attached || typeof attached !== 'object') return null;
-  return { member: typeof attached.member === 'string' ? attached.member : null, visible: attached.visible !== false };
 };
 
 /** Closes a socket the screen already closed, or one that failed, without throwing for a code it may not send. */
@@ -138,7 +131,6 @@ export class ChatThreads extends DurableObject<Bindings> {
     // Accepted and sent what it missed in one step, so no event falls between the two.
     this.ctx.acceptWebSocket(server);
     // A screen is taken to be in view until it says otherwise, so one that never says is never notified over.
-    server.serializeAttachment({ member: request.headers.get(THREAD_MEMBER_HEADER), visible: true } satisfies Watcher);
     for (const frame of conversation.frames(Number.isSafeInteger(after) && after > 0 ? after : 0)) server.send(frame);
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -151,14 +143,10 @@ export class ChatThreads extends DurableObject<Bindings> {
     socket.serializeAttachment({ ...watcher, visible } satisfies Watcher);
   }
 
-  /** The members with a screen that has the conversation open and in view. */
   private watching(): Set<string> {
-    const members = new Set<string>();
     for (const socket of this.ctx.getWebSockets()) {
       const watcher = watcherOf(socket);
-      if (watcher?.visible && watcher.member) members.add(watcher.member);
     }
-    return members;
   }
 
   override async webSocketClose(socket: WebSocket): Promise<void> {
@@ -173,7 +161,6 @@ export class ChatThreads extends DurableObject<Bindings> {
    * While an answer is written the object is woken every HEARTBEAT_MS, so
    * nothing takes it for idle. An answer waiting for approval is not being
    * written: its pause is kept in D1, the heartbeat stops, and the object may
-   * hibernate or go away until the member answers.
    */
   override async alarm(): Promise<void> {
     // An object that went away while an answer was written is woken anew here: opening the
@@ -280,7 +267,6 @@ export class ChatThreads extends DurableObject<Bindings> {
           starter: () => subscriptions.threadStarter(database, threadId),
           watching: () => this.watching(),
           claim: (claimed) => subscriptions.claimNotice({ database, threadId, runId: claimed.runId, kind: claimed.kind, timestamp: new Date().toISOString() }),
-          subscriptions: (members) => subscriptions.subscriptionsOf(database, members),
           push: (target, payload, options) => push.sendPush({ target, payload, vapid, now: Date.now(), ...options }),
           forget: (endpoint) => subscriptions.forgetEndpoint(database, endpoint),
         }).then((delivery) => {

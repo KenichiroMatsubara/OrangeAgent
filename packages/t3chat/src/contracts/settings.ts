@@ -1084,7 +1084,6 @@ const LegacySourceControlWritingStyle = TrimmedString.pipe(
   ),
 );
 
-// The struct member comes first so encoding uses its defaulted fields: the server strips
 // default sub-fields before writing settings.json, and a toType target would reject them.
 const SourceControlWritingStyleSetting = Schema.Union([
   SourceControlWritingStyleSettings,

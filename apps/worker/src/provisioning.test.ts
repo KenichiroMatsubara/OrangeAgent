@@ -54,7 +54,6 @@ describe('Account provisioning', () => {
       'https://app.example.com/api/organizations/organization-1/automation',
       { headers: { Cookie: 'mail_session=session-1' } },
     ), fixture.environment);
-    const membership = await app.fetch(new Request(
       'https://app.example.com/api/auth/me',
       { headers: { Cookie: 'mail_session=session-1' } },
     ), fixture.environment);
@@ -66,7 +65,6 @@ describe('Account provisioning', () => {
     await expect(automation.json()).resolves.toMatchObject({
       data: { email: 'owner@example.com', status: 'active' },
     });
-    await expect(membership.json()).resolves.toMatchObject({
       data: {
         accounts: [{
           accountId: 'organization-1',
@@ -82,13 +80,11 @@ describe('Account provisioning', () => {
 
   it('copies the selected Preset while creating an Account', async () => {
     fixture = await createProvisioningTestApp();
-    const selected = { ...fixture.provisioning, presetId: 'membership-organization' };
 
     await provisionAccount(fixture.environment, selected);
 
     // The Preset's own Automation is off, so the Account also gets the ones it starts with.
     expect(fixture.account.rows<{ name: string; trigger: string; enabled: number }>('SELECT name, trigger, enabled FROM automations ORDER BY name')).toEqual([
-      { name: 'Membership follow-up', trigger: 'schedule', enabled: 0 },
       { name: 'タスクのリマインド', trigger: 'schedule', enabled: 0 },
       { name: '毎朝のメール処理', trigger: 'schedule', enabled: 1 },
     ]);

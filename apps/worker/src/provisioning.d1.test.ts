@@ -44,7 +44,6 @@ describe('Account schema provisioning through Miniflare D1', () => {
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
       .all<{ name: string }>();
 
-    expect(tables.results.map(({ name }) => name)).toContain('members');
   });
 
   it('returns a canonical schema when reusing a migrated local Account database', async () => {
@@ -83,7 +82,6 @@ describe('Account schema provisioning through Miniflare D1', () => {
       .prepare('SELECT value FROM provisioning_regression_marker')
       .first<{ value: string }>();
 
-    expect(tables.results.map(({ name }) => name)).toContain('members');
     expect(tables.results.map(({ name }) => name)).toContain('tasks');
     expect(marker).toEqual({ value: 'must survive retry' });
   });

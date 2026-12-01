@@ -26,8 +26,6 @@ export interface ThreadTarget {
 
 export const THREAD_ACCOUNT_HEADER = 'X-OrangeAgent-Account';
 export const THREAD_HEADER = 'X-OrangeAgent-Thread';
-/** The member whose screen opens a conversation's socket, as the route that checked them names them. */
-export const THREAD_MEMBER_HEADER = 'X-OrangeAgent-Member';
 
 /** The name a conversation's Durable Object is reached by. */
 export const threadObjectName = (target: ThreadTarget): string => `${target.accountId}:${target.threadId}`;
@@ -55,7 +53,6 @@ export interface StoredThread {
   updatedAt: string;
 }
 
-/** Who did something to a conversation: a member by their Identity, and the name they had then. */
 export interface ThreadActor {
   identityId: string | null;
   name: string;
@@ -80,7 +77,6 @@ export const threadTitle = (text: string): string =>
   text.replace(/\s+/gu, ' ').trim().slice(0, CONVERSATION_TITLE_LENGTH);
 
 /**
- * The mode a member's new conversation starts in: the mode of the latest
  * conversation they created or changed, and unrestricted when there is none.
  */
 export const startingMode = async (database: D1Database, identityId: string | null): Promise<ChatMode> => {
@@ -94,7 +90,6 @@ export const startingMode = async (database: D1Database, identityId: string | nu
 };
 
 /**
- * A new conversation, in the mode its member chose in the box it starts from,
  * which then names them as having chosen it, or in the mode it inherits.
  */
 export const createThread = async (input: {
@@ -125,14 +120,12 @@ export const createThread = async (input: {
   return viewOf(row);
 };
 
-/** Keeps the mode a member chose for a conversation, and who chose it when. */
 export const saveMode = async (input: { database: D1Database; threadId: string; mode: ChatMode; by: ThreadActor; timestamp: string }): Promise<void> => {
   const values = { mode: input.mode, changedByIdentity: input.by.identityId, changedByName: input.by.name, changedAt: input.timestamp };
   await accountDatabase(input.database).insert(chatThreadModes).values({ threadId: input.threadId, ...values })
     .onConflictDoUpdate({ target: chatThreadModes.threadId, set: values }).run();
 };
 
-/** Whether a member allowed the tool always for the Account. */
 export const isAllowed = async (database: D1Database, tool: string): Promise<boolean> =>
   (await accountDatabase(database).select({ tool: chatToolAllowances.tool }).from(chatToolAllowances).where(eq(chatToolAllowances.tool, tool)).get()) !== undefined;
 
@@ -338,7 +331,6 @@ const fileColumns = {
 };
 
 /**
- * Every file the conversation's answers kept, oldest first; the files members
  * sent are not among them, nor those of the answers `except` names, which a
  * rewind took back.
  */
@@ -346,7 +338,6 @@ export const listFiles = async (database: D1Database, threadId: string, except: 
   (await accountDatabase(database).select(fileColumns).from(chatFiles).where(and(eq(chatFiles.threadId, threadId), eq(chatFiles.origin, 'response')))
     .orderBy(asc(chatFiles.createdAt)).all()).filter((file) => !except.has(file.runId));
 
-/** A file a member sent with a message, its bytes kept, not yet named as sent to any answer. */
 export interface Upload {
   id: string;
   filename: string;
@@ -356,7 +347,6 @@ export interface Upload {
 }
 
 /**
- * Keeps the bytes of the files a member sends with one message, as they
  * are, before the message is handed to its conversation, which names the
  * answer they were sent to (`recordUploads`).
  */
@@ -373,7 +363,6 @@ export const dropUploads = async (bucket: R2Bucket, files: readonly Upload[]): P
   await Promise.all(files.map((file) => bucket.delete(file.objectKey))).catch(() => undefined);
 };
 
-/** Names the files a member sent as sent to one answer's Run, in the order sent, so the conversation serves them. */
 export const recordUploads = async (input: { database: D1Database; threadId: string; runId: string; files: readonly Upload[]; timestamp: string }): Promise<void> => {
   if (!input.files.length) return;
   const db = accountDatabase(input.database);
@@ -389,7 +378,6 @@ const UPLOADS_PER_STATEMENT = 9;
 /** The Account's key, asked for only when a file is an envelope, which only a conversation copied from the chat before ADR 0201 names. */
 export type FileKey = () => Promise<CryptoKey>;
 
-/** The files members sent, by id, with their bytes, in the order asked; one that cannot be read is left out. */
 export const readUploads = async (input: { database: D1Database; bucket: R2Bucket; key?: FileKey; threadId: string; ids: readonly string[] }): Promise<TurnFile[]> => {
   const files = await Promise.all(input.ids.map((fileId) => readFile({ ...input, fileId }).catch(() => null)));
   return files.flatMap((file) => file ? [{ filename: file.filename, mediaType: file.mediaType, bytes: file.bytes }] : []);
@@ -423,7 +411,6 @@ export const latestFile = async (input: { database: D1Database; bucket: R2Bucket
 
 /**
  * A new conversation continued from another (`source`) up to one of its
- * answers: its row, in the mode the member's next conversation starts in,
  * the events its object computed (conversation.ts `fork`), and a row for
  * each file those events name, under the id the events give it, naming the
  * same R2 object as the file it copies. The bytes are not copied, so

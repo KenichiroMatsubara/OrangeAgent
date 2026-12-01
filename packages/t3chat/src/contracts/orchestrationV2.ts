@@ -24,7 +24,6 @@ import {
   ForwardCompatibleUnion,
   ForwardCompatibleUnionArray,
   hasUnknownUnionTag,
-  isUnknownUnionMember,
   NonNegativeInt,
   PlanId,
   PositiveInt,
@@ -1130,26 +1129,19 @@ export const OrchestrationV2ProviderSessionDetached = Schema.Struct({
 export type OrchestrationV2ProviderSessionDetached =
   typeof OrchestrationV2ProviderSessionDetached.Type;
 
-function encodedKind(member: Schema.Top): string {
-  const encoded = SchemaAST.toEncoded(member.ast);
   const kind = SchemaAST.isObjects(encoded)
     ? encoded.propertySignatures.find((property) => property.name === "kind")?.type
     : undefined;
   if (kind !== undefined && SchemaAST.isLiteral(kind) && typeof kind.literal === "string") {
     return kind.literal;
   }
-  throw new Error("Each member of a kind union needs a literal string `kind`.");
 }
 
 function kindUnionWithFallback<
-  const Members extends ReadonlyArray<Schema.Top & { readonly Encoded: { readonly kind: string } }>,
   Unknown extends Schema.Top,
 >(
-  members: Members,
   unknown: (kind: Schema.optional<Schema.String>) => Unknown,
-  fallback: (value: Unknown["Type"]) => Schema.Union<Members>["Encoded"],
 ) {
-  const knownKinds: ReadonlySet<string> = new Set(members.map(encodedKind));
   const unknownKind = unknown(
     Schema.optional(
       Schema.String.check(
@@ -1159,12 +1151,10 @@ function kindUnionWithFallback<
       ),
     ),
   ).pipe(
-    Schema.decodeTo(Schema.Union(members), {
       decode: SchemaGetter.transform(fallback),
       encode: SchemaGetter.forbidden(() => "Unknown kinds are decode-only."),
     }),
   );
-  return Schema.Union([...members, unknownKind]);
 }
 
 const PendingBackgroundTaskFields = {
@@ -2098,11 +2088,7 @@ export const OrchestrationV2TurnItem = Schema.Union([
 ]);
 export type OrchestrationV2TurnItem = typeof OrchestrationV2TurnItem.Type;
 
-const isUnknownTurnItem = hasUnknownUnionTag(OrchestrationV2TurnItem.members, "type");
 
-const turnItemArray = <Members extends ReadonlyArray<Schema.Top & { readonly fields: object }>>(
-  union: Schema.Union<Members>,
-) => ForwardCompatibleUnionArray(union.members, "type");
 
 const projectedTurnItemArray = <Row extends Schema.Top, Item extends Schema.Top>(
   row: Row,
@@ -2114,7 +2100,6 @@ const projectedTurnItemArray = <Row extends Schema.Top, Item extends Schema.Top>
       SchemaTransformation.transform<ReadonlyArray<Row["Type"]>, ReadonlyArray<Item["Type"]>>({
         decode: (rows) =>
           rows.filter(
-            (projected) => !isUnknownUnionMember((projected as { readonly item: unknown }).item),
           ) as ReadonlyArray<Row["Type"]>,
         encode: (rows) => rows,
       }),
@@ -2320,7 +2305,6 @@ export const OrchestrationV2ThreadProjection = Schema.Struct({
     OrchestrationV2ProjectedTurnItem,
     OrchestrationV2ProjectedTurnItem.mapFields((fields) => ({
       ...fields,
-      item: ForwardCompatibleUnion(OrchestrationV2TurnItem.members, "type"),
     })),
   ),
   updatedAt: Schema.DateTimeUtc,
@@ -3016,7 +3000,6 @@ export const OrchestrationV2ThreadProjectionJson = OrchestrationV2ThreadProjecti
       OrchestrationV2ProjectedTurnItemJson,
       OrchestrationV2ProjectedTurnItemJson.mapFields((fields) => ({
         ...fields,
-        item: ForwardCompatibleUnion(OrchestrationV2TurnItemJson.members, "type"),
       })),
     ),
     updatedAt: Schema.DateTimeUtcFromString,
@@ -4320,7 +4303,6 @@ export const OrchestrationV2ThreadHistoryPage = withRecordIdTable(
       OrchestrationV2ProjectedTurnItem,
       OrchestrationV2ProjectedTurnItem.mapFields((fields) => ({
         ...fields,
-        item: ForwardCompatibleUnion(OrchestrationV2TurnItem.members, "type"),
       })),
     ),
     nextCursor: Schema.NullOr(TrimmedNonEmptyString),
@@ -4334,8 +4316,6 @@ export const OrchestrationV2ThreadHistoryPage = withRecordIdTable(
 export type OrchestrationV2ThreadHistoryPage = typeof OrchestrationV2ThreadHistoryPage.Type;
 
 const knownDomainEventTypes: ReadonlySet<string> = new Set(
-  OrchestrationV2DomainEvent.members.flatMap((member) => {
-    const type = member.fields.type;
     return "literals" in type ? type.literals : [type.literal];
   }),
 );

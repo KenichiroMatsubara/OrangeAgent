@@ -53,17 +53,14 @@ const portalAccess = async (env: Bindings, session: SessionRow): Promise<{ accou
   const googleSubject = await googleSubjectOf(env, session);
   const login = await controlDatabase(env.CONTROL_DB).select({ accountId: contactLogins.accountId })
     .from(contactLogins).where(eq(contactLogins.googleSubject, googleSubject)).get();
-  if (!login) throw noAccess('このアカウントはメンバーとして登録されていません。');
   const account = await activeAccount(env, login.accountId);
   const contact = await contactForGoogleSubject(account.database, googleSubject);
-  if (!contact) throw noAccess('このアカウントはメンバーとして登録されていません。');
   return { account, contact };
 };
 
 const sessionOf = (request: Request, env: Bindings): Promise<SessionRow> =>
   createRequestContext(request, env).requiredSession();
 
-portalRoutes.post('/member-links/:accountId/:token', async (context) => {
   const session = await sessionOf(context.req.raw, context.env);
   const account = await activeAccount(context.env, context.req.param('accountId'));
   const contact = await bindContactToGoogleAccount({

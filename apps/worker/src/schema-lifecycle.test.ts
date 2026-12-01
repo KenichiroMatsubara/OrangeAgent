@@ -157,7 +157,6 @@ describe('Schema Lifecycle', () => {
         '0002_preset_selection.sql',
         '0003_admins.sql',
         '0004_single_admin_role.sql',
-        '0005_member_logins.sql',
         '0006_account_without_inbox.sql',
       ],
     });
@@ -230,10 +229,7 @@ describe('Schema Lifecycle', () => {
         '0011_agent_runs.sql',
         '0012_event_agent_owners.sql',
         '0013_agent_rule_writes.sql',
-        '0014_members.sql',
         '0015_attachment_folders.sql',
-        '0016_member_task_assignments.sql',
-        '0017_member_portal.sql',
         '0018_automation_inbox_health.sql',
         '0019_task_role_revisions.sql',
         '0020_event_responses_and_guests.sql',
@@ -290,12 +286,9 @@ describe('Schema Lifecycle', () => {
       'SELECT display_name FROM line_destinations',
     )).toEqual([]);
     database.execute(
-      "INSERT INTO members (id, organization_id, name, email, state, tags, created_at, updated_at) VALUES ('recipient-1', 'organization-1', 'First', '', 'active', '[]', '2026-01-01', '2026-01-01')",
     );
     database.execute(
-      "INSERT INTO members (id, organization_id, name, email, state, tags, created_at, updated_at) VALUES ('recipient-2', 'organization-1', 'Second', '', 'active', '[]', '2026-01-01', '2026-01-01')",
     );
-    expect(database.rows<{ email: string }>('SELECT email FROM members')).toEqual([
       { email: '' },
       { email: '' },
     ]);
@@ -388,9 +381,6 @@ describe('Schema Lifecycle', () => {
 
     await schemaLifecycle.ensureCurrent({ kind: 'organization', database: database.binding });
 
-    expect(database.rows<{ title: string; assignee_name: string; assignee_member_id: string | null }>(
-      'SELECT title, assignee_name, assignee_member_id FROM tasks',
-    )).toEqual([{ title: '登録する', assignee_name: '未割り当て', assignee_member_id: null }]);
     expect(database.rows<{ name: string }>(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('operational_task_roles', 'task_role_assignments', 'task_role_revisions')",
     )).toEqual([]);
@@ -425,7 +415,6 @@ describe('Schema Lifecycle', () => {
     const database = databaseBeforeOneReminderKind();
     database.execute(
       'INSERT INTO jobs (id, kind, payload, state, attempts, available_at, idempotency_key, created_at, updated_at) VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?)',
-      'job-member', 'task_reminder', '{"taskId":"task-1","memberId":"contact-1","milestone":3}', 'running', '2026-08-01T00:00:00.000Z', 'task-reminder:task-1:3', '2026-08-01', '2026-08-01',
     );
 
     await expect(schemaLifecycle.ensureCurrent({ kind: 'organization', database: database.binding }))
@@ -439,20 +428,12 @@ describe('Schema Lifecycle', () => {
 
   it('renames the roster to Contacts and carries its links, tokens, and Event Recipients across', async () => {
     const database = databaseAtInitialAccountSchema();
-    database.execute("INSERT INTO recipient_profiles (id, organization_id, name, email, state, tags, created_at, updated_at) VALUES ('member-1', 'organization-1', 'First', 'first@example.com', 'active', '[]', '2026-01-01', '2026-01-01')");
     database.execute("INSERT INTO events (id, organization_id, title, starts_at, ends_at, status, created_at, updated_at) VALUES ('event-1', 'organization-1', '年次行事', '2026-09-01T10:00:00+09:00', '2026-09-01T12:00:00+09:00', 'scheduled', '2026-08-01', '2026-08-01')");
-    database.execute("INSERT INTO event_recipients (event_id, recipient_profile_id, name_snapshot, email_snapshot, created_at) VALUES ('event-1', 'member-1', 'First', 'first@example.com', '2026-08-01')");
-    database.execute("INSERT INTO recipient_link_tokens (token, recipient_profile_id, expires_at, created_at) VALUES ('token-1', 'member-1', '2026-08-02', '2026-08-01')");
     database.execute("INSERT INTO connections (id, kind, label, credential, status, created_at, updated_at) VALUES ('connection-1', 'line', 'LINE', '{}', 'active', '2026-08-01', '2026-08-01')");
     database.execute("INSERT INTO line_destinations (id, connection_id, destination_id, kind, status, discovered_at, updated_at) VALUES ('line-1', 'connection-1', 'U1', 'user', 'discovered', '2026-08-01', '2026-08-01')");
-    database.execute("INSERT INTO recipient_line_destinations (recipient_profile_id, line_destination_id, created_at) VALUES ('member-1', 'line-1', '2026-08-01')");
 
     await schemaLifecycle.ensureCurrent({ kind: 'organization', database: database.binding });
 
-    expect(database.rows<{ id: string; name: string }>('SELECT id, name FROM members')).toEqual([{ id: 'member-1', name: 'First' }]);
-    expect(database.rows<{ member_id: string }>('SELECT member_id FROM event_recipients')).toEqual([{ member_id: 'member-1' }]);
-    expect(database.rows<{ member_id: string }>('SELECT member_id FROM member_link_tokens')).toEqual([{ member_id: 'member-1' }]);
-    expect(database.rows<{ member_id: string }>('SELECT member_id FROM member_line_destinations')).toEqual([{ member_id: 'member-1' }]);
     expect(database.rows('PRAGMA foreign_key_check')).toEqual([]);
   });
 
@@ -480,7 +461,6 @@ describe('Schema Lifecycle', () => {
     database.execute("INSERT INTO rules (id, organization_id, name, status, created_at, updated_at) VALUES ('rule-1', 'organization-1', 'Schema', 'active', '2026-08-01', '2026-08-01')");
     database.execute("INSERT INTO events (id, organization_id, rule_id, title, starts_at, ends_at, status, created_at, updated_at) VALUES ('event-1', 'organization-1', 'rule-1', '年次行事', '2026-09-01T10:00:00+09:00', '2026-09-01T12:00:00+09:00', 'scheduled', '2026-08-01', '2026-08-01')");
     database.execute(
-      `INSERT INTO tasks (id, organization_id, source_message_id, source_message_subject, title, deadline, assignee_member_id, assignee_name,
          description, remarks, completed, completed_at, created_at, updated_at, scheduled_event_id, scheduled_event_title)
        VALUES ('task-1', 'organization-1', 'source-1', '年次行事', '振り込む', '2026-08-20', 'contact-1', '山田', '振込する', '済', 1, '2026-08-02', '2026-08-01', '2026-08-02', 'event-1', '年次行事'),
               ('task-2', 'organization-1', 'source-1', '年次行事', '会場を予約する', '2026-08-25T17:00:00+09:00', NULL, '未割り当て', '', '', 0, NULL, '2026-08-01', '2026-08-01', NULL, NULL)`,
@@ -575,7 +555,6 @@ describe('Schema Lifecycle', () => {
   it('rebuilds the automation tables as one Automation, one Run, and one Planned Write, keeping every record people made', async () => {
     const database = databaseBefore('0041_one_automation.sql');
     const at = '2026-08-01T00:00:00.000Z';
-    database.execute("INSERT INTO members (id, organization_id, name, email, state, tags, created_at, updated_at) VALUES ('contact-1', 'organization-1', '田中', 'tanaka@example.com', 'active', '[]', ?, ?)", at, at);
     database.execute("INSERT INTO prompts (id, organization_id, name, instructions, current_revision, created_at, updated_at) VALUES ('intake', 'organization-1', 'メールの取り込み', 'Act.', 1, ?, ?)", at, at);
     database.execute(
       `INSERT INTO agent_rules (id, organization_id, name, status, execution_mode, prompt_id, selection_policy, priority, current_revision, created_at, updated_at)
@@ -588,7 +567,6 @@ describe('Schema Lifecycle', () => {
        VALUES ('event-1', 'organization-1', 'agent-1', 'source-1', 'google-1', '例会', '2026-08-03T19:00:00+09:00', '2026-08-03T21:00:00+09:00', '', '', 'scheduled', ?, ?, '')`,
       at, at,
     );
-    database.execute("INSERT INTO event_recipients (event_id, member_id, name_snapshot, email_snapshot, created_at) VALUES ('event-1', 'contact-1', '田中', 'tanaka@example.com', ?)", at);
     database.execute(
       `INSERT INTO rule_runs (id, agent_rule_id, rule_revision, source_message_id, execution_mode, intent, status, created_at, updated_at)
        VALUES ('mail-run', 'agent-1', 1, 'source-1', 'unattended', 'live', 'completed', ?, ?),
@@ -621,7 +599,6 @@ describe('Schema Lifecycle', () => {
     for (const gone of ['agent_rules', 'rule_runs', 'rule_effects', 'agent_runs', 'rules', 'lists', 'list_items', 'prompts', 'prompt_revisions']) expect(tables).not.toContain(gone);
     expect(tables.filter((name) => name.startsWith('agent_rule') || name.startsWith('rule_') || name.startsWith('carry_'))).toEqual([]);
     expect(database.rows('SELECT id, automation_id, source_message_id, title FROM events')).toEqual([{ id: 'event-1', automation_id: null, source_message_id: 'source-1', title: '例会' }]);
-    expect(database.rows('SELECT event_id, member_id FROM event_recipients')).toEqual([{ event_id: 'event-1', member_id: 'contact-1' }]);
     expect(database.rows('SELECT id, planned_write_id, scheduled_event_id FROM tasks')).toEqual([{ id: 'task-1', planned_write_id: null, scheduled_event_id: 'event-1' }]);
     expect(database.rows('SELECT id, trigger, automation_id, status FROM runs')).toEqual([{ id: 'chat-run', trigger: 'chat', automation_id: null, status: 'completed' }]);
     expect(database.rows('SELECT id, run_id, response FROM chat_turns')).toEqual([{ id: 'turn-1', run_id: 'chat-run', response: '例会があります。' }]);
@@ -671,7 +648,6 @@ describe('Schema Lifecycle', () => {
     database.execute("INSERT INTO runs (id, trigger, execution_mode, status, started_at, updated_at) VALUES ('run-1', 'chat', 'unattended', 'completed', ?, ?)", at, at);
     database.execute("INSERT INTO chat_conversations (id, account_id, title, created_at, updated_at) VALUES ('talk', 'organization-1', '相談', ?, ?)", at, at);
     database.execute("INSERT INTO chat_turns (id, conversation_id, run_id, position, request, response, status, created_at, updated_at) VALUES ('turn-1', 'talk', 'run-1', 0, '覚えて', '覚えました。', 'completed', ?, ?)", at, at);
-    // Every shape 0048 onward wrote: each author kind, the same words twice, words a member changed, and empty words.
     database.execute(
       `INSERT INTO memories (id, content, author_kind, author_name, conversation_id, turn_id, edited_by, created_at, updated_at) VALUES
         ('chat-1', '山田さんは和食が好き', 'chat', '', 'talk', 'turn-1', NULL, '2026-11-01T01:00:00.000Z', '2026-11-01T01:00:00.000Z'),
@@ -693,11 +669,6 @@ describe('Schema Lifecycle', () => {
     await expect(schemaLifecycle.ensureCurrent({ kind: 'organization', database: database.binding }))
       .resolves.toMatchObject({ currentMigration: '0067_plain_access_tokens.sql' });
 
-    expect(database.rows('SELECT id, source, member_name, conversation_id, turn_id, content, content_hash, state, received_at FROM memory_episodes ORDER BY id')).toEqual([
-      { id: 'legacy-chat-1', source: 'legacy', member_name: '', conversation_id: 'talk', turn_id: 'turn-1', content: '山田さんは和食が好き', content_hash: 'legacy:chat-1', state: 'committed', received_at: '2026-11-01T01:00:00.000Z' },
-      { id: 'legacy-chat-2', source: 'legacy', member_name: '', conversation_id: 'talk', turn_id: 'turn-1', content: '山田さんは和食が好き', content_hash: 'legacy:chat-2', state: 'committed', received_at: '2026-11-01T02:00:00.000Z' },
-      { id: 'legacy-cli-1', source: 'legacy', member_name: '山田', conversation_id: null, turn_id: null, content: '例会は第2土曜', content_hash: 'legacy:cli-1', state: 'committed', received_at: '2026-11-02T00:00:00.000Z' },
-      { id: 'legacy-person-1', source: 'legacy', member_name: '田中', conversation_id: null, turn_id: null, content: '', content_hash: 'legacy:person-1', state: 'committed', received_at: '2026-11-04T00:00:00.000Z' },
     ]);
     expect(database.rows('SELECT id, episode_id, kind, speaker, provenance, status, evidence_start, evidence_end, valid_from, valid_to, indexed_at, edited_by FROM memories ORDER BY id')).toEqual([
       { id: 'chat-1', episode_id: 'legacy-chat-1', kind: 'fact', speaker: 'agent', provenance: 3, status: 'active', evidence_start: 0, evidence_end: 10, valid_from: '2026-11-01T01:00:00.000Z', valid_to: null, indexed_at: null, edited_by: null },
@@ -721,7 +692,6 @@ describe('Schema Lifecycle', () => {
   it('archives the Automations a mail or the Morning started, expires their waiting runs, and drops the Morning and the reminder settings', async () => {
     const database = databaseBefore('0042_skills_name_the_reader.sql');
     const at = '2026-10-14T20:00:00.000Z';
-    database.execute("INSERT INTO members (id, organization_id, name, email, state, tags, created_at, updated_at) VALUES ('contact-1', 'organization-1', '田中', 'tanaka@example.com', 'active', '[]', ?, ?)", at, at);
     database.execute("INSERT INTO contact_lists (id, account_id, name, description, created_at, updated_at) VALUES ('list-1', 'organization-1', '役員', '', ?, ?)", at, at);
     database.execute(
       `INSERT INTO automations (id, account_id, name, trigger, state, execution_mode, contact_list_id, suppression_window, revision, selection_policy, priority, schedule, next_run_at, created_at, updated_at)

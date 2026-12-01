@@ -284,8 +284,6 @@ const connectInbox = async (env: Bindings, input: {
       eq(automationInboxClaims.inboxAddress, identity.email),
     )).get();
   const revoke = !claimed;
-  const member = input.owner;
-  if (!member) throw new InboxRefusal('このアカウントを持つ Google アカウントで、このブラウザにログインしてから、もう一度つないでください。', revoke);
   if (!tokenSet.refreshToken) throw new InboxRefusal('Google did not return an offline Automation Inbox grant.', revoke);
   if (!hasCompleteGoogleGrant(tokenSet.scopes)) {
     throw new InboxRefusal(`Required Google permissions are missing: ${missingGoogleScopes(tokenSet.scopes).join(', ')}`, revoke);
@@ -295,8 +293,6 @@ const connectInbox = async (env: Bindings, input: {
   }
   const database = await createDatabaseAccess(env).open({
     kind: 'organization',
-    bindingName: member.bindingName,
-    databaseId: member.databaseId,
   });
   const account = drizzleAccountDatabase(database.raw);
   const inbox = await account.select().from(googleConnections).where(eq(googleConnections.kind, 'automation_inbox')).get();

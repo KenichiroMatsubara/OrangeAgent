@@ -764,7 +764,6 @@ export function createEnvironmentQueryAtomFamily<R, ER, Input, A, E>(
   mountScope?: string,
 ) => Atom.Atom<AsyncResult.AsyncResult<A, E | ER | Error>> {
   const connectionAtom = environmentConnectionAtoms(runtime);
-  // `Atom.family` holds members weakly and the mounted layer has no TTL, so each member lives
   // as long as its cache: keyed weakly, this lets both go once the cache's TTL ends.
   const cacheFamily = Atom.family((key: string) => {
     const target = parseEnvironmentRpcKey<Input>(key);
@@ -917,23 +916,14 @@ export function createEnvironmentQueryAtomFamily<R, ER, Input, A, E>(
     ).pipe(Atom.setIdleTTL(idleTtlMs));
   });
   type QueryAtom = ReturnType<typeof cacheFamily>;
-  const membersByCache = new WeakMap<QueryAtom, Map<string | undefined, QueryAtom>>();
   return (target, mountScope) => {
     const key = environmentRpcKey(target);
     const cache = cacheFamily(key);
-    let members = membersByCache.get(cache);
-    if (members === undefined) {
-      members = new Map();
-      membersByCache.set(cache, members);
     }
-    const existing = members.get(mountScope);
     if (existing !== undefined) return existing;
-    const member = cache.pipe(
       revalidateOnMount(options.staleTimeMs ?? 30_000),
       Atom.withLabel(`${options.label}:${key}${mountScope === undefined ? "" : `:${mountScope}`}`),
     );
-    members.set(mountScope, member);
-    return member;
   };
 }
 

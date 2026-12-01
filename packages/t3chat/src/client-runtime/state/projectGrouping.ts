@@ -77,7 +77,6 @@ export function isRepositoryRootProject(
   return deriveRepositoryRelativeProjectPath(project) === "";
 }
 
-/** A group's default checkout for new threads: its repository root, else its first member. */
 export function selectGroupDefaultProject<
   TProject extends Pick<EnvironmentProject, "workspaceRoot" | "repositoryIdentity">,
 >(projects: ReadonlyArray<TProject>): TProject | undefined {
@@ -234,24 +233,18 @@ export function resolveScratchProjectScopeKey(
 export function deriveProjectGroupLabel(input: {
   readonly groupKey: string;
   readonly representative: Pick<EnvironmentProject, "title" | "repositoryIdentity">;
-  readonly members: ReadonlyArray<
     Pick<EnvironmentProject, "title" | "hasCustomTitle" | "repositoryIdentity">
   >;
 }): string {
-  const sharedTitles = uniqueNonEmptyValues(input.members.map((member) => member.title));
   const sharedDisplayNames = uniqueNonEmptyValues(
-    input.members.map((member) =>
-      member.repositoryIdentity ? repositoryGroupingDisplayNameOf(member.repositoryIdentity) : null,
     ),
   );
   const sharedRepositoryNames = uniqueNonEmptyValues(
-    input.members.map((member) => member.repositoryIdentity?.name),
   );
   const sharedTitle = sharedTitles[0];
   if (
     sharedTitles.length === 1 &&
     sharedTitle !== undefined &&
-    (input.members.some((member) => member.hasCustomTitle === true) ||
       (!sharedDisplayNames.includes(sharedTitle) && !sharedRepositoryNames.includes(sharedTitle)))
   ) {
     return sharedTitle;
@@ -264,7 +257,6 @@ export function deriveProjectGroupLabel(input: {
     return sharedRepositoryNames[0]!;
   }
 
-  // A whole-repository group is named for the repository, not one member's folder:
   // clones can disagree on its casing. A subfolder group keeps its own title.
   const representativeIdentity = input.representative.repositoryIdentity;
   if (
@@ -280,7 +272,6 @@ export function deriveProjectGroupLabel(input: {
   return input.representative.title;
 }
 
-export interface ProjectGroupMember<TProject extends EnvironmentProject = EnvironmentProject> {
   readonly physicalProjectKey: string;
   readonly project: TProject;
 }
@@ -289,9 +280,6 @@ export interface ProjectGroup<TProject extends EnvironmentProject = EnvironmentP
   readonly key: string;
   readonly label: string;
   readonly representative: TProject;
-  readonly members: ReadonlyArray<ProjectGroupMember<TProject>>;
-  readonly memberProjectRefs: ReadonlyArray<ScopedProjectRef>;
-  /** Clients write every member together. When members still disagree, the project stays visible. */
   readonly pinned: boolean;
   readonly archived: boolean;
 }
@@ -304,8 +292,6 @@ export function pickableProjectGroups<
   return [...open.filter((group) => group.pinned), ...open.filter((group) => !group.pinned)];
 }
 
-export function isPickableProjectMember(member: Pick<EnvironmentProject, "archivedAt">): boolean {
-  return member.archivedAt == null;
 }
 
 function projectFreshnessTime(project: EnvironmentProject): number {
@@ -369,7 +355,6 @@ export function buildProjectGroups<TProject extends EnvironmentProject>(
   }
 
   const logicalKeyByPhysicalKey = new Map<string, string>();
-  const groupedMembers = new Map<string, ProjectGroupMember<TProject>[]>();
   for (const [physicalProjectKey, physicalProjects] of projectsByPhysicalKey) {
     const winner = physicalProjects.reduce((current, candidate) =>
       shouldReplacePhysicalProjectWinner(current, candidate) ? candidate : current,
@@ -380,12 +365,8 @@ export function buildProjectGroups<TProject extends EnvironmentProject>(
       groupScratchProjects: input.groupScratchProjects ?? false,
     });
     logicalKeyByPhysicalKey.set(physicalProjectKey, logicalKey);
-    const member = { physicalProjectKey, project: winner };
-    const existing = groupedMembers.get(logicalKey);
     if (existing) {
-      existing.push(member);
     } else {
-      groupedMembers.set(logicalKey, [member]);
     }
   }
 
@@ -411,8 +392,6 @@ export function buildProjectGroups<TProject extends EnvironmentProject>(
   }
 
   const preferredEnvironmentId = input.preferredEnvironmentId ?? null;
-  return Array.from(groupedMembers, ([key, members]) => {
-    const projects = members.map((member) => member.project);
     const representative =
       (preferredEnvironmentId
         ? selectGroupDefaultProject(
@@ -424,18 +403,12 @@ export function buildProjectGroups<TProject extends EnvironmentProject>(
       label:
         input.groupScratchProjects && representative.isScratch
           ? resolve(msg("No project"))
-          : members.length > 1
             ? deriveProjectGroupLabel({
                 groupKey: key,
                 representative,
-                members: members.map((member) => member.project),
               })
             : representative.title,
       representative,
-      members,
-      memberProjectRefs: projectRefsByLogicalKey.get(key) ?? [],
-      pinned: members.some((member) => member.project.pinnedAt != null),
-      archived: !members.some(({ project }) => isPickableProjectMember(project)),
     };
   });
 }
@@ -445,14 +418,12 @@ export function sortProjectsByGroupOrder<
 >(
   projects: ReadonlyArray<TProject>,
   groups: ReadonlyArray<{
-    readonly memberProjectRefs: ReadonlyArray<ScopedProjectRef>;
     readonly pinned: boolean;
     readonly archived: boolean;
   }>,
 ): TProject[] {
   const rankByProject = new Map<string, number>();
   pickableProjectGroups(groups).forEach((group, rank) => {
-    for (const ref of group.memberProjectRefs) {
       const key = `${ref.environmentId}\0${ref.projectId}`;
       if (!rankByProject.has(key)) rankByProject.set(key, rank);
     }

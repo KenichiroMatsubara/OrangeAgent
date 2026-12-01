@@ -38,9 +38,7 @@ const lineDestinationDisplayName = async (
   try {
     const source = payload.events?.find((event) => event.source?.userId === destination.destinationId)?.source;
     const profilePath = source?.type === 'group' && source.groupId
-      ? `group/${encodeURIComponent(source.groupId)}/member/${encodeURIComponent(destination.destinationId)}`
       : source?.type === 'room' && source.roomId
-        ? `room/${encodeURIComponent(source.roomId)}/member/${encodeURIComponent(destination.destinationId)}`
         : `profile/${encodeURIComponent(destination.destinationId)}`;
     const response = await fetch(`https://api.line.me/v2/bot/${profilePath}`, { headers: { Authorization: `Bearer ${credential.channelAccessToken}` } });
     if (!response.ok) return '';
@@ -82,7 +80,6 @@ export const lineRoutes = (providers: Providers) => {
       .leftJoin(contactLineDestinations, eq(contactLineDestinations.lineDestinationId, lineDestinations.id))
       .where(and(eq(lineDestinations.connectionId, connection.id), eq(lineDestinations.destinationId, destinationId)))
       .get();
-    if (existing?.contactId) throw conflict('This LINE ID is already linked to a member.');
     const timestamp = now();
     const view = {
       destinationId: displayLineDestinationId(destinationId),
@@ -112,7 +109,6 @@ export const lineRoutes = (providers: Providers) => {
       .leftJoin(contactLineDestinations, eq(contactLineDestinations.lineDestinationId, lineDestinations.id))
       .where(eq(lineDestinations.id, lineDestinationId)).get();
     if (!existing) throw notFound('LINE Destination was not found.');
-    if (existing.contactId) throw conflict('Unlink this LINE Destination from its member before removing it.');
     await db.delete(lineDestinations).where(eq(lineDestinations.id, lineDestinationId)).run();
     return { id: lineDestinationId, removed: true };
   }));

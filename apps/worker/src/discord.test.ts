@@ -70,7 +70,6 @@ describe('Discord interactions', () => {
     type: 2,
     channel_id: 'channel-1',
     guild_id: 'guild-1',
-    member: { user: { id: 'user-1', username: 'tanaka', global_name: '田中' } },
     ...overrides,
   } as DiscordInteraction);
 
@@ -94,9 +93,7 @@ describe('Discord interactions', () => {
     });
   });
 
-  it('reads a direct message, where there is no guild member wrapper', () => {
     expect(discordHandleFromInteraction(interaction({
-      member: undefined,
       guild_id: undefined,
       user: { id: 'user-2', username: 'sato', global_name: null },
     }))).toEqual({
@@ -108,7 +105,6 @@ describe('Discord interactions', () => {
   });
 
   it('reports nothing rather than inventing a handle when no user is named', () => {
-    expect(discordHandleFromInteraction(interaction({ member: undefined }))).toBeNull();
   });
 });
 

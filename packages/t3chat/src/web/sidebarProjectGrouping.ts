@@ -6,7 +6,6 @@ import type {
 import {
   buildProjectGroups,
   derivePhysicalProjectKey,
-  isPickableProjectMember,
   resolveScratchProjectScopeKey,
   selectGroupDefaultProject,
   type ProjectGroupingSettings,
@@ -35,7 +34,6 @@ export function withProjectGroupingOverride(
 
 export type EnvironmentPresence = "local-only" | "remote-only" | "mixed";
 
-export interface SidebarProjectGroupMember extends Project {
   physicalProjectKey: string;
   environmentLabel: string | null;
 }
@@ -45,22 +43,15 @@ export interface SidebarProjectSnapshot extends Project {
   displayName: string;
   groupedProjectCount: number;
   environmentPresence: EnvironmentPresence;
-  allRemoteMembersAreDesktopLocal: boolean;
-  allRemoteMembersAreWsl: boolean;
-  memberProjects: readonly SidebarProjectGroupMember[];
-  memberProjectRefs: readonly ScopedProjectRef[];
   remoteEnvironmentLabels: readonly string[];
   pinned: boolean;
   archived: boolean;
 }
 
 export function projectGroupsSpanEnvironments(
-  groups: ReadonlyArray<Pick<SidebarProjectSnapshot, "memberProjects">>,
 ): boolean {
   const environmentIds = new Set<EnvironmentId>();
   for (const group of groups) {
-    for (const member of group.memberProjects) {
-      environmentIds.add(member.environmentId);
       if (environmentIds.size > 1) return true;
     }
   }
@@ -69,7 +60,6 @@ export function projectGroupsSpanEnvironments(
 
 export interface SidebarProjectPickerEntry {
   group: SidebarProjectSnapshot;
-  targetProject: SidebarProjectGroupMember;
   isPreferred: boolean;
 }
 
@@ -81,11 +71,7 @@ export function getSidebarProjectSettingsKey(
 ): string {
   if (!group.isScratch) return group.projectKey;
   const project =
-    group.memberProjects.find(
-      (member) =>
-        member.environmentId === projectRef?.environmentId && member.id === projectRef.projectId,
     ) ??
-    group.memberProjects.find((member) => member.environmentId === projectRef?.environmentId) ??
     group;
   return (
     buildPhysicalToLogicalProjectKeyMap({ projects, settings, primaryEnvironmentId: null }).get(
@@ -106,7 +92,6 @@ export function resolveSidebarProjectScopeKey(input: {
     input.groups.find(
       (candidate) =>
         candidate.isScratch &&
-        resolveScratchProjectScopeKey(input.key, candidate.memberProjects, input.settings) ===
           candidate.projectKey,
     );
   return group?.projectKey ?? (input.canClearMissingScope ? null : input.key);
@@ -135,8 +120,6 @@ export function buildPhysicalToLogicalProjectKeyMap(input: {
     preferredEnvironmentId: input.primaryEnvironmentId,
   });
   for (const group of groups) {
-    for (const member of group.members) {
-      mapping.set(member.physicalProjectKey, group.key);
     }
   }
   return mapping;
@@ -163,53 +146,29 @@ export function buildSidebarProjectSnapshots(
     },
     resolve,
   ).map((group): SidebarProjectSnapshot => {
-    const members = group.members.map(
-      ({ physicalProjectKey, project }): SidebarProjectGroupMember => ({
         ...project,
         physicalProjectKey,
         environmentLabel: input.resolveEnvironmentLabel(project.environmentId),
       }),
     );
     const representative =
-      members.find(
-        (member) =>
-          member.environmentId === group.representative.environmentId &&
-          member.id === group.representative.id,
-      ) ?? members[0]!;
 
     const hasLocal =
       input.primaryEnvironmentId !== null &&
-      members.some((member) => member.environmentId === input.primaryEnvironmentId);
     const hasRemote =
       input.primaryEnvironmentId !== null
-        ? members.some((member) => member.environmentId !== input.primaryEnvironmentId)
         : false;
-    const remoteMembers = members.filter(
-      (member) =>
-        input.primaryEnvironmentId !== null && member.environmentId !== input.primaryEnvironmentId,
     );
-    const remoteEnvironmentLabels = remoteMembers
-      .flatMap((member) => (member.environmentLabel ? [member.environmentLabel] : []))
       .filter((label, index, labels) => labels.indexOf(label) === index);
     const isDesktopLocal = input.isDesktopLocalEnvironment ?? (() => false);
     const isWsl = input.isWslEnvironment ?? (() => false);
-    const allRemoteMembersAreDesktopLocal =
-      remoteMembers.length > 0 &&
-      remoteMembers.every((member) => isDesktopLocal(member.environmentId));
-    const allRemoteMembersAreWsl =
-      remoteMembers.length > 0 && remoteMembers.every((member) => isWsl(member.environmentId));
 
     return {
       ...representative,
       projectKey: group.key,
       displayName: group.label,
-      groupedProjectCount: members.length,
       environmentPresence:
         hasLocal && hasRemote ? "mixed" : hasRemote ? "remote-only" : "local-only",
-      allRemoteMembersAreDesktopLocal,
-      allRemoteMembersAreWsl,
-      memberProjects: members,
-      memberProjectRefs: group.memberProjectRefs,
       remoteEnvironmentLabels,
       pinned: group.pinned,
       archived: group.archived,
@@ -223,30 +182,24 @@ export function buildSidebarProjectPickerEntries(input: {
 }) {
   const preferredProjectRef = input.preferredProjectRef;
   const entries = input.groups.flatMap((group): SidebarProjectPickerEntry[] => {
-    const members = group.memberProjects.filter(isPickableProjectMember);
     const isPreferred = preferredProjectRef
-      ? group.memberProjectRefs.some(
           (projectRef) =>
             projectRef.environmentId === preferredProjectRef.environmentId &&
             projectRef.projectId === preferredProjectRef.projectId,
         )
       : false;
     const preferredProject = preferredProjectRef
-      ? (members.find(
           (project) =>
             project.environmentId === preferredProjectRef.environmentId &&
             project.id === preferredProjectRef.projectId,
         ) ??
         selectGroupDefaultProject(
-          members.filter((project) => project.environmentId === preferredProjectRef.environmentId),
         ))
       : null;
     const targetProject =
       preferredProject ??
-      members.find(
         (project) => project.environmentId === group.environmentId && project.id === group.id,
       ) ??
-      members[0];
     if (!targetProject) return [];
 
     return [{ group, targetProject, isPreferred }];

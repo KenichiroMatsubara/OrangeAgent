@@ -64,7 +64,6 @@ const V2SubagentGroup = memo(function V2SubagentGroup({
   const [expanded, setExpanded] = useState(() =>
     ctx.workGroupViewState.expandedEntries.has(groupId),
   );
-  const members = (row.subagents ?? [row.projectedItem]).flatMap(({ item }) =>
     item.type === "subagent" ? [item] : [],
   );
   const liveAgents = useAtomValue(
@@ -73,7 +72,6 @@ const V2SubagentGroup = memo(function V2SubagentGroup({
     ),
     (thread) => thread?.projection.subagents,
   );
-  const agents = members.map((item) => {
     const live = liveAgents?.find((agent) => agent.id === item.subagentId);
     return {
       item,
@@ -84,7 +82,6 @@ const V2SubagentGroup = memo(function V2SubagentGroup({
   });
   const summary = subagentGroupSummary(agents, m);
   const label = gt("{count, plural, one {{count} subagent} other {{count} subagents}}", {
-    count: members.length,
   });
   const statusSummary = summarizeSubagentStatuses(
     agents.map(({ status }) => status),
@@ -153,7 +150,6 @@ const V2SubagentGroup = memo(function V2SubagentGroup({
         <CollapsiblePanel animate={false}>
           {expanded ? (
             <div className="mt-1 mb-1 rounded-lg border border-border/60 bg-card/30 p-1">
-              {members.map((item) => (
                 <V2LifecycleRow
                   environmentId={ctx.activeThreadEnvironmentId}
                   key={item.id}

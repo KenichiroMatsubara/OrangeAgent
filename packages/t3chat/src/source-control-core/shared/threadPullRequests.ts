@@ -198,19 +198,8 @@ export function makeThreadPullRequests(
       if (link.stack === null) continue;
       const key = normalizedKeyOf(link);
       const stackKey = `${key.host}/${key.repository}#stack:${link.stack.id}`;
-      const members = nativeStacks.get(stackKey) ?? [];
-      members.push(link);
-      nativeStacks.set(stackKey, members);
     }
-    for (const members of nativeStacks.values()) {
-      // Saved snapshots can lag behind newer members of the same stack.
-      const memberNumbers = new Set(members.map((member) => member.number));
-      let layers = members[0]!.stack!.layers;
-      let coverage = layers.filter((layer) => memberNumbers.has(layer.number)).length;
-      for (const member of members.slice(1)) {
-        const candidate = member.stack!.layers;
         const candidateCoverage = candidate.filter((layer) =>
-          memberNumbers.has(layer.number),
         ).length;
         if (
           candidateCoverage > coverage ||
@@ -221,12 +210,9 @@ export function makeThreadPullRequests(
         }
       }
       const order = new Map(layers.map((layer, index) => [layer.number, index]));
-      members.sort(
         (left, right) =>
           (order.get(left.number) ?? layers.length) - (order.get(right.number) ?? layers.length),
       );
-      for (const member of members) placed.add(threadPullRequestKeyOf(member));
-      chains.push({ kind: "native", layers: members, depths: members.map((_, index) => index) });
     }
 
     const remaining = visible.filter((link) => !placed.has(threadPullRequestKeyOf(link)));

@@ -100,7 +100,6 @@ export interface ModelRequest {
   model: string;
   messages: TurnMessage[];
   tools: Array<{ type: 'function'; function: { name: string; description: string; parameters: Record<string, unknown> } }>;
-  /** How hard the member asked the model to think; only Claude is sent it, and only a level its model takes. */
   effort?: ModelEffort;
   /** Aborted to cancel the request, as when the administrator stops an answer. */
   signal?: AbortSignal;

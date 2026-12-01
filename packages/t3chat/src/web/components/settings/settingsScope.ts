@@ -2,7 +2,6 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import { msg } from "gt-react";
 
 import type {
-  SidebarProjectGroupMember,
   SidebarProjectSnapshot,
 } from "../../sidebarProjectGrouping";
 import { m, type MessageResolver } from "../../i18n/messages";
@@ -16,7 +15,6 @@ export interface SettingsScopeSearch {
 
 type ScopeTargets = {
   label: string;
-  members: readonly SidebarProjectGroupMember[];
   environmentIds: readonly EnvironmentId[];
 };
 
@@ -32,7 +30,6 @@ export type ResolvedSettingsScope = ScopeTargets &
     | {
         kind: "checkout";
         group: SidebarProjectSnapshot;
-        checkout: SidebarProjectGroupMember;
         environmentId: EnvironmentId;
       }
     | {
@@ -71,7 +68,6 @@ export function resolveSettingsScope(
     reason,
     label: resolve(msg("Unavailable selection")),
     message,
-    members: [],
     environmentIds: [],
   });
 
@@ -94,12 +90,7 @@ export function resolveSettingsScope(
     const group = groups.find((candidate) => candidate.projectKey === search.project);
     if (!group)
       return unavailable("project-missing", resolve(msg("This project is no longer available.")));
-    const members = group.memberProjects.filter(
-      (member) =>
-        (search.machine === undefined || member.environmentId === search.machine) &&
-        (search.checkout === undefined || member.physicalProjectKey === search.checkout),
     );
-    if (members.length === 0) {
       return unavailable(
         "checkout-missing",
         search.checkout
@@ -110,7 +101,6 @@ export function resolveSettingsScope(
       );
     }
     if (search.checkout) {
-      const checkout = members[0]!;
       const checkoutEnvironment = environments.find(
         (candidate) => candidate.environmentId === checkout.environmentId,
       );
@@ -120,10 +110,6 @@ export function resolveSettingsScope(
           resolve(msg("This checkout's environment is no longer available.")),
         );
       }
-      const sharesEnvironment = group.memberProjects.some(
-        (member) =>
-          member.environmentId === checkout.environmentId &&
-          member.physicalProjectKey !== checkout.physicalProjectKey,
       );
       return {
         kind: "checkout",
@@ -131,7 +117,6 @@ export function resolveSettingsScope(
         checkout,
         environmentId: checkout.environmentId,
         label: `${group.displayName} / ${checkoutEnvironment.label}${sharesEnvironment ? ` · ${checkout.workspaceRoot}` : ""}`,
-        members,
         environmentIds: [checkout.environmentId],
       };
     }
@@ -140,8 +125,6 @@ export function resolveSettingsScope(
       group,
       environmentId: environment?.environmentId ?? null,
       label: `${group.displayName} / ${environment?.label ?? resolve(msg("All checkouts"))}`,
-      members,
-      environmentIds: [...new Set(members.map((member) => member.environmentId))],
     };
   }
   if (environment) {
@@ -149,14 +132,12 @@ export function resolveSettingsScope(
       kind: "environment",
       environmentId: environment.environmentId,
       label: environment.label,
-      members: [],
       environmentIds: [environment.environmentId],
     };
   }
   return {
     kind: "all",
     label: resolve(msg("All environments")),
-    members: [],
     environmentIds: environments.map((candidate) => candidate.environmentId),
   };
 }

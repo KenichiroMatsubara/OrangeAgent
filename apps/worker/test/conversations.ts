@@ -15,8 +15,6 @@
  *   asked again (no parent), a parent the conversation does not hold, and a
  *   parent after its child, which with that child would be a loop.
  * - times '' as 0041 coalesced them, a blank title, an empty conversation.
- * - files (0039, 0043): a member's picture kept as an envelope (2f103c0), a
- *   member's file of a kind no longer accepted, a PDF whose bytes a message
  *   asked again shares (4a44573), an answer's workbook saved to Drive, an
  *   answer's file kept as an envelope (6700325), and an answer's files with
  *   no name or type, larger than a file may be, and a picture too large to

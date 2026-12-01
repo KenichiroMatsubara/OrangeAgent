@@ -102,7 +102,6 @@ describe('Discord interactions endpoint', () => {
     const body = JSON.stringify({
       type: 2,
       channel_id: 'channel-1',
-      member: { user: { id: 'user-1', username: 'tanaka', global_name: '田中' } },
     });
     const timestamp = '1755500001';
 
@@ -122,7 +121,6 @@ describe('Discord interactions endpoint', () => {
     const keys = await signingKeys();
     await connectDiscord(fixture, keys.publicKey);
     const send = async (channelId: string, timestamp: string): Promise<void> => {
-      const body = JSON.stringify({ type: 2, channel_id: channelId, member: { user: { id: 'user-1', username: 'tanaka' } } });
       await app.fetch(
         interaction(fixture as TestApp, { body, signature: await keys.sign(timestamp + body), timestamp }),
         (fixture as TestApp).environment,

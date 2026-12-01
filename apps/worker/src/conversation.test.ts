@@ -424,7 +424,6 @@ describe('a conversation whose object went away while an answer was written', ()
     return { conversation, answer, view };
   };
 
-  it('goes on from how far the answer had got: the call it was making shows its result unknown, and the member is told', async () => {
     const context = await leftRunning();
     const fresh = await reopened(context);
 
@@ -574,15 +573,12 @@ describe('a conversation whose answer waits for approval', () => {
     expect(reread.items()[2]).toMatchObject({ output: { sent: true } });
   });
 
-  it('declines with what the member typed: the model is told it, and the call ends as cancelled', async () => {
     const { conversation, answer, time, view, memory } = await pausedConversation();
     const pause = memory.paused();
 
-    // A message sent while the call waits is the member's answer to it.
     expect(await conversation.dispatch({ request: '宛先は b@example.com にして', model: 'm', by: ME })).toBe(true);
     expect(answer.asked().resume?.answer).toEqual({ decision: 'decline', feedback: '宛先は b@example.com にして' });
     answer.sink().event({ type: 'tool', name: 'mail.send', state: 'started', id: 'call-1', arguments: '{}' });
-    answer.sink().event({ type: 'tool', name: 'mail.send', state: 'failed', id: 'call-1', error: 'The member declined this call' });
     answer.end();
     await time.advance(0);
     await conversation.settled();
@@ -593,7 +589,6 @@ describe('a conversation whose answer waits for approval', () => {
     expect(view.items().filter((item) => item.type === 'user_message')).toHaveLength(1);
   });
 
-  it('allows the tool always for the Account when the member says so', async () => {
     const { conversation, answer, memory } = await pausedConversation();
     const pause = memory.paused();
 
@@ -639,7 +634,6 @@ describe('a conversation whose answer waits for approval', () => {
     expect(fresh.view.items().at(-1)).toMatchObject({ type: 'approval_request', requestId: 'request-1', status: 'waiting' });
   });
 
-  it('keeps the mode a member chooses, shows it as t3code\'s runtime mode, and the answer reads it at its next call', async () => {
     const { conversation, join, memory, answer } = setup();
     const view = await join();
     expect(view.state().projection?.thread.runtimeMode).toBe('auto');
@@ -804,7 +798,6 @@ describe('a message sent while an answer is being written', () => {
     expect(answer.asked()).not.toHaveProperty('effort');
   });
 
-  it('lets the member move, rewrite, and remove a queued message, and send one now into the answer being written', async () => {
     const { conversation, join, answer, time } = setup();
     const view = await join();
     await conversation.dispatch({ request: '一つ目', model: 'm', by: ME });
@@ -841,7 +834,6 @@ describe('a message sent while an answer is being written', () => {
     expect(answer.opened).toHaveLength(2);
   });
 
-  it('holds the queue when the answer is stopped, until the member sends one of its messages', async () => {
     const { conversation, join, answer, time } = setup();
     const view = await join();
     await conversation.dispatch({ request: '一つ目', model: 'm', by: ME });
@@ -887,7 +879,6 @@ describe('a message sent while an answer is being written', () => {
     expect(fresh.opened).toEqual([]);
   });
 
-  it('declines a call waiting for approval with what the member typed, but queues a message asked to wait', async () => {
     const { conversation, answer, view } = await pausedConversation();
     expect(await conversation.dispatch({ request: 'あとでこれも', model: 'm', by: ME, delivery: 'queue' })).toBe(true);
     expect(conversation.waiting()).toBe(true);
@@ -1117,7 +1108,6 @@ describe('rewinding a conversation, continuing it as a new one, renaming it, and
   });
 });
 
-describe('what a member is likely to write next', () => {
   /** A suggester that answers `text` and records the conversation it was told each time it was asked. */
   const suggester = (text: string | null = '送れ') => {
     const asked: Array<ReadonlyArray<{ role: string; content: string }>> = [];

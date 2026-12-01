@@ -116,7 +116,6 @@ describe('application entry', () => {
     });
   });
 
-  it('keeps the Owner session and Membership when the Automation Inbox is disconnected', async () => {
     fixture = createTestApp();
     fixture.account.execute(
       "UPDATE google_connections SET status = 'disconnected', enabled = 0 WHERE kind = 'automation_inbox'",
@@ -310,7 +309,6 @@ describe('application entry', () => {
     const { session } = await signIn(fixture);
     await app.fetch(withSession('/api/onboarding/start', session, { method: 'POST' }), fixture.environment);
     const accountId = fixture.control.row<{ id: string }>("SELECT id FROM organizations WHERE name = 'New Owner'")?.id ?? '';
-    // The mailbox may be another Google account than the member's own, such as a group's shared Gmail.
     vi.stubGlobal('fetch', googleStub({ subject: 'google-subject-group', email: 'group@example.com', name: 'Group', historyId: 'history-group' }));
 
     const connecting = await app.fetch(withSession(`/api/organizations/${accountId}/automation/reauthorize`, session, { method: 'POST' }), fixture.environment);
@@ -333,7 +331,6 @@ describe('application entry', () => {
     ]);
   });
 
-  it('refuses to connect a mailbox for a browser that is not signed in as a member, and revokes the grant', async () => {
     fixture = await createAutomationTestApp();
     fixture.account.execute("DELETE FROM google_connections WHERE id = 'inbox-1'");
     const revoked = vi.fn();

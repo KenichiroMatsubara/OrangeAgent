@@ -23,7 +23,6 @@ export interface Spent {
 
 /** What an answer that paused hands its conversation: everything needed to resume it, and how the waiting call is shown. */
 export interface Hold {
-  /** What the answer said and was told after the member's message, ending with the message that made the held call. */
   messages: TurnMessage[];
   /** The held call, then every call of the same message after it. */
   calls: TurnToolCall[];
@@ -43,11 +42,8 @@ export interface Pause extends Hold {
   /** The runtime request the screen answers. */
   id: string;
   runId: string;
-  /** The member's message the answer answers. */
   request: string;
-  /** The model the member chose for it. */
   model: string;
-  /** The level of effort the member named for it; a pause kept before effort could be named names none. */
   effort?: ModelEffort;
   /** The turn item that shows the held call. */
   itemId: string;
@@ -62,11 +58,9 @@ export interface Pause extends Hold {
  */
 export interface Progress {
   runId: string;
-  /** The member's message the answer answers. */
   request: string;
   model: string;
   effort?: ModelEffort;
-  /** What the answer said and was told after the member's message. */
   messages: TurnMessage[];
   spent: Spent;
   /** How many objects took the answer up again since it last moved on; past a few, it ends as it always did. */

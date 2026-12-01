@@ -28,7 +28,6 @@ const account = (): TestD1Database => {
   openDatabases.push(database);
   for (const [id, name] of [['contact-1', '田中'], ['contact-9', '佐藤']]) {
     database.execute(
-      `INSERT INTO members (id, organization_id, name, email, state, tags, created_at, updated_at)
        VALUES (?, 'organization-1', ?, '', 'active', '[]', '2026-08-01T00:00:00.000Z', '2026-08-01T00:00:00.000Z')`,
       id, name,
     );

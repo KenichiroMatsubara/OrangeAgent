@@ -83,7 +83,6 @@ export const performCodeRun = async (context: CodeContext, arguments_: Record<st
   const files: Array<{ filename: string; bytes: Uint8Array }> = [];
   for (const name of names) {
     const file = await context.find(name.trim());
-    if (!file) return { isError: true, message: `${name} is not a file you hold in this run. Name a file a tool handed you, one the member sent, or one code.run wrote, exactly as it was named.` };
     files.push({ filename: file.filename.split('/').at(-1) ?? file.filename, bytes: file.bytes });
   }
   const skillNames = Array.isArray(arguments_.skills) ? [...new Set(arguments_.skills.filter((name): name is string => typeof name === 'string' && name.trim() !== '').map((name) => name.trim()))] : [];
@@ -112,7 +111,6 @@ export const performCodeRun = async (context: CodeContext, arguments_: Record<st
     stdout: answer.stdout,
     stderr: answer.stderr,
     files: written.map((file) => ({ filename: file.filename, size: file.bytes.byteLength })),
-    ...(written.length ? { filesNote: context.keep ? 'These files are offered to the member below your answer, and you hold them by these names for later calls.' : 'You hold these files by these names for later calls.' } : {}),
   };
   return written.length ? new FileAnswer(view, written) : view;
 };

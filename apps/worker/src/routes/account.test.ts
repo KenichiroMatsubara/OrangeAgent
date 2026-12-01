@@ -38,7 +38,6 @@ describe('a route declared against an Account', () => {
     await expect(refusal(response)).resolves.toEqual({ status: 401, code: 'unauthenticated' });
   });
 
-  it('refuses an Account the session is no member of', async () => {
     fixture = createTestApp();
 
     const response = await routes.fetch(fixture.request('/organizations/organization-9/echo'), fixture.environment);

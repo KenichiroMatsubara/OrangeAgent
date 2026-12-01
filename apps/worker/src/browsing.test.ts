@@ -117,7 +117,6 @@ describe('the browser a run operates', () => {
 
     expect(reading).toBeInstanceOf(FileAnswer);
     expect((reading as FileAnswer).files).toEqual([{ filename: 'screenshot-1.jpg', mediaType: 'image/jpeg', bytes: new TextEncoder().encode('jpeg'), shown: true }]);
-    // Each picture has a name of its own, so any one of them can be handed to the member.
     const next = await run.handlers['browser.read']({ screenshot: true });
     expect((next as FileAnswer).files.map((file) => file.filename)).toEqual(['screenshot-2.jpg']);
     await run.close();

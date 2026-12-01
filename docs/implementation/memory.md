@@ -76,8 +76,6 @@ cf-memory 設計書の構成要素を、OrangeAgent では次のように置き�
 CREATE TABLE memory_episodes (
   id               text PRIMARY KEY NOT NULL,
   source           text NOT NULL,          -- chat | cli | person | legacy
-  member_identity  text,                   -- 発話した会員の Control Identity（不明なら NULL）
-  member_name      text DEFAULT '' NOT NULL,
   conversation_id  text REFERENCES chat_conversations(id) ON DELETE SET NULL,
   turn_id          text REFERENCES chat_turns(id) ON DELETE SET NULL,
   content          text NOT NULL,          -- 資格情報を伏せ字にした原文。発話者ラベル付き
@@ -143,7 +141,6 @@ CREATE INDEX memory_judgements_memory_idx ON memory_judgements(memory_id);
 CREATE TABLE memory_changes (
   id         integer PRIMARY KEY AUTOINCREMENT,
   at         text NOT NULL,
-  actor_kind text NOT NULL,                -- pipeline | member | chat | cli | maintenance
   actor_name text DEFAULT '' NOT NULL,
   action     text NOT NULL,                -- add | reject | supersede | correct | forget | erase | restore | merge | expire | approve | import
   memory_id  text,                         -- 完全削除後も残すため外部キーにしない
@@ -175,7 +172,6 @@ CREATE INDEX memory_changes_memory_idx ON memory_changes(memory_id, at);
 
 ### 4.3 `chat_turns` への列追加
 
-今は、やり取りにも Run にも、送った会員が残っていない（`chat_turns`, `runs`, `ChatExchangeRequest` のどれにもない）。「私は〜」が誰のことかを決めるため、`chat_turns` に `asked_by_identity`（text, NULL 可）と `asked_by_name`（text, 既定 `''`）を足し、チャットのルートがセッションの会員を入れる。既存の行は NULL のままで、そのやり取りから作るエピソードは発話者不明（`member_identity = NULL`）として扱う。
 
 ### 4.4 既存の記憶の移し替え（ADR 0174）
 
@@ -473,7 +469,6 @@ cf-memory 設計書 §13 をそのまま採る。OrangeAgent 固有に加える�
 | 仮想テーブルの混入 | 将来だれかが FTS5 を足すと、移行リハーサルのエクスポートが全 Account で止まる | Account D1 の移行に `CREATE VIRTUAL TABLE` を含めないことを移行のテストで検査する |
 | Workflows の追加 | 新しいバインディングと Worker 内のクラス。デプロイ手順（`deploy:cloudflare`）とプレビュービルドへの影響 | 段階2の PR でリリース手順の検証まで含める |
 | Vectorize の namespace 数 | 1索引 50,000 まで。Account 数がこれに近づくと記憶もエンティティも置けなくなる（現行の Memory も同じ制約を持つ） | Account 数を健全性の監視に入れる。近づいたら索引を Account の範囲で分ける |
-| 発話者不明の過去のやり取り | §4.3 の列を足す前のやり取りは送った会員が分からない | `member_identity` を NULL にし、「私」を含む事実には `subject_identity` を付けず `candidate` にして確認待ちへ回す |
 | 抽出モデルのレート制限 | Workers Paid が必要なモデルは Account あたり・モデルあたり 20 req/分 | 抽出は 300 req/分の軽量モデル、判断は Clef 系にする（§10）。20 req/分のモデルは保守の派生記憶だけで、Workflow のステップ再試行で 429 を吸収する |
 | ツール名の衝突 | `memory` という名前の MCP サーバーがあると `memory.search` が重なる（`resolveTools` は重複を除かない） | 製品ツールの名前空間を予約し、既存の衝突は製品ツールを優先して報告する |
 | Clef の日本語性能 | 公式の評価は英語のみで、日本語の判定精度は不明 | 段階0で日本語の評価セットに対する確率の較正を測る。必要なら Clef の RL 微調整サービスで特化 |

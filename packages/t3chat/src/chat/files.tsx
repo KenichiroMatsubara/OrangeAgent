@@ -5,7 +5,6 @@
  * shows inline and opens full size; a PDF opens in the browser; any other file opens in a preview
  * (`FilePreview`), which shows a workbook's sheets, a document's text, a CSV as a table, and saves
  * the file. Each can be saved to the device and, where Google Picker is configured, to Drive, in a
- * folder the member chooses each time. There is no default folder in Drive.
  */
 import { CloudUploadIcon, DownloadIcon, ExternalLinkIcon, FileTextIcon } from 'lucide-react';
 import { createContext, type ReactElement, use, useEffect, useState } from 'react';
