@@ -55,4 +55,14 @@ describe('a waiting call in words', () => {
     expect(eventTimeText('2026-11-27', '2026-11-28')).toBe('2026年11月27日(金) 終日');
     expect(eventTimeText('2026-11-27', '2026-11-30')).toBe('2026年11月27日(金)〜2026年11月29日(日) 終日');
   });
+
+  it('shows an Artifact’s page by its name and size, never by the page itself, and its documents by how many change', () => {
+    const html = `<html>${'x'.repeat(5_000)}</html>`;
+    const page = callPreview('artifact.write', { name: 'visitor-log', title: '来客の記録', html }) ?? '';
+
+    expect(page.split('\n')).toEqual(['アーティファクト：来客の記録（visitor-log）', `ページ：${html.length.toLocaleString('ja-JP')} 文字を書きます`, '同じ名前のものがあれば画面を書き換えます。保存済みのデータは変えません']);
+    expect(page).not.toContain('<html>');
+    expect(callPreview('artifact.save', { name: 'visitor-log', changes: [{ op: 'set' }, { op: 'set' }, { op: 'update' }, { op: 'delete' }] }))
+      .toBe('アーティファクト：visitor-log\nデータ：書き込み 2 件、変更 1 件、削除 1 件');
+  });
 });

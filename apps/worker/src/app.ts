@@ -23,6 +23,7 @@ import { operationRoutes } from './routes/operations';
 import { presetRoutes } from './routes/presets';
 import { memoryRoutes } from './routes/memories';
 import { skillRoutes } from './routes/skills';
+import { artifactRoutes } from './routes/artifacts';
 import { runRoutes } from './routes/runs';
 import { serverRoutes } from './routes/servers';
 import { loginRoutes } from './routes/logins';
@@ -64,6 +65,7 @@ export const createApp = (providers: Providers) => {
   app.route('/api', presetRoutes);
   app.route('/api', connectionRoutes(providers));
   app.route('/api', skillRoutes);
+  app.route('/api', artifactRoutes);
   app.route('/api', memoryRoutes);
   app.route('/api', runRoutes(providers));
   app.route('/api', contactRoutes);

@@ -33,6 +33,8 @@ describe('application routes', () => {
       transcript: 'transcripts/:transcriptId',
       skills: 'skills',
       skill: 'skills/:skillId',
+      artifacts: 'artifacts',
+      artifact: 'artifacts/:artifactName',
       memory: 'memory',
       browser: 'browser',
       contacts: 'contacts',

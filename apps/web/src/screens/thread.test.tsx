@@ -14,9 +14,12 @@ import { renderScreen } from './render';
 fakeApi();
 
 /** The chat itself, which says what its conversation is called and continues it as another when asked. */
-const Surface = ({ threadId, onTitle, onOpenThread }: ChatSurfaceProps) => {
+const Surface = ({ threadId, onTitle, onOpenThread, onOpenArtifact }: ChatSurfaceProps) => {
   useEffect(() => onTitle?.('週末の予定'), [onTitle]);
-  return <button type="button" onClick={() => onOpenThread?.('thread-9')}>{`${threadId} をここから続ける`}</button>;
+  return <>
+    <button type="button" onClick={() => onOpenThread?.('thread-9')}>{`${threadId} をここから続ける`}</button>
+    <button type="button" onClick={() => onOpenArtifact?.({ name: 'visitor-log', title: '来客の記録' })}>答えのアーティファクト</button>
+  </>;
 };
 
 /** Shows the conversation in that chat. */
@@ -64,5 +67,21 @@ describe('a conversation of AI に聞く', () => {
     await user.click(await screen.findByRole('button', { name: 'thread-1 をここから続ける' }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/chat/thread-9'));
+  });
+
+  it('opens an Artifact an answer wrote beside the conversation, and closes it', async () => {
+    vi.mocked(api.artifactPageUrl).mockImplementation((_account, name) => `/page/${name}`);
+    const user = userEvent.setup();
+    const { container } = renderScreen('chat/:threadId', thread, '/chat/thread-1', ready, Chat);
+
+    await user.click(await screen.findByRole('button', { name: '答えのアーティファクト' }));
+
+    const pane = screen.getByRole('complementary', { name: 'アーティファクト「来客の記録」' });
+    expect(pane.querySelector('iframe')?.getAttribute('src')).toBe('/page/visitor-log');
+    expect(screen.getByRole('link', { name: 'アーティファクトの画面で開く' }).getAttribute('href')).toBe('/artifacts/visitor-log');
+    // The conversation stays where it was.
+    expect(screen.getByRole('button', { name: 'thread-1 をここから続ける' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'アーティファクトを閉じる' }));
+    expect(container.querySelector('iframe')).toBeNull();
   });
 });

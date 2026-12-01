@@ -125,7 +125,7 @@ export const suppressionWindow: Readonly<Record<string, string>> = {
 export const tool: Readonly<Record<string, string>> = TOOL_LABELS;
 
 /** What a granted tool works on, in the order a grant lists them; a tool none of these names is listed last, under その他. */
-export const TOOL_AREAS = ['メール', '予定', '連絡先とメッセージ', 'Google ToDo', 'Google Drive', 'Google Meet', 'ウェブとブラウザ', 'スキル', '記憶', 'その他'] as const;
+export const TOOL_AREAS = ['メール', '予定', '連絡先とメッセージ', 'Google ToDo', 'Google Drive', 'Google Meet', 'ウェブとブラウザ', 'スキル', 'アーティファクト', '記憶', 'その他'] as const;
 export type ToolArea = typeof TOOL_AREAS[number];
 
 /** Each area by the part of a tool's name before its dot, or by the whole name of a tool that has none. */
@@ -147,6 +147,7 @@ const AREA_OF: Readonly<Record<string, ToolArea>> = {
   web: 'ウェブとブラウザ',
   browser: 'ウェブとブラウザ',
   skill: 'スキル',
+  artifact: 'アーティファクト',
   memory: '記憶',
 };
 

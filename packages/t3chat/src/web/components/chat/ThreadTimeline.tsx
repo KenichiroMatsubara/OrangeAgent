@@ -1,6 +1,6 @@
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { type ComponentProps, useLayoutEffect, useMemo } from "react";
-import { gatherAnswerFiles } from "@t3tools/chat/gather.ts";
+import { gatherAnswerFiles, gatherArtifacts } from "@t3tools/chat/gather.ts";
 import { useIncrementalTimelineEntries } from "../../hooks/useIncrementalTimelineEntries";
 import type { TimelineEntriesInput, TimelineEntry } from "../../session-logic";
 import { useTimelineVisibleTurnItems } from "../../state/entities";
@@ -41,8 +41,11 @@ export function ThreadTimeline({
     ...entriesInput,
     visibleTurnItems,
   });
-  // OrangeAgent: an answer's files sit under its last words, not between its calls.
-  const gatheredEntries = useMemo(() => gatherAnswerFiles(serverEntries), [serverEntries]);
+  // OrangeAgent: an answer's files, and the Artifacts it wrote, sit under its last words, not between its calls.
+  const gatheredEntries = useMemo(
+    () => gatherArtifacts(gatherAnswerFiles(serverEntries)),
+    [serverEntries],
+  );
   const entries = draftEntries ?? gatheredEntries;
   const displayedEntries = resolveThreadSwitchTimeline({
     loading: entries.length === 0 && syncing,

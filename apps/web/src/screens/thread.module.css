@@ -41,9 +41,18 @@
   color: var(--fc-ink);
 }
 
+/* The chat, and beside it an Artifact an answer wrote, once it is opened. */
+.body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
 .chat {
   display: flex;
   flex: 1;
+  min-width: 0;
   min-height: 0;
   flex-direction: column;
 }

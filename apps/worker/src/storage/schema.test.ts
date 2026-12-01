@@ -131,6 +131,7 @@ describe('canonical D1 schemas', () => {
       '0066_key_browsers.sql',
       '0067_plain_access_tokens.sql',
       '0068_contacts_only_reached.sql',
+      '0069_artifacts.sql',
     ]);
   });
 
