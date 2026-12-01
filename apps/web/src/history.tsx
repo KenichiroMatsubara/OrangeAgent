@@ -147,6 +147,16 @@ export const plannedWriteDetails = (write: Pick<PlannedWrite, 'tool' | 'argument
         textValue(arguments_.path) ? `ファイル: ${String(arguments_.path)}` : null,
         textValue(arguments_.filename) ? `入れるファイル: ${String(arguments_.filename)}` : null,
       ]);
+    case 'artifact.write':
+      return present([
+        textValue(arguments_.title) ? `アーティファクト: ${String(arguments_.title)}` : textValue(arguments_.name) ? `アーティファクト: ${String(arguments_.name)}` : null,
+        '画面を書きます。保存済みのデータは変えません',
+      ]);
+    case 'artifact.save':
+      return present([
+        textValue(arguments_.name) ? `アーティファクト: ${String(arguments_.name)}` : null,
+        Array.isArray(arguments_.changes) ? `データ: ${arguments_.changes.length} 件を変えます` : null,
+      ]);
     case 'meet.transcribe':
       return present([
         textValue(arguments_.title) ? `会議: ${String(arguments_.title)}` : null,

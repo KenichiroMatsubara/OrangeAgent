@@ -36,7 +36,7 @@ describe('which calls wait for a person', () => {
       'browser.open', 'browser.read', 'browser.click', 'browser.type', 'browser.select', 'browser.press',
       'tasks.create', 'tasks.update', 'channel.send', 'reminder.schedule', 'mail.send', 'mail.draft',
       'create_scheduled_event', 'update_scheduled_event', 'cancel_scheduled_event', 'attach_event_files', 'record_event_response',
-      'drive.save_file', 'drive.make_pdf', 'skill.write', 'skill.save_file', 'skill.delete_file',
+      'drive.save_file', 'drive.make_pdf', 'skill.write', 'skill.save_file', 'skill.delete_file', 'artifact.write', 'artifact.save',
       'drive.create_folder', 'drive.move', 'drive.rename', 'drive.trash', 'meet.transcribe', 'memory.add',
     ]);
   });

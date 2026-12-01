@@ -982,3 +982,51 @@ export const transcripts = sqliteTable('transcripts', {
   check('transcripts_minutes_state_check', sql`${table.minutesState} IS NULL OR ${table.minutesState} in ('writing', 'completed', 'failed')`),
   index('transcripts_created_idx').on(table.createdAt),
 ]);
+
+/**
+ * An Artifact: a small app the agent wrote for the Account. This row names
+ * it and says which revision of its page is shown; `dataBytes` is what its
+ * documents hold together, kept as they are written so a write is bounded
+ * without reading them all.
+ */
+export const artifacts = sqliteTable('artifacts', {
+  id: text('id').primaryKey(),
+  /** Lowercase letters, digits, and hyphens; what the agent and an address name it by. */
+  name: text('name').notNull(),
+  title: text('title').notNull(),
+  revision: integer('revision').notNull().default(1),
+  dataBytes: integer('data_bytes').notNull().default(0),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+}, (table) => [
+  uniqueIndex('artifacts_name_unique').on(table.name),
+]);
+
+/** One revision of an Artifact's page, whole, as the one HTML file it is. */
+export const artifactRevisions = sqliteTable('artifact_revisions', {
+  artifactId: text('artifact_id').notNull().references(() => artifacts.id, { onDelete: 'cascade' }),
+  revision: integer('revision').notNull(),
+  title: text('title').notNull(),
+  html: text('html').notNull(),
+  createdAt: text('created_at').notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.artifactId, table.revision] }),
+]);
+
+/**
+ * An Artifact's documents: JSON objects in collections its page names. The
+ * product owns this one shape for every Artifact; what a document holds is
+ * the page's own business, so no Artifact adds a table or a migration.
+ */
+export const artifactDocuments = sqliteTable('artifact_documents', {
+  artifactId: text('artifact_id').notNull().references(() => artifacts.id, { onDelete: 'cascade' }),
+  collection: text('collection').notNull(),
+  id: text('id').notNull(),
+  /** The document as JSON text. */
+  body: text('body').notNull(),
+  version: integer('version').notNull().default(1),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.artifactId, table.collection, table.id] }),
+]);

@@ -1,4 +1,4 @@
-import { AudioLines, Globe, Brain, CalendarClock, CalendarDays, Ellipsis, History, House, MessageSquare, Pencil, PlugZap, Settings, UsersRound, type LucideIcon } from 'lucide-react';
+import { AppWindow, AudioLines, Globe, Brain, CalendarClock, CalendarDays, Ellipsis, History, House, MessageSquare, Pencil, PlugZap, Settings, UsersRound, type LucideIcon } from 'lucide-react';
 
 /** One destination in the Account's navigation, by its path below the Account. */
 export interface Place {
@@ -30,6 +30,7 @@ export const morePlaceGroups: readonly PlaceGroup[] = [
       { to: 'transcripts', label: '文字起こし', sub: '会議の録音を話者ごとに文字起こしし、議事録にする', icon: AudioLines },
       { to: 'automations', label: '自動化', sub: 'メール・毎朝・決まった時刻に動く AI', icon: CalendarClock },
       { to: 'skills', label: 'スキル', sub: 'AI の仕事のやり方', icon: Pencil },
+      { to: 'artifacts', label: 'アーティファクト', sub: 'AI が作った、記録をつけられる小さなアプリ', icon: AppWindow },
       { to: 'memory', label: '記憶', sub: 'AI が覚えていること・意味で探す', icon: Brain },
       { to: 'browser', label: 'ブラウザ', sub: 'AI が操作するブラウザと、ログインしておくサイト', icon: Globe },
     ],

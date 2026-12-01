@@ -5,6 +5,8 @@ import { api } from './api';
 import { AuthorizeRoute } from './authorize';
 import { Dashboard, forgetOpenedAccount, loadAccount, ScreenError } from './dashboard';
 import { LoadingRoute, NotFoundRoute, OAuthError, RootLayout, RouteError, SetupProgressRoute, SetupRoute } from './routes';
+import * as artifact from './screens/artifact';
+import * as artifacts from './screens/artifacts';
 import * as automation from './screens/automation';
 import * as automations from './screens/automations';
 import * as chat from './screens/chat';
@@ -49,6 +51,8 @@ export const accountRoutePaths = {
   transcript: 'transcripts/:transcriptId',
   skills: 'skills',
   skill: 'skills/:skillId',
+  artifacts: 'artifacts',
+  artifact: 'artifacts/:artifactName',
   memory: 'memory',
   browser: 'browser',
   contacts: 'contacts',
@@ -175,6 +179,8 @@ const rootRoute = (client: RouterClient): RouteObject => ({
         screenRoute(accountRoutePaths.transcript, transcript),
         screenRoute(accountRoutePaths.skills, skills),
         screenRoute(accountRoutePaths.skill, skill),
+        screenRoute(accountRoutePaths.artifacts, artifacts),
+        screenRoute(accountRoutePaths.artifact, artifact),
         screenRoute(accountRoutePaths.memory, memory),
         screenRoute(accountRoutePaths.browser, browser),
         screenRoute(accountRoutePaths.contacts, contacts),

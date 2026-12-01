@@ -83,6 +83,8 @@ const AUTOMATION_WRITES = Object.keys({
   'meet.transcribe': true,
   'skill.write': true,
   'skill.delete_file': true,
+  'artifact.write': true,
+  'artifact.save': true,
 } satisfies Record<Exclude<WriteToolName, 'drive.save_file' | 'drive.make_pdf' | 'skill.save_file' | 'memory.add'>, true>) as WriteToolName[];
 
 /** What every Automation's run is told after its Skills: how the product works, and nothing about the work. */
