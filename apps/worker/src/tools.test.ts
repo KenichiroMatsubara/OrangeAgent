@@ -412,7 +412,7 @@ describe('one way to reach the Tasks, which are kept in Google Tasks', () => {
     await expect(handlers['tasks.create']?.({ title: '牛乳を買う', due: null, listId: 'list-default' })).resolves.toMatchObject({ created: true, task: { listId: 'list-default' } });
     await expect(handlers['tasks.create']?.({ title: '別件', due: null, listId: 'list-9' })).resolves.toMatchObject({ isError: true, message: expect.stringContaining('list-9') });
     // OrangeAgent keeps no copy.
-    expect(database?.rows('SELECT id FROM tasks')).toEqual([]);
+    expect(database?.rows("SELECT name FROM sqlite_master WHERE name = 'tasks'")).toEqual([]);
   });
 
   it('refuses a due day that is not a date and a Task with no title, with the reason, and writes nothing', async () => {

@@ -256,7 +256,7 @@ describe('Account management', () => {
 
     expect([listed.status, added.status, changed.status, link.status, completion.status]).toEqual([410, 410, 410, 410, 410]);
     expect(heldByAnyone.status).toBe(401);
-    expect(fixture.account.rows('SELECT id FROM tasks')).toEqual([]);
+    expect(fixture.account.rows("SELECT name FROM sqlite_master WHERE name = 'tasks'")).toEqual([]);
   });
 
   it('makes a Skill from its SKILL.md, renames it by writing its SKILL.md, lists it, and deletes it', async () => {
@@ -448,18 +448,9 @@ describe('Account management', () => {
     expect(roster.map((contact) => contact.name).sort()).toEqual(['三人目', '西田 悠人']);
   });
 
-  it('removes a Contact, returns its LINE handle to the pool, and leaves a Task still waiting to move to Google Tasks holding its name', async () => {
+  it('removes a Contact and returns its LINE handle to the pool', async () => {
     fixture = createTestApp();
     seedContact(fixture.account, { id: 'contact-1', name: '西田 悠人', email: 'yuto@example.com', lineDestinationId: 'U4776' });
-    fixture.account.execute(
-      `INSERT INTO source_messages (id, gmail_message_id, gmail_history_id, sender, subject, received_at, state)
-       VALUES ('source-1', 'gmail-1', 'history-1', 'sender@example.com', '年次行事', '2026-08-01', 'processed')`,
-    );
-    fixture.account.execute(
-      `INSERT INTO tasks (id, organization_id, source_message_id, source_message_subject, title, deadline,
-         assignee_name, description, completed, created_at, updated_at)
-       VALUES ('task-1', 'organization-1', 'source-1', '年次行事', '振り込む', '2026-08-20', '西田 悠人', '振込する', 0, '2026-08-01', '2026-08-01')`,
-    );
 
     const removed = await app.fetch(fixture.request('/api/organizations/organization-1/contacts/contact-1', { method: 'DELETE' }), fixture.environment);
     const again = await app.fetch(fixture.request('/api/organizations/organization-1/contacts/contact-1', { method: 'DELETE' }), fixture.environment);
@@ -474,8 +465,6 @@ describe('Account management', () => {
     await expect(removed.json()).resolves.toEqual({ data: { id: 'contact-1', removed: true } });
     await expect(roster.json()).resolves.toMatchObject({ data: [expect.objectContaining({ name: '西田 悠人', email: 'yuto@example.com' })] });
     await expect(handles.json()).resolves.toMatchObject({ data: [expect.objectContaining({ destinationId: 'U4776', contactId: null })] });
-    // The name is what the Task's copy in Google Tasks says it was given to.
-    expect(fixture.account.rows('SELECT assignee_name, google_task_id FROM tasks')).toEqual([{ assignee_name: '西田 悠人', google_task_id: null }]);
   });
 
   it('removes a hand-entered LINE handle together with the Contact that held it', async () => {

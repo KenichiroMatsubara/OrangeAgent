@@ -19,13 +19,11 @@ import { accountThinking, runAutomation, runnableAutomations, type AutomationOut
 import { createDatabaseAccess } from './database-access';
 import { executionFor } from './execution';
 import { accountFacts, previousRunAt, RECORDS_FACTS, runAccount, timedRequest } from './facts';
-import { openInbox, verifyInboxCredential } from './inbox';
+import { verifyInboxCredential } from './inbox';
 import { accountKeyFor } from './keys';
 import { productionProviders, type Providers } from './providers';
 import { nextScheduledRun } from './schedule';
 import { ensureStarterAutomations } from './starter';
-import { createAccountStore } from './storage/account-store';
-import { hasTasksToMove, moveTasksToGoogle } from './tasks';
 import { accounts } from './storage/control-schema';
 import { automations } from './storage/account-schema';
 import { accountDatabase, controlDatabase } from './storage/database';
@@ -51,30 +49,6 @@ const advance = async (database: D1Database, automationId: string, at: Date): Pr
     .where(eq(automations.id, automationId)).run();
 };
 
-/**
- * Copies the next share of the Tasks an Account kept in OrangeAgent into Google
- * Tasks, once its Automation Inbox's grant reaches Google Tasks. An Account
- * with no mailbox, or one connected before the grant asked for Google Tasks,
- * keeps its rows as they are until it connects one. A failure is logged and
- * tried again at the next tick: it must not stop the Account's Automations.
- */
-const moveKeptTasks = async (input: { env: Bindings; database: D1Database; accountId: string; providers: Providers }): Promise<void> => {
-  try {
-    if (!await hasTasksToMove(input.database)) return;
-    const inbox = await createAccountStore(accountDatabase(input.database)).currentAutomation();
-    if (inbox?.status !== 'active' || !inbox.tasksGranted) return;
-    const session = await openInbox({ env: input.env, accountId: input.accountId, database: input.database, google: input.providers.google });
-    const { moved } = await moveTasksToGoogle({ database: input.database, session: { google: input.providers.google, accessToken: session.accessToken } });
-    console.log(JSON.stringify({ event: 'tasks_moved_to_google', accountId: input.accountId, moved }));
-  } catch (error) {
-    console.error(JSON.stringify({
-      event: 'tasks_move_failed',
-      accountId: input.accountId,
-      message: error instanceof Error ? error.message : 'The Account’s Tasks could not be copied into Google Tasks.',
-    }));
-  }
-};
-
 /** Runs every Account's due Automations once each. */
 export const runDueAutomations = async (env: Bindings, at: Date, providers: Providers = productionProviders()): Promise<AutomationOutcome[]> => {
   const activeAccounts = await controlDatabase(env.CONTROL_DB).select({
@@ -93,7 +67,6 @@ export const runDueAutomations = async (env: Bindings, at: Date, providers: Prov
       await execution.abandonStalled();
       await execution.expireApprovals();
       await execution.resumeDue();
-      await moveKeptTasks({ env, database, accountId: account.id, providers });
       const due = await dueAutomationIds(database, at);
       if (!due.length) continue;
       await verifyInboxCredential({ env, accountId: account.id, database, google: providers.google });

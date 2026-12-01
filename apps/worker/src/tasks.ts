@@ -5,19 +5,11 @@
  * which is all Google Tasks holds; who it was given to, what event it belongs
  * to, and that it was cancelled rather than done are written in its notes the
  * way the Account's Skills say, and read back from them by the run.
- *
- * `moveTasksToGoogle` is the one thing here that still reads the `tasks`
- * table: it copies the Tasks an Account kept in OrangeAgent before into Google
- * Tasks, once each.
  */
-
-import { tokyoDay } from '@mail/domain';
-import { asc, eq, isNull } from 'drizzle-orm';
 
 import { GoogleApiError, type GoogleProvider, type TaskListResource, type TaskResource } from './providers';
 import { createAccountStore } from './storage/account-store';
 import { accountDatabase } from './storage/database';
-import { tasks as legacyTasks } from './storage/account-schema';
 
 type Refusal = { isError: true; message: string };
 
@@ -321,89 +313,4 @@ export const updateTask = async (session: TaskSession, call: Record<string, unkn
     if (notFound(error)) return refused(`Task ${taskId} is not in task list ${listId}. Name a Task by the id and listId tasks.search returned.`);
     throw error;
   }
-};
-
-/** What an Account's Task read as before anybody was named, in the table OrangeAgent kept. */
-const UNASSIGNED = '未割り当て';
-
-type LegacyTask = typeof legacyTasks.$inferSelect;
-
-/**
- * The notes a Task kept in OrangeAgent takes to Google Tasks: its details, then
- * a line for each thing Google Tasks has no field for, in the form the
- * Account's Skills are told a Task's notes carry.
- */
-export const movedNotes = (task: LegacyTask): string => {
-  const lines = [
-    ...(task.assigneeName && task.assigneeName !== UNASSIGNED ? [`担当: ${task.assigneeName}`] : []),
-    ...(task.scheduledEventTitle ? [`予定: ${task.scheduledEventTitle}`] : []),
-    ...(task.sourceMessageSubject ? [`元メール: ${task.sourceMessageSubject}`] : []),
-    ...(task.remarks.trim() ? [`備考: ${task.remarks.trim()}`] : []),
-    ...(task.status === 'cancelled' ? ['取りやめ: 必要がなくなり、取りやめになりました。'] : []),
-    ...(task.status === 'completed' && task.completedAt ? [`完了日: ${tokyoDay(Date.parse(task.completedAt))}`] : []),
-  ].join('\n');
-  const details = task.description.trim().slice(0, Math.max(0, NOTES_CHARACTERS - lines.length - 2));
-  return [details, lines].filter(Boolean).join('\n\n');
-};
-
-/** What makes two Tasks the same copy: a Task OrangeAgent already copied reads exactly as it would be copied again. */
-const copyKey = (task: { title?: unknown; notes?: unknown; due?: unknown }): string =>
-  JSON.stringify([task.title ?? '', task.notes ?? '', typeof task.due === 'string' ? task.due.slice(0, 10) : null]);
-
-/** How many Tasks one call copies, so that every Account's share of one tick stays small. */
-export const TASK_MOVE_BATCH = 25;
-
-/** Whether an Account still holds Tasks OrangeAgent kept that Google Tasks does not hold yet. */
-export const hasTasksToMove = async (database: D1Database): Promise<boolean> =>
-  (await accountDatabase(database).select({ id: legacyTasks.id }).from(legacyTasks).where(isNull(legacyTasks.googleTaskId)).limit(1).get()) !== undefined;
-
-/**
- * Copies the Tasks an Account kept in OrangeAgent into the Google Tasks list
- * named OrangeAgent, oldest first and at most `TASK_MOVE_BATCH` a call, each
- * once: a row records the Google task it became. A completed Task is copied
- * completed, and a cancelled one completed with a line saying it was
- * cancelled, since Google Tasks has no third state.
- *
- * Google Tasks takes no id from its caller, so a copy made a moment before a
- * failure would be made again. Before copying, the list is read, and a row
- * whose copy is already there, read exactly as it would be written and
- * claimed by no other row, takes that task instead.
- */
-export const moveTasksToGoogle = async (input: { database: D1Database; session: TaskSession; batch?: number }): Promise<{ moved: number }> => {
-  const db = accountDatabase(input.database);
-  const rows = await db.select().from(legacyTasks).where(isNull(legacyTasks.googleTaskId))
-    .orderBy(asc(legacyTasks.createdAt)).limit(input.batch ?? TASK_MOVE_BATCH).all();
-  if (!rows.length) return { moved: 0 };
-  const { google, accessToken } = input.session;
-  const listId = await ownList(input.session);
-  const [held, claimed] = await Promise.all([
-    google.tasks.listTasks(accessToken, { listId, completed: true }),
-    db.select({ googleTaskId: legacyTasks.googleTaskId }).from(legacyTasks).all(),
-  ]);
-  const taken = new Set(claimed.flatMap((row) => row.googleTaskId ? [row.googleTaskId] : []));
-  const unclaimed = new Map<string, string[]>();
-  for (const task of held) {
-    if (!task.id || taken.has(task.id)) continue;
-    const key = copyKey(task);
-    unclaimed.set(key, [...unclaimed.get(key) ?? [], task.id]);
-  }
-  let moved = 0;
-  for (const row of rows) {
-    const body = {
-      title: row.title.slice(0, TITLE_CHARACTERS),
-      notes: movedNotes(row),
-      ...(row.deadline && isDay(row.deadline) ? { due: dueInstant(row.deadline) } : {}),
-    };
-    const googleTaskId = unclaimed.get(copyKey(body))?.shift()
-      ?? (await google.tasks.createTask(accessToken, listId, {
-        title: body.title,
-        ...(body.notes ? { notes: body.notes } : {}),
-        ...(body.due ? { due: body.due } : {}),
-        status: row.status === 'open' ? 'needsAction' : 'completed',
-      })).id;
-    if (!googleTaskId) throw new Error('Google Tasks did not return a task id.');
-    await db.update(legacyTasks).set({ googleTaskId }).where(eq(legacyTasks.id, row.id)).run();
-    moved += 1;
-  }
-  return { moved };
 };
