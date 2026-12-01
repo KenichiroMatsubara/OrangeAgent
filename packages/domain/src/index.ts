@@ -97,6 +97,48 @@ export { ACCESS_TOKEN_RUN, ACCESS_TOKEN_TOOLS, AUTOMATION_TOOLS, OPERATOR_CHAT_R
 export { callPreview, eventTimeText, EVENT_TOOLS, PREVIEWED_TOOLS, PREVIEW_BODY_CHARACTERS } from './preview';
 export type { PreviewEvent } from './preview';
 export type { Tool, ToolName, ToolNeed, ToolRun, ToolWrites } from './tools';
+export {
+  ARTIFACT_CARD_TYPE,
+  ARTIFACT_COMPARISONS,
+  ARTIFACT_CONDITIONS,
+  ARTIFACT_DATA_BYTES,
+  ARTIFACT_DOCUMENT_BYTES,
+  ARTIFACT_DOCUMENT_ID_LIMIT,
+  ARTIFACT_FRAME_POLICY,
+  ARTIFACT_LIST_DEFAULT,
+  ARTIFACT_LIST_MOST,
+  ARTIFACT_NAME_LIMIT,
+  ARTIFACT_PAGE_BYTES,
+  ARTIFACT_REQUEST,
+  ARTIFACT_RESPONSE,
+  ARTIFACT_REVISIONS_KEPT,
+  ARTIFACT_TITLE_LIMIT,
+  ARTIFACT_WRITE_OPERATIONS,
+  artifactFrame,
+  isArtifactCollection,
+  isArtifactDocumentId,
+  isArtifactField,
+  isArtifactName,
+} from './artifacts';
+export type {
+  Artifact,
+  ArtifactChange,
+  ArtifactCollection,
+  ArtifactComparison,
+  ArtifactCondition,
+  ArtifactDataRequest,
+  ArtifactDetail,
+  ArtifactDocument,
+  ArtifactFrameRequest,
+  ArtifactFrameResponse,
+  ArtifactGet,
+  ArtifactList,
+  ArtifactListing,
+  ArtifactRevision,
+  ArtifactValue,
+  ArtifactWrite,
+  ArtifactWritten,
+} from './artifacts';
 export { CHAT_APPROVAL_LABELS, CHAT_MODE_LABELS, CHAT_MODES, DEFAULT_CHAT_MODE, isChatApproval, isChatMode } from './approvals';
 export type { ChatApproval, ChatMode } from './approvals';
 export {

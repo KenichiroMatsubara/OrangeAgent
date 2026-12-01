@@ -6,6 +6,8 @@
  * carry it. Once the answer has written words after a file, the file moves under the last of
  * them; a message left with neither words nor files is dropped.
  */
+import { ARTIFACT_CARD_TYPE } from '@mail/domain';
+
 import type { TimelineEntry } from '~/session-logic';
 import type { ChatAttachment } from '~/types';
 
@@ -49,5 +51,48 @@ export const gatherAnswerFiles = (entries: ReadonlyArray<TimelineEntry>): Readon
       return true;
     });
     return [{ ...entry, message: { ...entry.message, attachments: files } }];
+  });
+};
+
+const ARTIFACT_PREFIX = 'artifact:';
+
+/** The Artifact a card names, or null for any other file: its name is carried in the card's id. */
+export const cardArtifact = (file: { readonly id: string; readonly name: string; readonly mimeType: string }): { readonly name: string; readonly title: string } | null =>
+  file.mimeType === ARTIFACT_CARD_TYPE && file.id.startsWith(ARTIFACT_PREFIX) ? { name: file.id.slice(ARTIFACT_PREFIX.length), title: file.name } : null;
+
+/** The Artifact a finished `artifact.write` call wrote, and the answer that wrote it, read from the call's own arguments. */
+const writtenArtifact = (entry: TimelineEntry): { readonly runId: string; readonly name: string; readonly title: string } | null => {
+  if (entry.kind !== 'work' || entry.entry.toolLifecycleStatus !== 'completed' || !entry.entry.runId) return null;
+  const item = entry.entry.structuredPayload;
+  if (item?.type !== 'dynamic_tool' || item.toolName !== 'artifact.write') return null;
+  const input = item.input !== null && typeof item.input === 'object' ? item.input as { readonly name?: unknown; readonly title?: unknown } : null;
+  const name = typeof input?.name === 'string' ? input.name.trim() : '';
+  if (!name) return null;
+  const title = typeof input?.title === 'string' && input.title.trim() ? input.title.trim() : name;
+  return { runId: entry.entry.runId, name, title };
+};
+
+/**
+ * An Artifact an answer wrote, offered under the answer's last words as a card that opens it, as
+ * a file the answer wrote is. Nothing is kept for it in the conversation: the card is read from
+ * the `artifact.write` call the answer made, once for each Artifact however often it was rewritten.
+ */
+export const gatherArtifacts = (entries: ReadonlyArray<TimelineEntry>): ReadonlyArray<TimelineEntry> => {
+  const written = new Map<string, Map<string, string>>();
+  for (const entry of entries) {
+    const artifact = writtenArtifact(entry);
+    if (artifact === null) continue;
+    const ofRun = written.get(artifact.runId) ?? new Map<string, string>();
+    ofRun.set(artifact.name, artifact.title);
+    written.set(artifact.runId, ofRun);
+  }
+  if (written.size === 0) return entries;
+  const last = lastAnswers(entries);
+  return entries.map((entry, index): TimelineEntry => {
+    if (!isAnswer(entry) || entry.message.runId === null || last.get(entry.message.runId) !== index) return entry;
+    const ofRun = written.get(entry.message.runId);
+    if (ofRun === undefined) return entry;
+    const cards: ChatAttachment[] = [...ofRun].map(([name, title]) => ({ type: 'file', id: `${ARTIFACT_PREFIX}${name}`, name: title, mimeType: ARTIFACT_CARD_TYPE, sizeBytes: 1 }));
+    return { ...entry, message: { ...entry.message, attachments: [...entry.message.attachments ?? [], ...cards] } };
   });
 };

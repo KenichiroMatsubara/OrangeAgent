@@ -20,6 +20,7 @@ import type {
   ContactImportPreview,
 } from '@mail/domain';
 import { ContactCsvRefusal, readContactCsv, readSkillDocument, writeSkillDocument } from '@mail/domain';
+import type { Artifact, ArtifactCondition, ArtifactDetail, ArtifactDocument } from '@mail/domain';
 
 import {
   ACCOUNT_ID,
@@ -266,6 +267,193 @@ const mockSkills = () => [...skillFolders.entries()].map(([id, folder]) => skill
   files: [...folder.files.entries()].sort(([left], [right]) => left.localeCompare(right)).map(([path, file]) => ({ path, size: file.bytes.byteLength, mediaType: file.mediaType })),
 }));
 
+/** The page of the mocked Artifact: a visitor log that keeps each visit as a document of its own. */
+const VISITOR_LOG = `<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>来客の記録</title>
+<style>
+  body { margin: 0; padding: 16px; font: 15px/1.6 system-ui, sans-serif; color: #222; }
+  h1 { margin: 0 0 12px; font-size: 18px; }
+  form { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+  input { flex: 1 1 140px; min-width: 0; padding: 8px 10px; border: 1px solid #ccc; border-radius: 8px; font: inherit; }
+  button { padding: 8px 14px; border: 0; border-radius: 8px; background: #f38020; color: #fff; font: inherit; cursor: pointer; }
+  button.quiet { padding: 2px 8px; background: transparent; color: #a33; }
+  ul { margin: 0; padding: 0; list-style: none; }
+  li { display: flex; align-items: baseline; gap: 8px; padding: 8px 0; border-top: 1px solid #eee; }
+  li span { flex: 1; min-width: 0; }
+  small { color: #777; }
+  #count { color: #777; }
+</style>
+</head>
+<body>
+<h1>来客の記録 <small id="count"></small></h1>
+<form id="add">
+  <input name="who" placeholder="お名前" required>
+  <input name="purpose" placeholder="ご用件">
+  <button>記録する</button>
+</form>
+<ul id="visits"></ul>
+<script>
+  const list = document.getElementById('visits');
+  const show = async () => {
+    const { documents } = await orangeagent.db.list('visits', { orderBy: 'at', descending: true });
+    document.getElementById('count').textContent = documents.length + ' 件';
+    list.replaceChildren(...documents.map((visit) => {
+      const row = document.createElement('li');
+      const text = document.createElement('span');
+      text.textContent = visit.data.who + (visit.data.purpose ? '（' + visit.data.purpose + '）' : '');
+      const when = document.createElement('small');
+      when.textContent = new Date(visit.data.at).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+      const remove = document.createElement('button');
+      remove.className = 'quiet';
+      remove.textContent = '削除';
+      remove.onclick = async () => { await orangeagent.db.remove('visits', visit.id); await show(); };
+      row.append(text, when, remove);
+      return row;
+    }));
+  };
+  document.getElementById('add').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const form = new FormData(event.target);
+    await orangeagent.db.add('visits', { who: form.get('who'), purpose: form.get('purpose'), at: new Date().toISOString() });
+    event.target.reset();
+    await show();
+  });
+  show();
+</script>
+</body>
+</html>`;
+
+interface MockArtifact {
+  artifact: Artifact;
+  pages: Array<{ revision: number; title: string; html: string; createdAt: string }>;
+  documents: Map<string, Map<string, ArtifactDocument>>;
+}
+
+const mockDocument = (id: string, data: Record<string, unknown>, at: string): ArtifactDocument => ({ id, data, version: 1, createdAt: at, updatedAt: at });
+
+const mockArtifacts = new Map<string, MockArtifact>([['visitor-log', {
+  artifact: { id: 'artifact-1', name: 'visitor-log', title: '来客の記録', revision: 2, dataBytes: 212, createdAt: '2026-11-20T01:00:00.000Z', updatedAt: '2026-11-21T02:30:00.000Z' },
+  pages: [
+    { revision: 2, title: '来客の記録', html: VISITOR_LOG, createdAt: '2026-11-21T02:30:00.000Z' },
+    { revision: 1, title: '来客の記録', html: VISITOR_LOG.replace('記録する', '追加'), createdAt: '2026-11-20T01:00:00.000Z' },
+  ],
+  documents: new Map([['visits', new Map([
+    ['visit-1', mockDocument('visit-1', { who: '山田 花子', purpose: '回覧板の受け取り', at: '2026-11-20T01:20:00.000Z' }, '2026-11-20T01:20:00.000Z')],
+    ['visit-2', mockDocument('visit-2', { who: '鈴木 一郎', purpose: '防災倉庫の鍵', at: '2026-11-21T02:10:00.000Z' }, '2026-11-21T02:10:00.000Z')],
+  ])]]),
+}]]);
+
+const mockArtifactDetail = (name: string): ArtifactDetail | null => {
+  const kept = mockArtifacts.get(name);
+  if (!kept) return null;
+  return {
+    ...kept.artifact,
+    revisions: kept.pages.map((page) => ({ revision: page.revision, title: page.title, size: new TextEncoder().encode(page.html).byteLength, createdAt: page.createdAt })),
+    collections: [...kept.documents].map(([collection, documents]) => ({ collection, documents: documents.size })),
+  };
+};
+
+/** The page of a mocked Artifact, as the Worker serves it inside its frame. */
+export const mockArtifactPage = (pathname: string, search: string): string | null => {
+  const name = /^\/api\/organizations\/[^/]+\/artifacts\/([^/]+)\/page$/u.exec(pathname)?.[1];
+  const kept = name ? mockArtifacts.get(decodeURIComponent(name)) : undefined;
+  if (!kept) return null;
+  const revision = Number(new URLSearchParams(search).get('revision') ?? kept.artifact.revision);
+  return kept.pages.find((page) => page.revision === revision)?.html ?? null;
+};
+
+const mockField = (data: Record<string, unknown>, path: string): unknown =>
+  path.split('.').reduce<unknown>((value, key) => (value !== null && typeof value === 'object' ? (value as Record<string, unknown>)[key] : undefined), data);
+
+/** What a document is ordered by: the field named, when it is text or a number, else when it was written. */
+const mockOrder = (document: ArtifactDocument, orderBy: string | null): string | number => {
+  const value = orderBy ? mockField(document.data, orderBy) : document.createdAt;
+  return typeof value === 'string' || typeof value === 'number' ? value : '';
+};
+
+const mockMeets = (value: unknown, condition: ArtifactCondition): boolean => {
+  const held = value === undefined ? null : value;
+  if (condition === null || typeof condition !== 'object') return held === condition;
+  return Object.entries(condition).every(([comparison, wanted]) => {
+    if (comparison === 'eq') return held === wanted;
+    if (comparison === 'ne') return held !== wanted;
+    if (held === null || wanted === null || wanted === undefined) return false;
+    if (comparison === 'gt') return held > wanted;
+    if (comparison === 'gte') return held >= wanted;
+    if (comparison === 'lt') return held < wanted;
+    return held <= wanted;
+  });
+};
+
+/** Answers what a page asks of a mocked Artifact's documents, as the Worker's `artifactData` does, without its bounds. */
+const mockArtifactData = (kept: MockArtifact, body: unknown): MockResponse => {
+  const asked = typeof body === 'object' && body !== null ? body as Record<string, unknown> : {};
+  const collectionOf = (name: unknown): Map<string, ArtifactDocument> => {
+    const key = String(name);
+    const collection = kept.documents.get(key) ?? new Map<string, ArtifactDocument>();
+    kept.documents.set(key, collection);
+    return collection;
+  };
+  if (asked.op === 'get') return { status: 200, body: { data: collectionOf(asked.collection).get(String(asked.id)) ?? null } };
+  if (asked.op === 'list') {
+    const where = Object.entries((asked.where ?? {}) as Record<string, ArtifactCondition>);
+    const orderBy = typeof asked.orderBy === 'string' ? asked.orderBy : null;
+    const sign = asked.descending === true ? -1 : 1;
+    const found = [...collectionOf(asked.collection).values()]
+      .filter((document) => where.every(([path, condition]) => mockMeets(mockField(document.data, path), condition)))
+      .sort((left, right) => {
+        const [a, b] = [mockOrder(left, orderBy), mockOrder(right, orderBy)];
+        return sign * (a < b ? -1 : a > b ? 1 : 0);
+      });
+    const offset = typeof asked.offset === 'number' ? asked.offset : 0;
+    const limit = typeof asked.limit === 'number' && asked.limit > 0 ? asked.limit : 100;
+    return { status: 200, body: { data: { documents: found.slice(offset, offset + limit), more: found.length > offset + limit } } };
+  }
+  if (asked.op !== 'write' || !Array.isArray(asked.changes)) return { status: 400, body: { error: { code: 'invalid', message: 'A request has op: get, list, or write.' } } };
+  const at = new Date().toISOString();
+  const documents = (asked.changes as Array<Record<string, unknown>>).map((change): ArtifactDocument | null => {
+    const collection = collectionOf(change.collection);
+    const id = typeof change.id === 'string' && change.id ? change.id : `mock-${Date.now()}-${collection.size}`;
+    const held = collection.get(id);
+    if (change.op === 'delete') {
+      collection.delete(id);
+      return null;
+    }
+    const data = { ...(change.op === 'update' ? held?.data : {}), ...(change.data as Record<string, unknown>) };
+    const written: ArtifactDocument = { id, data, version: (held?.version ?? 0) + 1, createdAt: held?.createdAt ?? at, updatedAt: at };
+    collection.set(id, written);
+    return written;
+  });
+  kept.artifact = { ...kept.artifact, updatedAt: at, dataBytes: [...kept.documents.values()].flatMap((collection) => [...collection.values()]).reduce((total, document) => total + JSON.stringify(document.data).length, 0) };
+  return { status: 200, body: { data: { documents } } };
+};
+
+/** Answers a change of a mocked Artifact: what its page asks of its documents, an earlier revision brought back, or its deletion. */
+const mockArtifactChange = (method: string, written: string, body: unknown): MockResponse | null => {
+  const match = /^\/artifacts\/([^/]+)(\/data|\/restore)?$/u.exec(written);
+  if (!match) return null;
+  const name = decodeURIComponent(match[1] ?? '');
+  const kept = mockArtifacts.get(name);
+  if (!kept) return { status: 404, body: { error: { code: 'not_found', message: `No Artifact is named ${name}.` } } };
+  if (method === 'DELETE' && !match[2]) {
+    mockArtifacts.delete(name);
+    return { status: 200, body: { data: { name, removed: true } } };
+  }
+  if (method !== 'POST') return null;
+  if (match[2] === '/data') return mockArtifactData(kept, body);
+  if (match[2] !== '/restore') return null;
+  const wanted = kept.pages.find((page) => page.revision === (body as { revision?: unknown } | null)?.revision);
+  if (!wanted) return { status: 404, body: { error: { code: 'not_found', message: 'この版は残っていません。' } } };
+  const at = new Date().toISOString();
+  kept.artifact = { ...kept.artifact, title: wanted.title, revision: kept.artifact.revision + 1, updatedAt: at };
+  kept.pages.unshift({ ...wanted, revision: kept.artifact.revision, createdAt: at });
+  return { status: 200, body: { data: kept.artifact } };
+};
+
 /** One file of a mocked Skill's folder, as the Worker serves it. */
 export const mockSkillFile = (pathname: string, search: string): { mediaType: string; bytes: Uint8Array } | null => {
   const skillId = /^\/api\/organizations\/[^/]+\/skills\/([^/]+)\/file$/u.exec(pathname)?.[1];
@@ -429,6 +617,7 @@ const accountReads: ReadonlyArray<readonly [RegExp, (path: string) => unknown]> 
   [/^\/events\/[^/?]+$/u, () => eventDetail({ ...upcomingEvents[0] })],
   [/^\/guest-registrations$/u, () => guestRegistrations],
   [/^\/skills$/u, () => mockSkills()],
+  [/^\/artifacts$/u, () => [...mockArtifacts.values()].map((kept) => kept.artifact)],
   [/^\/memories$/u, () => ({ memories: mockMemories })],
   [/^\/browser$/u, () => mockBrowser()],
   [/^\/memories\/[^/]+$/u, (path) => mockMemoryDetail(decodeURIComponent(path.slice('/memories/'.length)))],
@@ -574,6 +763,13 @@ export const mockResponse = (method: string, pathname: string, body: unknown, se
   const written = /^\/api\/organizations\/[^/]+(\/.*)$/u.exec(pathname)?.[1];
   const skillChange = written !== undefined && method !== 'GET' ? mockSkillChange(method, written, body, search, mediaType) : null;
   if (skillChange) return skillChange;
+  const artifactChange = written !== undefined && method !== 'GET' ? mockArtifactChange(method, written, body) : null;
+  if (artifactChange) return artifactChange;
+  const artifactRead = method === 'GET' ? /^\/artifacts\/([^/]+)$/u.exec(written ?? '')?.[1] : undefined;
+  if (artifactRead !== undefined) {
+    const detail = mockArtifactDetail(decodeURIComponent(artifactRead));
+    return detail ? { status: 200, body: { data: detail } } : { status: 404, body: { error: { code: 'not_found', message: 'このアーティファクトは見つかりません。' } } };
+  }
   const memoryChange = written !== undefined && method !== 'GET' ? mockMemoryChange(method, written, body) : null;
   if (memoryChange) return memoryChange;
   const browserChange = written !== undefined ? mockBrowserChange(method, written, body) : null;
