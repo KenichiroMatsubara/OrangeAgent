@@ -257,7 +257,7 @@ describe('the writes an Automation plans', () => {
       { tool: 'tasks.create', arguments: { title: '資料を出す', notes: '17時までに資料を出す\n\n担当: 会計', due: '2026-08-20' } },
     ]);
     // Planning a Task write reaches neither Google Tasks nor the Account's database.
-    expect(database.rows('SELECT id FROM tasks')).toEqual([]);
+    expect(database.rows("SELECT name FROM sqlite_master WHERE name = 'tasks'")).toEqual([]);
   });
 
   it('plans no write of a read-only run, which is not offered one', async () => {

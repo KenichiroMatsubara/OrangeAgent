@@ -140,10 +140,22 @@ const databaseBefore = (migration: string): TestD1Database => {
   return database;
 };
 
-/** A Task row as it reads once 0068 drops the assignee column the copy into Google Tasks never read. */
-const withoutAssigneeColumn = (row: Record<string, unknown> | undefined): Record<string, unknown> => {
-  const { assignee_member_id: _dropped, ...rest } = row ?? {};
-  return rest;
+/**
+ * Applies every migration this database has not recorded and that comes
+ * before `migration`, as the release applied them in their time: for a test of
+ * what an earlier migration made of rows a later one drops.
+ */
+const migrateBefore = (database: TestD1Database, migration: string): void => {
+  const recorded = new Set(database.rows<{ name: string }>('SELECT name FROM d1_migrations').map(({ name }) => name));
+  const migrationDirectory = resolve(import.meta.dirname, '../migrations/organization');
+  for (const name of readdirSync(migrationDirectory).filter((file) => file.endsWith('.sql') && file < migration && !recorded.has(file)).sort()) {
+    const sql = readFileSync(resolve(migrationDirectory, name), 'utf8');
+    // One transaction a migration, as D1 applies it, so a deferred foreign key is checked when it commits.
+    database.execute('BEGIN');
+    for (const statement of sql.split('--> statement-breakpoint').map((value) => value.trim()).filter(Boolean)) database.execute(statement);
+    database.execute('INSERT INTO d1_migrations (name) VALUES (?)', name);
+    database.execute('COMMIT');
+  }
 };
 
 describe('Schema Lifecycle', () => {
@@ -394,7 +406,7 @@ describe('Schema Lifecycle', () => {
     database.execute("INSERT INTO task_role_assignments (role, identity_id, display_name, assigned_at, updated_at) VALUES ('legacy-registration', 'identity-1', 'Owner', '2026-08-01', '2026-08-01')");
     database.execute("INSERT INTO tasks (id, organization_id, source_message_id, source_message_subject, title, deadline, assignee_role, assignee_identity_id, assignee_name, description, created_at, updated_at) VALUES ('task-1', 'organization-1', 'source-1', '年次行事', '登録する', '2026-08-20', 'legacy-registration', 'identity-1', 'Owner', '登録を行う', '2026-08-01', '2026-08-01')");
 
-    await schemaLifecycle.ensureCurrent({ kind: 'organization', database: database.binding });
+    migrateBefore(database, '0068_contacts_only_reached.sql');
 
     expect(database.rows<{ title: string; assignee_name: string }>(
       'SELECT title, assignee_name FROM tasks',
@@ -494,13 +506,12 @@ describe('Schema Lifecycle', () => {
     );
     const before = database.rows<Record<string, unknown>>('SELECT * FROM tasks ORDER BY id');
 
-    await expect(schemaLifecycle.ensureCurrent({ kind: 'organization', database: database.binding }))
-      .resolves.toMatchObject({ currentMigration: '0068_contacts_only_reached.sql' });
+    migrateBefore(database, '0068_contacts_only_reached.sql');
 
     const after = database.rows<Record<string, unknown>>('SELECT * FROM tasks ORDER BY id');
     expect(after).toEqual([
-      { ...withoutAssigneeColumn(before[0]), planned_write_id: null, link_token: expect.stringMatching(/^[0-9a-f]{48}$/u), completed_via: null, status: 'completed', google_task_id: null },
-      { ...withoutAssigneeColumn(before[1]), planned_write_id: null, link_token: expect.stringMatching(/^[0-9a-f]{48}$/u), completed_via: null, status: 'open', deadline: '2026-08-25', google_task_id: null },
+      { ...before[0], planned_write_id: null, link_token: expect.stringMatching(/^[0-9a-f]{48}$/u), completed_via: null, status: 'completed', google_task_id: null },
+      { ...before[1], planned_write_id: null, link_token: expect.stringMatching(/^[0-9a-f]{48}$/u), completed_via: null, status: 'open', deadline: '2026-08-25', google_task_id: null },
     ]);
     expect(after[0]?.link_token).not.toBe(after[1]?.link_token);
     database.execute(
@@ -518,6 +529,7 @@ describe('Schema Lifecycle', () => {
     expect(() => database.execute("UPDATE tasks SET completed_via = 'somebody' WHERE id = 'task-4'")).toThrow();
     expect(() => database.execute("UPDATE tasks SET link_token = (SELECT link_token FROM tasks WHERE id = 'task-1') WHERE id = 'task-2'")).toThrow();
     expect(database.rows<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'tasks' AND name NOT LIKE 'sqlite_%' ORDER BY name")).toEqual([
+      { name: 'tasks_assignee_idx' },
       { name: 'tasks_link_token_idx' },
       { name: 'tasks_order_idx' },
       { name: 'tasks_planned_write_idx' },
@@ -547,8 +559,7 @@ describe('Schema Lifecycle', () => {
     task('empty', '', '');
     task('blank', '   ', '');
 
-    await expect(schemaLifecycle.ensureCurrent({ kind: 'organization', database: database.binding }))
-      .resolves.toMatchObject({ currentMigration: '0068_contacts_only_reached.sql' });
+    migrateBefore(database, '0068_contacts_only_reached.sql');
 
     expect(database.rows('SELECT id, deadline, description, status FROM tasks ORDER BY id')).toEqual([
       { id: 'blank', deadline: null, description: '', status: 'open' },
@@ -619,8 +630,7 @@ describe('Schema Lifecycle', () => {
     );
     database.execute("INSERT INTO settings (key, value, updated_at) VALUES ('baseline-agent-rule:v1', '{}', ?), ('morning-automation:v1', '{}', ?), ('kept', '1', ?)", at, at, at);
 
-    await expect(schemaLifecycle.ensureCurrent({ kind: 'organization', database: database.binding }))
-      .resolves.toMatchObject({ currentMigration: '0068_contacts_only_reached.sql' });
+    migrateBefore(database, '0068_contacts_only_reached.sql');
 
     const tables = database.rows<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'").map(({ name }) => name);
     expect(tables).toEqual(expect.arrayContaining(['skills', 'skill_revisions', 'automations', 'automation_skills', 'automation_tools', 'automation_revisions', 'runs', 'planned_writes']));
@@ -981,10 +991,9 @@ describe('Schema Lifecycle', () => {
     database.execute("INSERT INTO access_token_tools (token_id, tool) VALUES ('token-1', 'query_tasks'), ('token-1', 'create_task'), ('token-1', 'query_contacts')");
     const before = database.rows<Record<string, unknown>>('SELECT * FROM tasks ORDER BY id');
 
-    await expect(schemaLifecycle.ensureCurrent({ kind: 'organization', database: database.binding }))
-      .resolves.toMatchObject({ currentMigration: '0068_contacts_only_reached.sql' });
+    migrateBefore(database, '0068_contacts_only_reached.sql');
 
-    expect(database.rows('SELECT * FROM tasks ORDER BY id')).toEqual(before.map((row) => ({ ...withoutAssigneeColumn(row), google_task_id: null })));
+    expect(database.rows('SELECT * FROM tasks ORDER BY id')).toEqual(before.map((row) => ({ ...row, google_task_id: null })));
     expect(database.rows('SELECT automation_id, tool FROM automation_tools ORDER BY automation_id, tool')).toEqual([
       { automation_id: 'both', tool: 'tasks.search' },
       { automation_id: 'old', tool: 'mail.search' },
@@ -1082,7 +1091,7 @@ describe('Schema Lifecycle', () => {
     database.execute("DELETE FROM contact_lists WHERE id = 'list-1'");
     expect(() => database.execute("INSERT INTO access_tokens (id, account_id, name, token_hash, created_at, updated_at) VALUES ('token-2', 'account-1', 'other', 'hash-1', '2026-01-01', '2026-01-01')")).toThrow('UNIQUE');
   });
-  it('drops everything a Contact used itself, keeps what the Account knows of its Contacts under their name, and keeps every such row (0068)', async () => {
+  it('drops everything a Contact used itself and the Tasks already in Google Tasks, keeps what the Account knows of its Contacts under their name, and keeps every such row (0068)', async () => {
     const database = databaseBefore('0068_contacts_only_reached.sql');
     const at = '2026-11-01T00:00:00.000Z';
     database.execute(`INSERT INTO events (id, organization_id, title, starts_at, ends_at, status, created_at, updated_at) VALUES ('event-1', 'account-1', '総会', '${at}', '${at}', 'scheduled', '${at}', '${at}')`);
@@ -1099,17 +1108,25 @@ describe('Schema Lifecycle', () => {
     database.execute("INSERT INTO contact_list_members (list_id, contact_id) VALUES ('list-1', 'contact-1'), ('list-1', 'contact-2')");
     database.execute(`INSERT INTO channel_handles (id, contact_id, channel, connection_id, external_id, created_at, updated_at) VALUES ('handle-1', 'contact-1', 'discord', 'connection-1', 'user-1', '${at}', '${at}'), ('handle-2', NULL, 'discord', 'connection-1', 'user-2', '${at}', '${at}')`);
     database.execute(`INSERT INTO tasks (id, organization_id, source_message_subject, title, assignee_member_id, assignee_name, description, created_at, updated_at) VALUES ('task-1', 'account-1', '', '会費', 'contact-1', '山田', '', '${at}', '${at}')`);
+    database.execute(`INSERT INTO tasks (id, organization_id, source_message_subject, title, assignee_name, description, google_task_id, created_at, updated_at) VALUES ('task-2', 'account-1', '', '名簿', '未割り当て', '', 'google-2', '${at}', '${at}')`);
     database.execute(`INSERT INTO memory_episodes (id, source, member_identity, member_name, content, content_hash, state, received_at) VALUES ('episode-1', 'person', 'identity-1', 'Owner', '会議は火曜', 'hash-1', 'committed', '${at}')`);
     database.execute(`INSERT INTO memory_changes (at, actor_kind, actor_name, action) VALUES ('${at}', 'member', 'Owner', 'correct'), ('${at}', 'chat', '', 'add')`);
     database.execute(`INSERT INTO jobs (id, kind, payload, available_at, idempotency_key, created_at, updated_at) VALUES ('job-1', 'reminder', '{"contactId":"contact-1","memberId":"contact-1"}', '${at}', 'key-1', '${at}', '${at}'), ('job-2', 'reminder', 'not json', '${at}', 'key-2', '${at}', '${at}')`);
     database.execute(`INSERT INTO automations (id, account_id, name, trigger, schedule, created_at, updated_at) VALUES ('automation-1', 'account-1', '朝', 'schedule', 'daily 05:00', '${at}', '${at}')`);
     database.execute("INSERT INTO automation_tools (automation_id, tool) VALUES ('automation-1', 'query_attendance'), ('automation-1', 'query_contacts')");
 
+    // A Task not yet copied into Google Tasks stops the migration, and leaves every row as it was.
+    await expect(schemaLifecycle.ensureCurrent({ kind: 'organization', database: database.binding }))
+      .rejects.toMatchObject({ category: 'migration_apply_failed', currentMigration: '0067_plain_access_tokens.sql' });
+    expect(database.rows('SELECT id FROM tasks ORDER BY id')).toEqual([{ id: 'task-1' }, { id: 'task-2' }]);
+    expect(database.rows('SELECT event_id FROM attendance')).toEqual([{ event_id: 'event-1' }]);
+
+    database.execute("UPDATE tasks SET google_task_id = 'google-1' WHERE id = 'task-1'");
     await expect(schemaLifecycle.ensureCurrent({ kind: 'organization', database: database.binding }))
       .resolves.toMatchObject({ currentMigration: '0068_contacts_only_reached.sql' });
 
     expect(database.rows("SELECT name FROM sqlite_master WHERE name LIKE '%member%' OR sql LIKE '%member%'")).toEqual([]);
-    expect(database.rows("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('attendance', 'event_recipients', 'portal_invitations', 'member_link_tokens', 'contact_link_tokens')")).toEqual([]);
+    expect(database.rows("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('attendance', 'event_recipients', 'portal_invitations', 'member_link_tokens', 'contact_link_tokens', 'tasks', 'guard_every_task_in_google')")).toEqual([]);
     expect(database.rows("SELECT name FROM pragma_table_info('contacts') WHERE name = 'google_subject'")).toEqual([]);
     expect(database.rows('SELECT id, organization_id, name, email, state, description, tags FROM contacts ORDER BY id')).toEqual([
       { id: 'contact-1', organization_id: 'account-1', name: '山田', email: 'yamada@example.com', state: 'active', description: '会計', tags: '["幹事"]' },
@@ -1118,7 +1135,6 @@ describe('Schema Lifecycle', () => {
     expect(database.rows('SELECT contact_id, line_destination_id FROM contact_line_destinations')).toEqual([{ contact_id: 'contact-1', line_destination_id: 'line-1' }]);
     expect(database.rows('SELECT list_id, contact_id FROM contact_list_entries ORDER BY contact_id')).toEqual([{ list_id: 'list-1', contact_id: 'contact-1' }, { list_id: 'list-1', contact_id: 'contact-2' }]);
     expect(database.rows('SELECT id, contact_id FROM channel_handles ORDER BY id')).toEqual([{ id: 'handle-1', contact_id: 'contact-1' }, { id: 'handle-2', contact_id: null }]);
-    expect(database.rows('SELECT id, assignee_name FROM tasks')).toEqual([{ id: 'task-1', assignee_name: '山田' }]);
     expect(database.rows('SELECT id, source, content FROM memory_episodes')).toEqual([{ id: 'episode-1', source: 'person', content: '会議は火曜' }]);
     expect(database.rows('SELECT actor_kind FROM memory_changes ORDER BY id')).toEqual([{ actor_kind: 'person' }, { actor_kind: 'chat' }]);
     expect(database.rows('SELECT id, payload FROM jobs ORDER BY id')).toEqual([{ id: 'job-1', payload: '{"contactId":"contact-1"}' }, { id: 'job-2', payload: 'not json' }]);

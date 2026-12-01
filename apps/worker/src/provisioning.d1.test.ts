@@ -84,7 +84,7 @@ describe('Account schema provisioning through Miniflare D1', () => {
       .first<{ value: string }>();
 
     expect(tables.results.map(({ name }) => name)).toContain('contacts');
-    expect(tables.results.map(({ name }) => name)).toContain('tasks');
+    expect(tables.results.map(({ name }) => name)).not.toContain('tasks');
     expect(marker).toEqual({ value: 'must survive retry' });
   });
 });

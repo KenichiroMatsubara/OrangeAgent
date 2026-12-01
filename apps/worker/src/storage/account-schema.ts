@@ -420,50 +420,6 @@ export const automationWarnings = sqliteTable('automation_warnings', {
   index('automation_warnings_source_idx').on(table.sourceMessageId, table.createdAt),
 ]);
 
-/**
- * The Tasks an Account kept in OrangeAgent before they moved to Google Tasks
- * (ADR 0198). Nothing writes a Task here any more; a row is read once, to be
- * copied into Google Tasks, and the table goes when every Account's are.
- */
-export const tasks = sqliteTable('tasks', {
-  id: text('id').primaryKey(),
-  /** The Google Tasks task this row was copied into; null until it is. */
-  googleTaskId: text('google_task_id'),
-  accountId: text('organization_id').notNull(),
-  /** Null for a Task an Account added by hand: nothing it read asked for it. */
-  sourceMessageId: text('source_message_id').references(() => sourceMessages.id),
-  sourceMessageSubject: text('source_message_subject').notNull(),
-  /** The Planned Write that created this Task, so the write is applied once. */
-  plannedWriteId: text('planned_write_id'),
-  /** The secret in this Task's own link; null until the Task is first given one. */
-  linkToken: text('link_token'),
-  scheduledEventId: text('scheduled_event_id').references(() => events.id),
-  scheduledEventTitle: text('scheduled_event_title'),
-  title: text('title').notNull(),
-  /** An Asia/Tokyo date as YYYY-MM-DD, or null for a Task with no deadline. */
-  deadline: text('deadline'),
-  assigneeName: text('assignee_name').notNull().default('未割り当て'),
-  description: text('description').notNull(),
-  remarks: text('remarks').notNull().default(''),
-  status: text('status', { enum: ['open', 'completed', 'cancelled'] }).notNull().default('open'),
-  /** Kept in step with status until the column is dropped. */
-  completed: integer('completed', { mode: 'boolean' }).notNull().default(false),
-  completedAt: text('completed_at'),
-  /** Who completed a Task kept before Google Tasks; `contact_page` and `task_link` are values only rows of that time hold. */
-  completedVia: text('completed_via', { enum: ['account', 'agent', 'contact_page', 'task_link'] }),
-  createdAt: text('created_at').notNull(),
-  updatedAt: text('updated_at').notNull(),
-}, (table) => [
-  check('tasks_completed_via_check', sql`${table.completedVia} IS NULL OR ${table.completedVia} in ('account', 'agent', 'contact_page', 'task_link')`),
-  check('tasks_status_check', sql`${table.status} in ('open', 'completed', 'cancelled')`),
-  check('tasks_completed_check', sql`${table.completed} in (0, 1)`),
-  uniqueIndex('tasks_planned_write_idx').on(table.plannedWriteId),
-  uniqueIndex('tasks_link_token_idx').on(table.linkToken),
-  index('tasks_order_idx').on(table.status, table.deadline),
-  index('tasks_scheduled_event_idx').on(table.scheduledEventId),
-  index('tasks_updated_idx').on(table.updatedAt),
-]);
-
 export const deliveryArchives = sqliteTable('delivery_archives', {
   id: text('id').primaryKey(),
   objectKey: text('object_key').notNull(),

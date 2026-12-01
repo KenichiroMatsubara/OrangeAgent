@@ -6,10 +6,15 @@
 -- Dropped, rows and all: the attendance a Contact answered on its own page,
 -- the Recipient Snapshot that page read, the invitations that opened it, the
 -- links a Contact opened to tie its own LINE account, the Google account a
--- Contact signed in with, the assignee column the Task copy into Google Tasks
--- never reads (it carries the assignee's name), and the speaker columns of a
--- memory's Episode, which nothing reads now that an Account is one person's.
--- No table holds a foreign key to the dropped tables.
+-- Contact signed in with, and the speaker columns of a memory's Episode,
+-- which nothing reads now that an Account is one person's. No table holds a
+-- foreign key to the dropped tables.
+--
+-- The Tasks an Account kept before ADR 0198 are dropped too: every one was
+-- copied into Google Tasks, and a copied row records the Google task it
+-- became. A row not yet copied stops the migration instead of being lost,
+-- since the guard below cannot hold a 0 (ADR 0174 rehearses this against
+-- every production database before release).
 --
 -- Renamed: the roster table, the table tying a Contact to a LINE Destination,
 -- the entries of a Contact List, and their columns. A rename keeps every row,
@@ -31,9 +36,14 @@ DROP TABLE IF EXISTS `portal_invitations`;
 --> statement-breakpoint
 DROP TABLE IF EXISTS `member_link_tokens`;
 --> statement-breakpoint
-DROP INDEX IF EXISTS `tasks_assignee_idx`;
+CREATE TABLE `guard_every_task_in_google` (`copied` integer NOT NULL CHECK (`copied` = 1));
 --> statement-breakpoint
-ALTER TABLE `tasks` DROP COLUMN `assignee_member_id`;
+INSERT INTO `guard_every_task_in_google` (`copied`)
+SELECT CASE WHEN EXISTS (SELECT 1 FROM `tasks` WHERE `google_task_id` IS NULL) THEN 0 ELSE 1 END;
+--> statement-breakpoint
+DROP TABLE `guard_every_task_in_google`;
+--> statement-breakpoint
+DROP TABLE IF EXISTS `tasks`;
 --> statement-breakpoint
 ALTER TABLE `memory_episodes` DROP COLUMN `member_identity`;
 --> statement-breakpoint
