@@ -1,4 +1,4 @@
-import type { AccountMembership } from './views';
+import type { AccountAccess } from './views';
 
 export type ProvisioningPhase =
   | 'allocating_database'
@@ -19,7 +19,7 @@ export interface SignedInPerson {
   email: string;
   displayName: string;
   /** The person's own Account, or null while they have none. */
-  account: AccountMembership | null;
+  account: AccountAccess | null;
 }
 
 /** What every signed-in state carries: who the browser is now, and everyone it is signed in as, that person first. */
@@ -43,8 +43,8 @@ export type AppState =
     error: string | null;
     retryUntil: string;
   } & SignedInState)
-  | ({ kind: 'ready'; account: AccountMembership } & SignedInState)
-  | ({ kind: 'member'; account: { accountId: string; name: string } } & SignedInState);
+  | ({ kind: 'ready'; account: AccountAccess } & SignedInState)
+  | ({ kind: 'contact'; account: { accountId: string; name: string } } & SignedInState);
 
 export type * from './views';
 
@@ -56,8 +56,8 @@ export { MAX_DELIVERY_ATTEMPTS, MAX_RETRY_WINDOW_MS, nextRetry } from './retry';
 export type { RetryDecision } from './retry';
 export { CAPACITY_CRITICAL_THRESHOLD, CAPACITY_WARNING_THRESHOLD, capacityWarning } from './capacity';
 export type { CapacityWarning } from './capacity';
-export { canConsumeContactLink } from './member-links';
-export type { ContactLinkCheck } from './member-links';
+export { canConsumeContactLink } from './links';
+export type { ContactLinkCheck } from './links';
 export { shouldWriteRecoveryReceipt } from './recovery';
 export { displayLineDestinationId } from './privacy';
 export { tokyoDay, tokyoDaysBetween } from './days';

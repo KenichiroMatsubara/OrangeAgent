@@ -8,4 +8,4 @@ Schema changes still come, but with the features that need them — dissolving t
 
 ## Consequences
 
-Reading the storage layer means holding two names for one thing until those features land. `Membership` and `Administrator` keep their old names for the same reason: ADR 0138 deletes both, and renaming a concept on its way out is waste.
+Reading the storage layer means holding two names for one thing until those features land. `Access` and `Administrator` keep their old names for the same reason: ADR 0138 deletes both, and renaming a concept on its way out is waste.

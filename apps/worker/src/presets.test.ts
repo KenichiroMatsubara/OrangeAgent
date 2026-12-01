@@ -9,9 +9,9 @@ describe('Preset catalog', () => {
   it('ships each self-contained JSON Preset', () => {
     expect(availablePresets()).toEqual([
       expect.objectContaining({
-        id: 'membership-organization',
-        skills: [expect.objectContaining({ key: 'membership-assistant' })],
-        automations: [expect.objectContaining({ skillKeys: ['membership-assistant'] })],
+        id: 'association',
+        skills: [expect.objectContaining({ key: 'association-assistant' })],
+        automations: [expect.objectContaining({ skillKeys: ['association-assistant'] })],
       }),
       expect.objectContaining({
         id: 'meeting-minutes',
@@ -31,8 +31,8 @@ describe('Preset catalog', () => {
 
       expect(response.status).toBe(200);
       await expect(response.json()).resolves.toEqual({ data: [{
-        id: 'membership-organization',
-        name: 'Membership organization',
+        id: 'association',
+        name: 'Association',
         description: expect.any(String),
       }, {
         id: 'meeting-minutes',
@@ -50,7 +50,7 @@ describe('Preset application', () => {
     const fixture = createTestApp();
     try {
       const applied = await app.fetch(fixture.jsonRequest(
-        '/api/organizations/organization-1/presets/membership-organization/apply',
+        '/api/organizations/organization-1/presets/association/apply',
         {},
       ), fixture.environment);
       const [skills, automations] = await Promise.all([
@@ -60,12 +60,12 @@ describe('Preset application', () => {
 
       expect(applied.status).toBe(201);
       await expect(applied.json()).resolves.toEqual({
-        data: { presetId: 'membership-organization', skills: 1, automations: 1 },
+        data: { presetId: 'association', skills: 1, automations: 1 },
       });
       const [skill] = (await skills.json() as { data: Array<{ id: string; name: string }> }).data;
-      expect(skill).toMatchObject({ name: 'membership-assistant', title: 'Membership assistant' });
+      expect(skill).toMatchObject({ name: 'association-assistant', title: 'Association assistant' });
       await expect(automations.json()).resolves.toMatchObject({ data: [{
-        name: 'Membership follow-up', enabled: false, executionMode: 'approval', revision: 1,
+        name: 'Association follow-up', enabled: false, executionMode: 'approval', revision: 1,
         skillIds: [skill!.id], schedule: 'daily 05:00',
       }] });
     } finally {
@@ -80,7 +80,7 @@ describe('Preset application', () => {
     const originalName = rule.name;
     try {
       await app.fetch(fixture.jsonRequest(
-        '/api/organizations/organization-1/presets/membership-organization/apply',
+        '/api/organizations/organization-1/presets/association/apply',
         {},
       ), fixture.environment);
       rule.name = 'Changed in a later product release';
@@ -97,7 +97,7 @@ describe('Preset application', () => {
     }
   });
 
-  it('rejects existing configuration unless the member explicitly chooses to add another copy', async () => {
+  it('rejects existing configuration unless the person explicitly chooses to add another copy', async () => {
     const fixture = createTestApp();
     try {
       await app.fetch(fixture.fileRequest('/api/organizations/organization-1/skills', skillDocument({
@@ -105,7 +105,7 @@ describe('Preset application', () => {
       }), 'POST', 'text/markdown'), fixture.environment);
 
       const rejected = await app.fetch(fixture.jsonRequest(
-        '/api/organizations/organization-1/presets/membership-organization/apply',
+        '/api/organizations/organization-1/presets/association/apply',
         {},
       ), fixture.environment);
       const beforeChoice = await app.fetch(
@@ -113,7 +113,7 @@ describe('Preset application', () => {
         fixture.environment,
       );
       const explicitlyAdded = await app.fetch(fixture.jsonRequest(
-        '/api/organizations/organization-1/presets/membership-organization/apply',
+        '/api/organizations/organization-1/presets/association/apply',
         { conflictPolicy: 'duplicate' },
       ), fixture.environment);
       const afterChoice = await app.fetch(
@@ -126,8 +126,8 @@ describe('Preset application', () => {
       await expect(beforeChoice.json()).resolves.toMatchObject({ data: [{ name: 'existing-configuration' }] });
       expect(explicitlyAdded.status).toBe(201);
       await expect(afterChoice.json()).resolves.toMatchObject({ data: [
+        { name: 'association-assistant', title: 'Association assistant' },
         { name: 'existing-configuration' },
-        { name: 'membership-assistant', title: 'Membership assistant' },
       ] });
     } finally {
       fixture.close();
@@ -138,11 +138,11 @@ describe('Preset application', () => {
     const fixture = createTestApp();
     try {
       await app.fetch(fixture.jsonRequest(
-        '/api/organizations/organization-1/presets/membership-organization/apply',
+        '/api/organizations/organization-1/presets/association/apply',
         {},
       ), fixture.environment);
       const second = await app.fetch(fixture.jsonRequest(
-        '/api/organizations/organization-1/presets/membership-organization/apply',
+        '/api/organizations/organization-1/presets/association/apply',
         { conflictPolicy: 'duplicate' },
       ), fixture.environment);
       const prompts = await app.fetch(
@@ -152,8 +152,8 @@ describe('Preset application', () => {
 
       expect(second.status).toBe(201);
       await expect(prompts.json()).resolves.toMatchObject({ data: [
-        { name: 'membership-assistant', title: 'Membership assistant' },
-        { name: 'membership-assistant-2', title: 'Membership assistant' },
+        { name: 'association-assistant', title: 'Association assistant' },
+        { name: 'association-assistant-2', title: 'Association assistant' },
       ] });
     } finally {
       fixture.close();

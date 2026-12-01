@@ -11,7 +11,7 @@ This delivery replaces the shared-`ORG_DB` CRUD prototype. It implements the fir
 
 ## Data ownership
 
-Control D1 keeps only Organization routing, OAuth flow state, setup and provisioning state, management identities, memberships, sessions, Inbox claims, and wrapped Organization keys. A newly provisioned Organization D1 stores its Automation Inbox encrypted credential and history boundary, then owns all future automation data.
+Control D1 keeps only Organization routing, OAuth flow state, setup and provisioning state, management identities, entries, sessions, Inbox claims, and wrapped Organization keys. A newly provisioned Organization D1 stores its Automation Inbox encrypted credential and history boundary, then owns all future automation data.
 
 The existing `ORG_DB` binding and its direct CRUD routes were removed. Until the organization-scoped management APIs are introduced, retired management routes return `410` after authentication instead of presenting a false “connected” state.
 

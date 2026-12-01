@@ -52,7 +52,7 @@ describe('Login Codes', () => {
     for (let index = 0; index < 50; index += 1) expect(generateLoginCode()).toMatch(/^[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/u);
   });
 
-  it('are shown only to a signed-in member', async () => {
+  it('are shown only to a signed-in person', async () => {
     fixture = await createAutomationTestApp();
 
     const response = await app.fetch(cli('/api/organizations/organization-1/login-codes', {}), fixture.environment);
@@ -127,7 +127,7 @@ describe('Operator Tokens', () => {
     expect(response.status).toBe(410);
   });
 
-  it('are not handed out once the member who was shown the code has left the Account', async () => {
+  it('are not handed out once the person who was shown the code has left the Account', async () => {
     fixture = await createAutomationTestApp();
     const { code } = await showCode(fixture);
     fixture.control.execute("UPDATE admins SET state = 'removed'");
@@ -167,7 +167,7 @@ describe('Operator Tokens', () => {
     expect(seen.some((call) => call.url.startsWith('https://gmail.googleapis.com/') && call.authorization === 'Bearer access-token')).toBe(true);
   });
 
-  it('are listed by the Google account of the member they act as, and record when they were last used', async () => {
+  it('are listed by the Google account of the person they act as, and record when they were last used', async () => {
     fixture = await createAutomationTestApp();
     const { token } = await signIn(fixture);
     await rpc(fixture, token, 'tools/list');
@@ -199,7 +199,7 @@ describe('Operator Tokens', () => {
     expect((await rpc(fixture, token, 'tools/list')).status).toBe(401);
   });
 
-  it('are refused once the member they act as leaves the Account', async () => {
+  it('are refused once the person they act as leaves the Account', async () => {
     fixture = await createAutomationTestApp();
     const { token } = await signIn(fixture);
     fixture.control.execute("UPDATE admins SET state = 'removed'");

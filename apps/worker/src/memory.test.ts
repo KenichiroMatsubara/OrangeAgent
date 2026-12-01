@@ -58,11 +58,11 @@ describe('the Memory', () => {
     expect(await addMemory(store, '田中さんへの連絡は LINE で', person)).toMatch(/^Kept: 田中さんへの連絡は LINE で \(id [0-9a-f-]+\)$/u);
 
     const [memory] = await listMemories(store);
-    expect(memory).toMatchObject({ content: '田中さんへの連絡は LINE で', author: { kind: 'person', name: 'Owner', conversationId: null }, status: 'active', kind: 'fact', provenance: 'member' });
+    expect(memory).toMatchObject({ content: '田中さんへの連絡は LINE で', author: { kind: 'person', name: 'Owner', conversationId: null }, status: 'active', kind: 'fact', provenance: 'person' });
     expect(database.rows('SELECT source, member_name, content, state FROM memory_episodes')).toEqual([{ source: 'person', member_name: 'Owner', content: '田中さんへの連絡は LINE で', state: 'committed' }]);
     expect(database.row('SELECT evidence_start, evidence_end, indexed_at FROM memories')).toEqual({ evidence_start: 0, evidence_end: 16, indexed_at: '2026-11-04T01:00:00.000Z' });
     expect(database.rows<{ term: string }>('SELECT term FROM memory_terms').map(({ term }) => term)).toEqual(expect.arrayContaining(['line', '田中', '連絡']));
-    expect(database.rows('SELECT actor_kind, actor_name, action FROM memory_changes')).toEqual([{ actor_kind: 'member', actor_name: 'Owner', action: 'add' }]);
+    expect(database.rows('SELECT actor_kind, actor_name, action FROM memory_changes')).toEqual([{ actor_kind: 'person', actor_name: 'Owner', action: 'add' }]);
     expect(bindings.vectors.get('organization-1')?.get(memory?.id ?? '')?.metadata).toEqual({ kind: 'fact' });
   });
 
@@ -147,16 +147,16 @@ describe('the Memory', () => {
     expect(await findMemories(store, { query: '会議は毎週月曜' })).toEqual([]);
   });
 
-  it('corrects a memory with the member’s own words, keeping the words before in its history', async () => {
+  it('corrects a memory with the person’s own words, keeping the words before in its history', async () => {
     const bindings = memoryBindings();
     const { store, database } = accountMemory(bindings);
     const { memory } = await saveMemory(store, { content: '会議は毎週月曜', author: { kind: 'cli', name: '田中' } });
 
-    expect(await updateMemory(store, { id: memory.id, content: '会議は毎週火曜', editor: 'Owner' })).toMatchObject({ content: '会議は毎週火曜', editedBy: 'Owner', provenance: 'member' });
+    expect(await updateMemory(store, { id: memory.id, content: '会議は毎週火曜', editor: 'Owner' })).toMatchObject({ content: '会議は毎週火曜', editedBy: 'Owner', provenance: 'person' });
 
     const detail = await memoryDetail(store, memory.id) as MemoryDetail;
-    expect(detail.episode).toMatchObject({ source: 'person', memberName: 'Owner', content: '会議は毎週火曜', evidence: { start: 0, end: 7 } });
-    expect(detail.changes.map(({ actor, action }) => `${actor.kind}:${actor.name}:${action}`)).toEqual(['cli:田中:add', 'member:Owner:correct']);
+    expect(detail.episode).toMatchObject({ source: 'person', personName: 'Owner', content: '会議は毎週火曜', evidence: { start: 0, end: 7 } });
+    expect(detail.changes.map(({ actor, action }) => `${actor.kind}:${actor.name}:${action}`)).toEqual(['cli:田中:add', 'person:Owner:correct']);
     expect((await findMemories(store, { query: '会議は毎週火曜' }))[0]?.row.id).toBe(memory.id);
     expect(await findMemories(store, { query: '毎週月曜' })).toEqual([]);
     expect(database.rows('SELECT content FROM memory_episodes ORDER BY received_at, content')).toHaveLength(2);
@@ -213,7 +213,7 @@ describe('the 記憶 screen', () => {
     return made;
   };
 
-  it('adds, lists, searches, changes, and deletes memories as the member signed in', async () => {
+  it('adds, lists, searches, changes, and deletes memories as the person signed in', async () => {
     fixture = await withMemory(memoryBindings());
 
     const added = await app.fetch(fixture.jsonRequest(memoryPath, { content: '田中さんへの連絡は LINE で' }), fixture.environment);
@@ -230,7 +230,7 @@ describe('the 記憶 screen', () => {
     expect(searched.hits[0]?.keywords).toBeGreaterThan(0.6);
 
     const detail = (await (await app.fetch(fixture.request(`${memoryPath}/${memory.id}`), fixture.environment)).json() as { data: MemoryDetail }).data;
-    expect(detail).toMatchObject({ memory: { id: memory.id }, episode: { source: 'person', memberName: 'Owner', content: '田中さんへの連絡は LINE で' }, changes: [{ actor: { kind: 'member', name: 'Owner' }, action: 'add' }] });
+    expect(detail).toMatchObject({ memory: { id: memory.id }, episode: { source: 'person', personName: 'Owner', content: '田中さんへの連絡は LINE で' }, changes: [{ actor: { kind: 'person', name: 'Owner' }, action: 'add' }] });
 
     const changed = await app.fetch(fixture.jsonRequest(`${memoryPath}/${memory.id}`, { content: '田中さんへの連絡はメールで' }, 'PUT'), fixture.environment);
     expect((await changed.json() as { data: Memory }).data).toMatchObject({ content: '田中さんへの連絡はメールで', editedBy: 'Owner' });
@@ -281,15 +281,15 @@ describe('the Memory over the MCP Server and in Operator Chat', () => {
     expect(ended).toEqual({ kind: 'completed' });
   };
 
-  it('offers a member’s CLI memory.search and memory.add, and keeps what it keeps under the member’s name', async () => {
+  it('offers the person’s CLI memory.search and memory.add, and keeps what it keeps under the person’s name', async () => {
     const bindings = memoryBindings();
     fixture = await createAutomationTestApp();
     Object.assign(fixture.environment, { AI: bindings.AI, MEMORY_INDEX: bindings.MEMORY_INDEX });
     const token = await operatorToken(fixture);
 
     const listed = await rpc(fixture, token, 'tools/list');
-    const tools = listed.result.tools?.filter(({ name }) => name.startsWith('memory.')) as Array<{ name: string; description: string; inputSchema: unknown }>;
-    expect(tools.map(({ name }) => name)).toEqual(['memory.search', 'memory.add']);
+    const tools = listed.result.tools?.filter(({ name }) => name.startsWith('memory_')) as Array<{ name: string; description: string; inputSchema: unknown }>;
+    expect(tools.map(({ name }) => name)).toEqual(['memory_search', 'memory_add']);
     expect(listed.result.tools?.map(({ name }) => name)).not.toEqual(expect.arrayContaining(['searchMCPMemory']));
     expect(tools[1]?.inputSchema).toMatchObject({ properties: { content: { type: 'string' } }, required: ['content'] });
     expect(tools[0]?.inputSchema).toMatchObject({ properties: { query: { type: 'string' } }, required: ['query'] });
@@ -303,13 +303,14 @@ describe('the Memory over the MCP Server and in Operator Chat', () => {
     expect(found.result.content?.[0]?.text).toMatch(/^Certain memories: 1\n1\. 請求書は月末にまとめて送る\n/u);
   });
 
-  it('tells a member’s CLI what Operator Chat is told, keeping memories unasked among it', async () => {
+  it('tells the person’s CLI how to use Memory by the names it calls the tools by', async () => {
     fixture = await createAutomationTestApp();
     const token = await operatorToken(fixture);
     const opened = await app.fetch(cli('/api/public/organizations/organization-1/mcp', { jsonrpc: '2.0', id: 0, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'cli', version: '1' } } }, token), fixture.environment);
     const { instructions } = (await opened.json() as { result: { instructions?: string } }).result;
-    expect(instructions).toContain('keep it with memory.add at once');
-    expect(instructions).toContain('search it with memory.search');
+    expect(instructions).toContain('keep it with memory_add');
+    expect(instructions).toContain('look it up with memory_search');
+    expect(instructions).not.toContain('memory.add');
 
     expect((await app.fetch(fixture.jsonRequest('/api/organizations/organization-1/connections/ai', { apiKey: 'ai-key', provider: 'openrouter', model: 'test-model' }, 'PUT'), fixture.environment)).status).toBe(200);
     let system = '';
@@ -326,11 +327,13 @@ describe('the Memory over the MCP Server and in Operator Chat', () => {
     });
     await answer(fixture, 'こんにちは');
 
-    // Operator Chat is told the same, with only what its own entrance has, its screen and where the time is told, before the Skills.
-    const entrance = ['Markdown is rendered.', 'Run code with code.run', 'To turn a Word', 'Every file code.run writes', 'A file a tool handed you', 'Save a file to Google Drive', 'web.search reads'];
-    expect(system.split('\n').filter((line) => !entrance.some((start) => line.startsWith(start))).join('\n')).toBe(instructions);
-    // The time goes with the member's message, so the instructions stay the same from one message to the next,
-    // and after the member's words, so the first words the model reads in it are theirs and it answers in their language.
+    // Operator Chat is told of the same Memory by its own tool names, and only it is told what language to think in.
+    expect(system).toContain('keep it with memory.add at once');
+    expect(system).toContain('search it with memory.search');
+    expect(system).toContain('think in Japanese');
+    expect(instructions).not.toContain('think in');
+    // The time goes with the person's message, so the instructions stay the same from one message to the next,
+    // and after the person's words, so the first words the model reads in it are theirs and it answers in their language.
     expect(asked).toMatch(/^こんにちは\n\n\[OrangeAgent: it is now .+ in Asia\/Tokyo\.\]$/u);
   });
 

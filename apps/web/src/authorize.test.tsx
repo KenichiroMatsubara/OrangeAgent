@@ -39,7 +39,7 @@ describe('the authorization screen', () => {
     vi.unstubAllGlobals();
   });
 
-  it('signs a member in with Google and returns them to this same request', async () => {
+  it('signs the person in with Google and returns them to this same request', async () => {
     vi.mocked(api.beginGoogleLogin).mockResolvedValue({ authorizationUrl: 'https://accounts.google.com/o/oauth2/auth' });
     const user = userEvent.setup();
     open({ kind: 'signed_out' });
@@ -51,7 +51,7 @@ describe('the authorization screen', () => {
     await waitFor(() => expect(assign).toHaveBeenCalledWith('https://accounts.google.com/o/oauth2/auth'));
   });
 
-  it('asks whether the app may act as the member on the Account, saying who receives the answer and until when', async () => {
+  it('asks whether the app may act as the person on the Account, saying who receives the answer and until when', async () => {
     vi.mocked(api.previewAuthorization).mockResolvedValue({
       kind: 'ask', client: 'Claude', redirectHost: 'claude.ai',
       accounts: [{ accountId: 'org-1', name: 'サンプル町内会', email: 'owner@example.com' }], expiresAt: '2027-02-02T09:00:00.000Z',

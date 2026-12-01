@@ -21,7 +21,7 @@ const roundTrips = (changes: readonly Change[]): void => {
 };
 
 describe('an answer as t3code turn items', () => {
-  it('starts with the member message, finished, and its Run running', () => {
+  it('starts with the person message, finished, and its Run running', () => {
     const { run, user } = started();
 
     expect(user).toMatchObject({ type: 'user_message', text: '今日の予定は？', status: 'completed', runId: 'run-1', ordinal: 0, inputIntent: 'turn_start' });
@@ -144,7 +144,7 @@ describe('an answer as t3code turn items', () => {
     roundTrips([...asked, ...changes]);
   });
 
-  it('replays each earlier answer that ended as the member message and its words, a stopped one noted', () => {
+  it('replays each earlier answer that ended as the person message and its words, a stopped one noted', () => {
     let projection = fresh();
     const fold = (changes: readonly Change[]) => {
       for (const change of changes) projection = foldEvent(projection, itemEvent(change.item, AT));

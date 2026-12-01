@@ -10,7 +10,7 @@
  * installed app opens without waiting for the network, and with the network's
  * when the release has none. The Worker's own paths (`/api`, OAuth,
  * attendance, `.well-known`, and the public pages `/about` and `/privacy`) are never answered from a cache nor kept in
- * one: an answer there is the signed-in member's.
+ * one: an answer there is the signed-in person's.
  *
  * Activating a release keeps its own cache and the one it replaced, so a page
  * still open on the release before goes on loading that release's chunks;

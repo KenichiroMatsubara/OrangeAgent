@@ -35,11 +35,11 @@ import type { SkillStore } from '../skills';
 import { toolHandlers } from '../tools';
 import type { Bindings } from '../types';
 
-/** Where a member's CLI exchanges a Login Code for an Operator Token. */
+/** Where the person's CLI exchanges a Login Code for an Operator Token. */
 const exchangeUrl = (env: Bindings, accountId: string): string =>
   `${env.APP_URL.replace(/\/$/u, '')}/api/public/organizations/${encodeURIComponent(accountId)}/operator-tokens`;
 
-/** The Access Tokens outside agents hold, the Operator Tokens members' CLIs hold, and the MCP Server both reach. */
+/** The Access Tokens outside agents hold, the Operator Tokens the person's CLIs hold, and the MCP Server both reach. */
 export const tokenRoutes = (providers: Providers) => {
   const routes = resource();
 
@@ -91,7 +91,7 @@ export const tokenRoutes = (providers: Providers) => {
   }));
 
   /**
-   * Shows the signed-in member a Login Code their CLI exchanges for an Operator
+   * Shows the signed-in person a Login Code their CLI exchanges for an Operator
    * Token. Their Google sign-in is what admits the CLI, so the long-lived
    * credential is never shown on a screen, only handed to the CLI that asks.
    */
@@ -103,7 +103,7 @@ export const tokenRoutes = (providers: Providers) => {
   routes.get('/organizations/:accountId/operator-tokens', accountRoute(async ({ db, env }): Promise<OperatorToken[]> =>
     listOperatorTokens({ db, control: env.CONTROL_DB, at: new Date() })));
 
-  /** The URL a member gives Claude or another app to connect, exactly as its OAuth metadata names it. */
+  /** The URL the person gives Claude or another app to connect, exactly as its OAuth metadata names it. */
   routes.get('/organizations/:accountId/mcp-endpoint', accountRoute(async ({ env, accountId }): Promise<McpEndpoint> => ({ url: mcpUrl(env, accountId) })));
 
   routes.delete('/organizations/:accountId/operator-tokens/:tokenId', accountRoute(async ({ db, params }) => {
@@ -112,7 +112,7 @@ export const tokenRoutes = (providers: Providers) => {
     return { id: tokenId, revoked: true };
   }));
 
-  /** A member's CLI exchanges the Login Code it was given for its Operator Token, once. */
+  /** The person's CLI exchanges the Login Code it was given for its Operator Token, once. */
   routes.post('/public/organizations/:accountId/operator-tokens', async (context) => {
     const accountId = context.req.param('accountId');
     const { db } = await publicAccount(context.env, accountId, 'Operator Token');
@@ -123,13 +123,13 @@ export const tokenRoutes = (providers: Providers) => {
     if (!exchanged) throw gone('ログインコードが違うか、期限が切れたか、すでに使われています。接続画面で新しいコードを表示してください。');
     if (!await isActiveIdentity({ control: context.env.CONTROL_DB, accountId, identityId: exchanged.identityId })) {
       await revokeOperatorToken({ db, tokenId: exchanged.id });
-      throw noAccess('このログインコードを発行したメンバーは、このアカウントに参加していません。');
+      throw noAccess('このログインコードを発行した本人は、このアカウントに参加していません。');
     }
     return json<OperatorTokenGrant>(context, { token: exchanged.token, expiresAt: exchanged.expiresAt, url: mcpUrl(context.env, accountId) });
   });
 
   /**
-   * The MCP Server. An outside agent presents an Access Token, a member's CLI
+   * The MCP Server. An outside agent presents an Access Token, the person's CLI
    * an Operator Token, and a program a run handed one a Run Token, each in the
    * Authorization header alone; it answers in JSON-RPC even when it refuses, in
    * whichever revision the request speaks. A Run Token's calls are answered by
@@ -143,7 +143,7 @@ export const tokenRoutes = (providers: Providers) => {
       const env = context.env;
       const accountId = context.req.param('accountId');
       const presented = presentedToken(context.req.raw);
-      // A 401 names where the authorization server is, so an OAuth client such as Claude can sign the member in.
+      // A 401 names where the authorization server is, so an OAuth client such as Claude can sign the person in.
       if (!presented) {
         context.header('WWW-Authenticate', bearerChallenge(env, accountId, false));
         return rpcError(-32001, 'An Access Token, an Operator Token, or a Run Token must be presented in the Authorization header.', 401);
@@ -172,7 +172,7 @@ export const tokenRoutes = (providers: Providers) => {
         return rpcError(-32001, 'This token is not recognised, or it has expired.', 401);
       }
       if (operator && !await isActiveIdentity({ control: env.CONTROL_DB, accountId, identityId: operator.identityId })) {
-        return rpcError(-32002, 'The member this Operator Token acts as is no longer in this Account.', 403);
+        return rpcError(-32002, 'The person this Operator Token acts as is no longer in this Account.', 403);
       }
 
       const request = await context.req.json<JsonRpcRequest>();

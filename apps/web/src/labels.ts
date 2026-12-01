@@ -178,7 +178,7 @@ export const memoryStatus: Readonly<Record<MemoryStatus, string>> = {
 
 /** Who said what a memory rests on, as 記憶 says it. */
 export const memoryProvenance: Readonly<Record<MemoryProvenance, string>> = {
-  member: '人が言ったこと',
+  person: '人が言ったこと',
   confirmed: 'AI が実行して確かめたこと',
   proposed: 'AI が書いたこと',
   inferred: '推測',
@@ -196,7 +196,7 @@ export const memoryEpisodeSource: Readonly<Record<MemoryEpisodeSource, string>> 
 /** Who changed a memory, as its history says it. */
 export const memoryChangeActor: Readonly<Record<MemoryChange['actor']['kind'], string>> = {
   pipeline: '自動の確認',
-  member: '人',
+  person: '人',
   chat: 'AI（チャット）',
   cli: 'AI（CLI）',
   maintenance: '整理',

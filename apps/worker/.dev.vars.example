@@ -17,7 +17,7 @@ CREDENTIAL_MASTER_KEY_VERSION=local-1
 # VAPID_PRIVATE_KEY=
 # VAPID_SUBJECT=mailto:you@example.com
 # Optional: Google Picker, with which Operator Chat attaches a file from Drive and saves a file in a Drive folder
-# the member chooses. Create a browser API key restricted to the Picker API and use the Cloud project's number
+# the person chooses. Create a browser API key restricted to the Picker API and use the Cloud project's number
 # as the app id. Without both, the composer offers no Drive file and no file of a conversation is saved to Drive.
 # GOOGLE_PICKER_API_KEY=
 # GOOGLE_PICKER_APP_ID=

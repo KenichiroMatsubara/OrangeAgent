@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { canConsumeContactLink } from './member-links';
+import { canConsumeContactLink } from './links';
 
 describe('Recipient Links', () => {
   it('accepts a short-lived unused link once and rejects expired or previously used links', () => {

@@ -82,7 +82,7 @@ export const lineRoutes = (providers: Providers) => {
       .leftJoin(contactLineDestinations, eq(contactLineDestinations.lineDestinationId, lineDestinations.id))
       .where(and(eq(lineDestinations.connectionId, connection.id), eq(lineDestinations.destinationId, destinationId)))
       .get();
-    if (existing?.contactId) throw conflict('This LINE ID is already linked to a member.');
+    if (existing?.contactId) throw conflict('This LINE ID is already linked to a Contact.');
     const timestamp = now();
     const view = {
       destinationId: displayLineDestinationId(destinationId),
@@ -112,7 +112,7 @@ export const lineRoutes = (providers: Providers) => {
       .leftJoin(contactLineDestinations, eq(contactLineDestinations.lineDestinationId, lineDestinations.id))
       .where(eq(lineDestinations.id, lineDestinationId)).get();
     if (!existing) throw notFound('LINE Destination was not found.');
-    if (existing.contactId) throw conflict('Unlink this LINE Destination from its member before removing it.');
+    if (existing.contactId) throw conflict('Unlink this LINE Destination from its Contact before removing it.');
     await db.delete(lineDestinations).where(eq(lineDestinations.id, lineDestinationId)).run();
     return { id: lineDestinationId, removed: true };
   }));

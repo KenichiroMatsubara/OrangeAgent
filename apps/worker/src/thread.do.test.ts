@@ -4,16 +4,16 @@ import { env } from 'cloudflare:workers';
 import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
 import { describe, expect, it, vi } from 'vitest';
 
-import { THREAD_ACCOUNT_HEADER, THREAD_HEADER, THREAD_MEMBER_HEADER, threadObjectName } from './threads';
+import { THREAD_ACCOUNT_HEADER, THREAD_HEADER, THREAD_PERSON_HEADER, threadObjectName } from './threads';
 import { ACCOUNT, completion, MODEL, MODEL_URL, OWNER, seedAccount, seedThread, type ModelReply } from '../test/runtime';
 
 const HEARTBEAT_MS = 30_000;
 
-/** A conversation's object, reached as the Worker's routes reach it, for the member who owns the Account. */
+/** A conversation's object, reached as the Worker's routes reach it, for the person who owns the Account. */
 const objectOf = (threadId: string) => {
   const namespace = env.CHAT_THREADS!;
   const stub = namespace.get(namespace.idFromName(threadObjectName({ accountId: ACCOUNT, threadId })));
-  const headers = { [THREAD_ACCOUNT_HEADER]: ACCOUNT, [THREAD_HEADER]: threadId, [THREAD_MEMBER_HEADER]: OWNER.identityId ?? '' };
+  const headers = { [THREAD_ACCOUNT_HEADER]: ACCOUNT, [THREAD_HEADER]: threadId, [THREAD_PERSON_HEADER]: OWNER.identityId ?? '' };
   const post = async (path: string, body: unknown): Promise<unknown> => {
     const response = await stub.fetch(`https://chat-thread.internal${path}`, { method: 'POST', headers, body: JSON.stringify(body) });
     expect(response.status).toBe(200);

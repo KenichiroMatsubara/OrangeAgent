@@ -28,8 +28,8 @@ describe('guidance', () => {
     expect(told).toContain('look with tasks.search for a Task');
   });
 
-  it('never speaks of members', () => {
+  it('speaks of the person the Account belongs to', () => {
     const told = guidance({ tools: ['memory.search', 'memory.add', 'skill.write', 'agent.run', 'query_contacts'], skills: '' });
-    expect(told).not.toMatch(/\bmembers?\b/iu);
+    expect(told).toContain('the person');
   });
 });

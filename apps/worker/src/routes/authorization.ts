@@ -32,7 +32,7 @@ wellKnownRoutes.get('/.well-known/oauth-protected-resource/api/public/organizati
 const answer = (context: { json: (body: unknown, status: number, headers: Record<string, string>) => Response }, reply: OAuthAnswer): Response =>
   context.json(reply.body, reply.status, { 'Cache-Control': 'no-store' });
 
-/** The OAuth endpoints a client calls, and the two the authorization screen calls for the signed-in member. */
+/** The OAuth endpoints a client calls, and the two the authorization screen calls for the signed-in person. */
 export const authorizationRoutes = resource();
 
 /** Dynamic Client Registration (RFC 7591). */
@@ -74,7 +74,7 @@ const queryOf = (body: { query?: unknown }): URLSearchParams => {
   return new URLSearchParams(body.query);
 };
 
-/** What the authorization screen asks the signed-in member, for the query the client sent them with. */
+/** What the authorization screen asks the signed-in person, for the query the client sent them with. */
 authorizationRoutes.post('/oauth/authorizations/preview', async (context) => {
   const requestContext = createRequestContext(context.req.raw, context.env);
   await requestContext.requiredSession();
@@ -94,7 +94,7 @@ authorizationRoutes.post('/oauth/authorizations/preview', async (context) => {
   });
 });
 
-/** The member's answer: an approval records the grant and sends its code back; a refusal tells the client so. */
+/** The person's answer: an approval records the grant and sends its code back; a refusal tells the client so. */
 authorizationRoutes.post('/oauth/authorizations', async (context) => {
   const requestContext = createRequestContext(context.req.raw, context.env);
   await requestContext.requiredSession();

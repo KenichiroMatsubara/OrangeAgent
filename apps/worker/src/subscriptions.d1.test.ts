@@ -38,7 +38,7 @@ const AT = '2026-11-21T00:00:00.000Z';
 const target = (endpoint: string, p256dh = 'BKey') => ({ endpoint, p256dh, auth: 'auth' });
 
 describe('push subscriptions and notices in D1', () => {
-  it('applies migration 0062 and keeps one row per push address, the member who last subscribed with it', async () => {
+  it('applies migration 0062 and keeps one row per push address, the person who last subscribed with it', async () => {
     const database = await migratedAccount();
     const applied = await database.prepare("SELECT name FROM d1_migrations WHERE name = '0062_push_subscriptions.sql'").all<{ name: string }>();
     expect(applied.results).toHaveLength(1);
@@ -46,7 +46,7 @@ describe('push subscriptions and notices in D1', () => {
     await saveSubscription({ database, identityId: 'identity-1', target: target('https://push.example.net/a'), label: 'iPhone の Safari', timestamp: AT });
     await saveSubscription({ database, identityId: 'identity-1', target: target('https://push.example.net/b'), label: 'Mac の Chrome', timestamp: AT });
     await saveSubscription({ database, identityId: 'identity-2', target: target('https://push.example.net/c'), label: '', timestamp: AT });
-    // The same browser handed to another member is theirs from then on, with the keys it subscribed with last.
+    // The same browser handed to another person is theirs from then on, with the keys it subscribed with last.
     await saveSubscription({ database, identityId: 'identity-2', target: target('https://push.example.net/b', 'BNew'), label: 'Mac の Chrome', timestamp: AT });
 
     expect((await subscriptionsOf(database, ['identity-1'])).map((row) => row.endpoint)).toEqual(['https://push.example.net/a']);
@@ -55,7 +55,7 @@ describe('push subscriptions and notices in D1', () => {
     ]);
     expect(await subscriptionsOf(database, [])).toEqual([]);
 
-    // A member removes only their own browser; a gone address is forgotten whoever it was for.
+    // The person removes only their own browser; a gone address is forgotten whoever it was for.
     await removeSubscription({ database, identityId: 'identity-1', endpoint: 'https://push.example.net/c' });
     await removeSubscription({ database, identityId: 'identity-1', endpoint: 'https://push.example.net/a' });
     await forgetEndpoint(database, 'https://push.example.net/b');

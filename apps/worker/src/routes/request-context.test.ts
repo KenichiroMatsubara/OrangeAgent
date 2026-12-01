@@ -25,7 +25,7 @@ const refusalCode = async (response: Response): Promise<string | undefined> =>
   ((await response.json()) as { error?: { code?: string } }).error?.code;
 
 describe('Request Context database access', () => {
-  it('opens the Account database its membership routes to', async () => {
+  it('opens the Account database its access routes to', async () => {
     const control = createMigratedTestD1('control');
     const account = createMigratedTestD1('organization');
     openDatabases.push(control, account);
@@ -64,7 +64,7 @@ describe('who a browser is signed in as', () => {
     expiring(fixture, '2026-07-31T23:59:59.000Z');
 
     const bootstrap = await app.fetch(fixture.request('/api/bootstrap'), fixture.environment);
-    const contacts = await app.fetch(fixture.request('/api/organizations/organization-1/members'), fixture.environment);
+    const contacts = await app.fetch(fixture.request('/api/organizations/organization-1/contacts'), fixture.environment);
 
     await expect(bootstrap.json()).resolves.toEqual({ data: { kind: 'signed_out' } });
     expect(contacts.status).toBe(401);
@@ -76,7 +76,7 @@ describe('who a browser is signed in as', () => {
     expiring(fixture, '2026-08-01T00:00:01.000Z');
 
     const bootstrap = await app.fetch(fixture.request('/api/bootstrap'), fixture.environment);
-    const contacts = await app.fetch(fixture.request('/api/organizations/organization-1/members'), fixture.environment);
+    const contacts = await app.fetch(fixture.request('/api/organizations/organization-1/contacts'), fixture.environment);
 
     await expect(bootstrap.json()).resolves.toMatchObject({ data: { kind: 'ready', identity: { email: 'owner@example.com' } } });
     expect(contacts.status).toBe(200);
@@ -84,13 +84,13 @@ describe('who a browser is signed in as', () => {
 });
 
 describe('the Accounts a signed-in person reaches', () => {
-  it.each(['suspended', 'removed'] as const)('refuses an Account whose membership is %s, and serves it while the membership is active', async (state) => {
+  it.each(['suspended', 'removed'] as const)('refuses an Account whose access is %s, and serves it while the access is active', async (state) => {
     const fixture = opened();
 
-    const active = await app.fetch(fixture.request('/api/organizations/organization-1/members'), fixture.environment);
-    // No product path writes these states yet, so the membership is set as Control D1 would hold it.
+    const active = await app.fetch(fixture.request('/api/organizations/organization-1/contacts'), fixture.environment);
+    // No product path writes these states yet, so the access is set as Control D1 would hold it.
     fixture.control.execute('UPDATE admins SET state = ? WHERE organization_id = ? AND identity_id = ?', state, 'organization-1', 'identity-1');
-    const refused = await app.fetch(fixture.request('/api/organizations/organization-1/members'), fixture.environment);
+    const refused = await app.fetch(fixture.request('/api/organizations/organization-1/contacts'), fixture.environment);
 
     expect(active.status).toBe(200);
     expect(refused.status).toBe(403);

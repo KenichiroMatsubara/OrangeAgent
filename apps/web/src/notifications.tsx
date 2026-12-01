@@ -60,7 +60,7 @@ const Explanation = ({ standing, label }: { standing: Standing; label: string })
 };
 
 /**
- * The one place a member turns Operator Chat's notifications on and off
+ * The one place the person turns Operator Chat's notifications on and off
  * for the browser they are using: whether this OrangeAgent and this browser can
  * notify at all and what to do when they cannot, whether this browser is
  * notified, and the button that changes it.
