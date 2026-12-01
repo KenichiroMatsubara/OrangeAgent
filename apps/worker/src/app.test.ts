@@ -465,7 +465,7 @@ describe('Account management', () => {
     );
     fixture.account.execute(
       `INSERT INTO tasks (id, organization_id, source_message_id, source_message_subject, title, deadline,
-         assignee_member_id, assignee_name, description, completed, created_at, updated_at)
+         assignee_contact_id, assignee_name, description, completed, created_at, updated_at)
        VALUES ('task-1', 'organization-1', 'source-1', '年次行事', '振り込む', '2026-08-20', 'contact-1', '西田 悠人', '振込する', 0, '2026-08-01', '2026-08-01')`,
     );
     const snapshotted = await app.fetch(fixture.jsonRequest(

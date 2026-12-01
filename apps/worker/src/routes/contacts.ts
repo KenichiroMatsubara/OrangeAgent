@@ -46,7 +46,7 @@ const storedTags = (value: string): string[] => {
 const appUrl = (env: { APP_URL: string }): string => env.APP_URL.replace(/\/$/u, '');
 
 /**
- * An email address belongs to at most one Contact (`members_email_unique`).
+ * An email address belongs to at most one Contact (`contacts_email_unique`).
  * Said here, as a refusal the screen can show, rather than left for D1 to say
  * as a constraint failure nobody can read.
  */

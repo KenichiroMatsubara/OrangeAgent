@@ -33,7 +33,7 @@ describe('application entry', () => {
         database: {
           control: {
             currentMigration: '0000_initial.sql',
-            expectedMigration: '0006_account_without_inbox.sql',
+            expectedMigration: '0007_contact_logins.sql',
           },
         },
       },

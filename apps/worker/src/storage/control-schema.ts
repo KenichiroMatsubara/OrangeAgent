@@ -36,12 +36,12 @@ export const accountIdentities = sqliteTable('admins', {
 ]);
 
 /** Routes a Contact's Google account to the Account whose roster holds them. */
-export const contactLogins = sqliteTable('member_logins', {
+export const contactLogins = sqliteTable('contact_logins', {
   googleSubject: text('google_subject').primaryKey(),
   accountId: text('organization_id').notNull().references(() => accounts.id, { onDelete: 'cascade' }),
   createdAt: text('created_at').notNull(),
 }, (table) => [
-  index('member_logins_organization_idx').on(table.accountId),
+  index('contact_logins_organization_idx').on(table.accountId),
 ]);
 
 export const sessions = sqliteTable('sessions', {

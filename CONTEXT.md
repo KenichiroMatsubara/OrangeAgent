@@ -236,7 +236,7 @@ OrangeAgent は MCP サーバーとして呼べます。
 - Drive のファイル：改名前に捨てたファイルには `flarechatPutAwayFrom`、いまは `orangeagentPutAwayFrom` を付けます。どちらも記録のためで、読むところはありません。
 - Google Cloud のプロジェクト ID（`flarechat-…`）：変えられません。プロジェクトの表示名、OAuth 同意画面のアプリ名、Microsoft Entra のアプリ登録名は「OrangeAgent」に変えました。同意画面には、公開ページ（`/about` と `/privacy`）をホームページとプライバシーポリシーとして載せています。
 - Google Cloud と Microsoft Entra の旧リダイレクト URI（`flarechat.<subdomain>.workers.dev/...`）：転送用の Worker をやめるときに一緒に消します。
-- D1 のテーブル名と列名：Account の D1 で連絡先を持つテーブルとその列は、昔の呼び名のままです（ADR 0157）。名前を変えるとデプロイ中に古い Worker の読み書きが失敗するので、変えません（ADR 0100）。製品のコードでは `contacts` などの名前で扱い、昔の名前は `storage/*-schema.ts` とマイグレーション、それを直接読むテストにしか出しません。
+- 適用済みのマイグレーションのファイル名：本番の `d1_migrations` に名前とチェックサムが載っているので、昔の呼び名を含むものも変えません。テーブル、列、索引、制約の名前は、Account の D1 では 0068、Control D1 では 0007 で、連絡先を `contacts`、記憶の発話者を `person_*` の名前に改めました。
 
 ## 公開ページ
 
