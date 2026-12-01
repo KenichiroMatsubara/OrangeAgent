@@ -108,7 +108,7 @@ export const recordOperatorTokenUse = async (input: { db: AccountDatabase; token
 };
 
 /** Whether the Identity is still an active member of the Account, which every Operator Token is only as good as. */
-export const isActiveMember = async (input: { control: D1Database; accountId: string; identityId: string }): Promise<boolean> => {
+export const isActiveIdentity = async (input: { control: D1Database; accountId: string; identityId: string }): Promise<boolean> => {
   const row = await controlDatabase(input.control).select({ state: accountIdentities.state }).from(accountIdentities).where(and(
     eq(accountIdentities.accountId, input.accountId),
     eq(accountIdentities.identityId, input.identityId),
@@ -151,9 +151,9 @@ export const revokeOperatorToken = async (input: { db: AccountDatabase; tokenId:
   await input.db.delete(operatorTokens).where(eq(operatorTokens.id, input.tokenId)).run();
 };
 
-/** The member an Operator Token acts as, as a memory their CLI keeps names them: by name, else by Google account. */
-export const memberName = async (input: { control: D1Database; identityId: string }): Promise<string> => {
+/** The person an Operator Token acts as: the name and Google account their sign-in records. */
+export const personOf = async (input: { control: D1Database; identityId: string }): Promise<{ name: string; email: string } | null> => {
   const row = await controlDatabase(input.control).select({ email: identities.email, displayName: identities.displayName })
     .from(identities).where(eq(identities.id, input.identityId)).get();
-  return row ? row.displayName.trim() || row.email : '';
+  return row ? { name: row.displayName.trim(), email: row.email } : null;
 };

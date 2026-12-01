@@ -135,7 +135,7 @@ describe('MCP Server endpoint', () => {
 
     const listed = await app.fetch(rpc(fixture, token, { jsonrpc: '2.0', id: 1, method: 'tools/list' }), fixture.environment);
 
-    expect((await listed.json() as { result: { tools: Array<{ name: string }> } }).result.tools.map((tool) => tool.name)).toEqual(expect.arrayContaining(['tasks.search', 'tasks.create', 'tasks.update']));
+    expect((await listed.json() as { result: { tools: Array<{ name: string }> } }).result.tools.map((tool) => tool.name)).toEqual(expect.arrayContaining(['tasks_search', 'tasks_create', 'tasks_update']));
     expect(fixture.account.rows('SELECT tool FROM access_token_tools ORDER BY tool')).toEqual([{ tool: 'tasks.create' }, { tool: 'tasks.search' }, { tool: 'tasks.update' }]);
   });
 

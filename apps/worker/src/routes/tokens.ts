@@ -5,33 +5,33 @@ import { accessTokenHash, generateAccessToken, presentedToken } from '../access-
 import { bearerChallenge, mcpUrl } from '../authorization';
 import { channelCredentials } from '../channel';
 import { now } from '../clock';
-import { guidance } from '../guidance';
+import { BRIEF_MEMORY_LIMIT, brief } from '../brief';
 import { hasAutomationInbox, openInbox, type InboxSession } from '../inbox';
 import { accessTokenRun, grantedServerTools, handleMcpServerRequest, serveMcpServerRequest, type JsonRpcRequest, type McpServerReply } from '../mcp-server';
 import { authenticateAccessToken, publishedPrompts, recordAccessTokenUse } from '../mcp-server-store';
 import {
   authenticateOperatorToken,
   exchangeLoginCode,
-  isActiveMember,
+  isActiveIdentity,
   issueLoginCode,
   listOperatorTokens,
-  memberName,
+  personOf,
   recordOperatorTokenUse,
   revokeOperatorToken,
 } from '../operator';
 import { keyBrowser } from '../logins';
-import { memoryStoreOf } from '../memory/store';
+import { memoryStoreOf, standingMemories } from '../memory/store';
 import type { Providers } from '../providers';
 import { gone, invalid, noAccess } from '../refusal';
 import { json, resource } from '../response';
-import { accessTokens, accessTokenTools } from '../storage/account-schema';
+import { accessTokens, accessTokenTools, skills as skillTable } from '../storage/account-schema';
 import { accountDatabase as drizzleAccountDatabase } from '../storage/database';
 import { activeAccountDatabase } from './request-context';
 import { accountKeyFor } from '../keys';
 import { accountRoute, publicAccount } from './account';
 import { channelPorts } from '../sending';
 import { isRunToken, reachRun } from '../rendezvous';
-import { runSkills, type SkillStore } from '../skills';
+import type { SkillStore } from '../skills';
 import { toolHandlers } from '../tools';
 import type { Bindings } from '../types';
 
@@ -121,7 +121,7 @@ export const tokenRoutes = (providers: Providers) => {
     if (!code) throw invalid('ログインコードを送ってください。');
     const exchanged = await exchangeLoginCode({ db, presented: code, at: new Date() });
     if (!exchanged) throw gone('ログインコードが違うか、期限が切れたか、すでに使われています。接続画面で新しいコードを表示してください。');
-    if (!await isActiveMember({ control: context.env.CONTROL_DB, accountId, identityId: exchanged.identityId })) {
+    if (!await isActiveIdentity({ control: context.env.CONTROL_DB, accountId, identityId: exchanged.identityId })) {
       await revokeOperatorToken({ db, tokenId: exchanged.id });
       throw noAccess('このログインコードを発行したメンバーは、このアカウントに参加していません。');
     }
@@ -171,7 +171,7 @@ export const tokenRoutes = (providers: Providers) => {
         context.header('WWW-Authenticate', bearerChallenge(env, accountId, true));
         return rpcError(-32001, 'This token is not recognised, or it has expired.', 401);
       }
-      if (operator && !await isActiveMember({ control: env.CONTROL_DB, accountId, identityId: operator.identityId })) {
+      if (operator && !await isActiveIdentity({ control: env.CONTROL_DB, accountId, identityId: operator.identityId })) {
         return rpcError(-32002, 'The member this Operator Token acts as is no longer in this Account.', 403);
       }
 
@@ -191,14 +191,17 @@ export const tokenRoutes = (providers: Providers) => {
       const mailbox = await hasAutomationInbox(database);
       // The Account's browser, kept open between this key's calls; null when the Account has not turned it on.
       const browser = await keyBrowser({ binding: env.BROWSER, database, key: accountKey, accountId, keyId: token ? token.id : operator?.id ?? '' });
+      // The person an Operator Token acts as; an Access Token is held by an outside agent, not a person.
+      const person = operator ? await personOf({ control: env.CONTROL_DB, identityId: operator.identityId }) : null;
       // What a memory is kept under, so 記憶 shows which key or whose CLI wrote it.
-      const author = { kind: 'cli' as const, name: token ? token.name : await memberName({ control: env.CONTROL_DB, identityId: operator?.identityId ?? '' }) };
+      const author = { kind: 'cli' as const, name: token ? token.name : person?.name || person?.email || '' };
+      const memoryStore = memoryStoreOf(env, db, accountId);
       // Both keys reach what and whom Operator Chat reaches; an Access Token is narrowed by its Tool Grant alone.
       const shared = {
         database, accountId, mail: { kind: 'mailbox' as const },
         google: { provider: providers.google, session: inbox }, ports,
         origin: { automationId: null, sourceMessageId: null }, skills, at: () => at,
-        memory: { store: memoryStoreOf(env, db, accountId), author },
+        memory: { store: memoryStore, author },
         ...(browser ? { browser } : {}),
       };
       const reached = token ? accessTokenRun(token.grant) : OPERATOR_TOKEN_RUN;
@@ -212,8 +215,14 @@ export const tokenRoutes = (providers: Providers) => {
           origin: env.WEB_ORIGIN || env.APP_URL,
           run,
           prompts,
-          // Every outside caller is told what Operator Chat is told, with the same Skills listed.
-          instructions: async () => guidance((await runSkills(skills, [])).instructions),
+          // Told of the tools it is offered alone, who it works for, and what that person asked to be kept in mind.
+          instructions: async (offered) => brief({
+            tools: offered,
+            person,
+            key: token ? token.name : null,
+            memories: offered.includes('memory_search') ? await standingMemories(memoryStore, BRIEF_MEMORY_LIMIT) : [],
+            skills: await db.select({ name: skillTable.name, description: skillTable.description }).from(skillTable).orderBy(asc(skillTable.name)).all(),
+          }),
           handlers,
         }) }));
       } finally {

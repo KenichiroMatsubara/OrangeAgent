@@ -71,11 +71,11 @@ const FILE_INSTRUCTIONS = [
  * that renders Markdown and where the time is told, that a picture its browser takes is shown,
  * and, when the Worker lends one, the environment it runs code in.
  */
-const operatorInstructions = (skills: string, code: boolean, browser: boolean): string => guidance(skills, [
-  'Markdown is rendered. OrangeAgent ends the member\'s latest message with the time it is now in Asia/Tokyo, as a note in brackets; those words are OrangeAgent\'s, not the member\'s, and never decide the language you answer in.',
-  ...(browser ? ['Every picture browser.read takes is shown to the member below your answer the moment it is taken, as a thumbnail they open and can download, so they see what you saw: never say you cannot show or give one, and do not hand it again.'] : []),
+const operatorInstructions = (tools: readonly string[], skills: string, code: boolean, browser: boolean): string => guidance({ tools, skills, entrance: [
+  'Markdown is rendered. OrangeAgent ends the person\'s latest message with the time it is now in Asia/Tokyo, as a note in brackets; those words are OrangeAgent\'s, not the person\'s, and never decide the language you answer in.',
+  ...(browser ? ['Every picture browser.read takes is shown to the person below your answer the moment it is taken, as a thumbnail they open and can download, so they see what you saw: never say you cannot show or give one, and do not hand it again.'] : []),
   ...(code ? FILE_INSTRUCTIONS : FILE_INSTRUCTIONS.slice(3)),
-]);
+] });
 
 /** What an answer's Run records of the model; the transcript itself is the conversation. */
 const thoughtOf = (thought: Thought): RunThought => ({
@@ -246,7 +246,7 @@ export const answerThread = async (input: {
           origin: { automationId: null, sourceMessageId: null }, skills: skillStore, at: () => new Date(),
           agent: (arguments_: Record<string, unknown>) => runSubagent({
             model: thinker, connection, models: connection.models,
-            instructions: (catalog: string) => operatorInstructions(catalog, runner !== null, browser !== null),
+            instructions: (catalog: string) => operatorInstructions(tools.map(({ name }) => name), catalog, runner !== null, browser !== null),
             skills: skillStore, tools, handlers, fetch: providers.fetch, signal,
             trace: { accountId, threadId, runId },
             ...withRendezvous(accountRendezvous(env, accountId)),
@@ -290,7 +290,7 @@ export const answerThread = async (input: {
       const result = await runChatTurn({
         model: thinker,
         connection,
-        instructions: operatorInstructions(skills.instructions, runner !== null, browser !== null),
+        instructions: operatorInstructions(tools.map(({ name }) => name), skills.instructions, runner !== null, browser !== null),
         request: input.answer.request,
         postscript: timeNote(),
         attachments: [...input.answer.files, ...earlierFiles],
