@@ -6,4 +6,3 @@ Two Accounts never share a scope, and the same real person known to two Accounts
 
 ## Consequences
 
-The single Admin authorization role and the Admin naming before it are both dissolved rather than revised, and Control D1's memberships disappear. Because ADR 0100 gates releases on a verified migration of every recorded database, this reshaping ships as its own release before any behaviour depends on it.

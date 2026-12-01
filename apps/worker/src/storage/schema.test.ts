@@ -57,7 +57,6 @@ describe('canonical D1 schemas', () => {
       '0002_preset_selection.sql',
       '0003_admins.sql',
       '0004_single_admin_role.sql',
-      '0005_member_logins.sql',
       '0006_account_without_inbox.sql',
     ]);
     expect(migrations('organization')).toEqual([
@@ -75,10 +74,7 @@ describe('canonical D1 schemas', () => {
       '0011_agent_runs.sql',
       '0012_event_agent_owners.sql',
       '0013_agent_rule_writes.sql',
-      '0014_members.sql',
       '0015_attachment_folders.sql',
-      '0016_member_task_assignments.sql',
-      '0017_member_portal.sql',
       '0018_automation_inbox_health.sql',
       '0019_task_role_revisions.sql',
       '0020_event_responses_and_guests.sql',
@@ -148,7 +144,6 @@ describe('canonical D1 schemas', () => {
       'automation_inbox_claims',
       'd1_migrations',
       'identities',
-      'member_logins',
       'oauth_flows',
       'organization_keys',
       'organization_provisionings',

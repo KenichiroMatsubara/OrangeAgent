@@ -153,26 +153,18 @@ export interface ScopedSettingsTarget {
 export function resolveScopedSettingsTargets(
   scope: ResolvedSettingsScope,
   connectedEnvironments: readonly ScopedSettingsEnvironment[],
-  // A member absent here has no file tier yet; null is a missing or invalid file.
   projectFiles?: ReadonlyMap<string, T3ProjectFile | null>,
 ): readonly ScopedSettingsTarget[] {
   const byId = new Map(
     connectedEnvironments.map((environment) => [environment.environmentId, environment]),
   );
   if (scope.kind === "project" || scope.kind === "checkout") {
-    return scope.members.flatMap((member) => {
-      const environment = byId.get(member.environmentId);
       if (!environment?.serverConfig) return [];
-      const projectFile = projectFiles?.get(member.physicalProjectKey);
       const resolved =
         projectFile === undefined
-          ? resolveProjectSettings(environment.serverConfig.settings, member.id)
-          : resolveProjectSettings(environment.serverConfig.settings, member.id, null, projectFile);
       return [
         {
-          environmentId: member.environmentId,
           label: environment.label,
-          projectId: member.id,
           settings: resolved.settings,
           sources: resolved.sources,
         },
@@ -256,22 +248,15 @@ function projectOverrideWrites(
 ): ScopedServerWrite[] {
   const byId = new Map(environments.map((environment) => [environment.environmentId, environment]));
   const writes = new Map<EnvironmentId, ScopedServerWrite>();
-  for (const member of scope.members) {
-    const environment = byId.get(member.environmentId);
     if (!environment?.serverConfig || environment.connection.phase !== "connected") {
       continue;
     }
     const settings = environment.serverConfig.settings;
-    const entry = update(settings.projectSettingsOverrides[member.id] ?? {}, settings, member.id);
-    const existing = writes.get(member.environmentId);
-    writes.set(member.environmentId, {
-      environmentId: member.environmentId,
       label: environment.label,
       previous: settings,
       patch: {
         projectSettingsOverrides: {
           ...existing?.patch.projectSettingsOverrides,
-          [member.id]: entry,
         },
       },
     });

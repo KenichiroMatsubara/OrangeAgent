@@ -123,8 +123,6 @@ const TEXT_TYPES = /^(text\/|application\/(json|xml|csv))/u;
  * and any other kind as a note that the run holds it, which its code opens
  * with code.run (ADR 0203); without code.run, as a note that it cannot be
  * opened here. The note is OrangeAgent's, in its brackets: unbracketed, it
- * ends a member's message as an order in English, and Haiku answers that
- * order in English rather than the member in their own language.
  */
 const fileContent = (file: TurnFile, code: boolean): TextContent | ImageContent => {
   if (file.mediaType.startsWith('image/')) return { type: 'image', data: toBase64(file.bytes), mimeType: file.mediaType };
@@ -258,7 +256,6 @@ export const completeTurn = async (request: ModelRequest, onEvent?: (event: Turn
   const events = stream(thinking, normalizeContext({ systemPrompt: converted.systemPrompt, messages: converted.messages, tools }), {
     apiKey: request.apiKey,
     // The instructions and tools are the same from one conversation to the next, so they are cached for an hour rather than Pi's five minutes:
-    // a member's first message after a pause is read from the cache instead of paying for the whole prompt again.
     cacheRetention: 'long',
     ...(reasoning ? { reasoning } : {}),
     ...(request.signal ? { signal: request.signal } : {}),

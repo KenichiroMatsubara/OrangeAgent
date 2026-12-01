@@ -21,9 +21,7 @@ export const DRIVE_ID = /^[A-Za-z0-9_-]{10,200}$/u;
 export const pickerConfigured = (env: Bindings): boolean => Boolean(env.GOOGLE_PICKER_API_KEY?.trim() && env.GOOGLE_PICKER_APP_ID?.trim());
 
 /**
- * The Drive files a member picked with Google Picker to send with a message,
  * each as the file itself, read as `drive.read` reads one: a Google Docs,
- * Sheets, or Slides file as its export. The member chose each file there, so
  * the Drive Folders that bound what a run reaches do not bound these; a file
  * Drive cannot hand over is refused with why, in words.
  */
@@ -36,7 +34,6 @@ export const pickedDriveFiles = async (input: { google: GoogleProvider; accessTo
   });
 };
 
-/** A Drive file a member picked that cannot be sent, with Drive's reason. */
 export class PickedFileRefused extends Error {
   constructor(reason: string) {
     super(`Drive のファイルを添付できませんでした。${reason}`);

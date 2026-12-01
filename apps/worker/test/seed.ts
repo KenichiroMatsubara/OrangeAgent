@@ -60,7 +60,6 @@ export const seedContact = (
   input: { id: string; name?: string; email?: string; googleSubject?: string; lineDestinationId?: string },
 ): void => {
   account.execute(
-    `INSERT OR IGNORE INTO members (id, organization_id, name, email, state, tags, google_subject, created_at, updated_at)
      VALUES (?, 'organization-1', ?, ?, 'active', '[]', ?, ?, ?)`,
     input.id,
     input.name ?? input.id,
@@ -86,7 +85,6 @@ export const seedContact = (
     CREATED_AT,
   );
   account.execute(
-    'INSERT OR IGNORE INTO member_line_destinations (member_id, line_destination_id, created_at) VALUES (?, ?, ?)',
     input.id,
     `line-${input.id}`,
     CREATED_AT,
@@ -111,7 +109,6 @@ export const seedAttendanceRegistration = (
     lineDestinationId: input.destination,
   });
   account.execute(
-    `INSERT INTO attendance (event_id, member_id, status, comment, updated_at)
      VALUES (?, ?, ?, '', ?)`,
     input.eventId,
     input.contactId,

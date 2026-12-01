@@ -1,6 +1,5 @@
 import type { ThreadLinkedPullRequest, ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest.ts";
 
-/** Tombstones prevent sync from re-adding hidden members. */
 export function visibleThreadPullRequests(
   links: ReadonlyArray<ThreadPullRequestLink>,
 ): ReadonlyArray<ThreadPullRequestLink> {

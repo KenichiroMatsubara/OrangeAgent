@@ -18,9 +18,6 @@ const Card = ({ children }: { children: React.ReactNode }) => <main className="s
 const isThisMachine = (host: string): boolean => /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/u.test(host);
 
 /**
- * The authorization screen an OAuth client such as Claude sends a member to.
- * A member signed out signs in with Google and comes back here; a signed-in
- * member is asked whether the client may act on an Account as them, and the
  * browser then returns to the client with the answer. When the MCP Server the
  * client named is a Google account's that is not signed in here, that account
  * is signed in beside the others and the screen comes back.

@@ -1,7 +1,6 @@
 /**
  * What an Excel, Word or PowerPoint file says, read in the browser for its preview (OrangeAgent's
  * own file). t3code's Office viewers were left out of the copy (ADR 0201); this reads only what a
- * member checks a file by before saving it: a workbook's cells as its sheets lay them out, a
  * document's paragraphs and tables, and each slide's text. Formatting beyond that (fonts, colours,
  * borders, pictures, charts) is not read; saving the file opens it as it is.
  */

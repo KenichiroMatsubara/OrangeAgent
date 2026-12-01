@@ -24,7 +24,6 @@ const workersAi = (answer: unknown) => {
 const completion = (content: string | null) => ({ id: 'c', object: 'chat.completion', created: 0, model: SUGGESTION_MODEL, choices: [{ index: 0, message: { role: 'assistant', content, refusal: null }, finish_reason: 'stop', logprobs: null }] });
 
 describe('the request that predicts the next message', () => {
-  it('tells the model the last exchanges as a transcript in one message, so it predicts the member rather than answers them', () => {
     const [system, user] = suggestionMessages(exchange);
 
     expect(system).toMatchObject({ role: 'system' });
@@ -65,7 +64,6 @@ describe('the suggestion in what the model wrote', () => {
     expect(cleanSuggestion('<think>確認待ちなので承認する</think>\nはい、お願いします')).toBe('はい、お願いします');
   });
 
-  it('is nothing when the model predicts nothing, writes markup, or writes more than a member types as a reply', () => {
     expect(cleanSuggestion('なし')).toBeNull();
     expect(cleanSuggestion('なし。')).toBeNull();
     expect(cleanSuggestion('（なし）')).toBeNull();

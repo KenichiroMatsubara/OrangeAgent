@@ -35,7 +35,6 @@ describe('delivering a queued reminder', () => {
 
   const seedLineContact = (): void => {
     fixture!.account.execute(
-      `INSERT INTO members (id, organization_id, name, email, state, tags, created_at, updated_at)
        VALUES ('contact-1', 'organization-1', '一郎', 'contact-1@example.com', 'active', '[]', ?, ?)`,
       CREATED_AT, CREATED_AT,
     );
@@ -45,14 +44,12 @@ describe('delivering a queued reminder', () => {
       CREATED_AT, CREATED_AT,
     );
     fixture!.account.execute(
-      `INSERT INTO member_line_destinations (member_id, line_destination_id, created_at) VALUES ('contact-1', 'dest-1', ?)`,
       CREATED_AT,
     );
   };
 
   const seedDiscordContact = (): void => {
     fixture!.account.execute(
-      `INSERT INTO members (id, organization_id, name, email, state, tags, created_at, updated_at)
        VALUES ('contact-1', 'organization-1', '一郎', 'contact-1@example.com', 'active', '[]', ?, ?)`,
       CREATED_AT, CREATED_AT,
     );

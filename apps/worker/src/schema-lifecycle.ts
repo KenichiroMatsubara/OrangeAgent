@@ -3,7 +3,6 @@ import controlSchemaReleaseMigration from '../migrations/control/0001_schema_rel
 import controlPresetSelectionMigration from '../migrations/control/0002_preset_selection.sql';
 import controlAccountIdentitiesMigration from '../migrations/control/0003_admins.sql';
 import controlSingleAccountIdentityRoleMigration from '../migrations/control/0004_single_admin_role.sql';
-import controlContactLoginsMigration from '../migrations/control/0005_member_logins.sql';
 import controlAccountWithoutInboxMigration from '../migrations/control/0006_account_without_inbox.sql';
 import accountInitialMigration from '../migrations/organization/0000_initial.sql';
 import accountTasksMigration from '../migrations/organization/0001_tasks.sql';
@@ -19,10 +18,7 @@ import accountAgentRulesMigration from '../migrations/organization/0010_agent_ru
 import accountAgentRunsMigration from '../migrations/organization/0011_agent_runs.sql';
 import accountEventAgentOwnersMigration from '../migrations/organization/0012_event_agent_owners.sql';
 import accountAgentRuleWritesMigration from '../migrations/organization/0013_agent_rule_writes.sql';
-import accountContactsMigration from '../migrations/organization/0014_members.sql';
 import accountAttachmentFoldersMigration from '../migrations/organization/0015_attachment_folders.sql';
-import accountContactTaskAssignmentsMigration from '../migrations/organization/0016_member_task_assignments.sql';
-import accountContactPortalMigration from '../migrations/organization/0017_member_portal.sql';
 import accountAutomationInboxHealthMigration from '../migrations/organization/0018_automation_inbox_health.sql';
 import accountTaskRoleRevisionsMigration from '../migrations/organization/0019_task_role_revisions.sql';
 import accountEventResponsesAndGuestsMigration from '../migrations/organization/0020_event_responses_and_guests.sql';
@@ -126,7 +122,6 @@ const CONTROL_MIGRATIONS: readonly SchemaMigration[] = [
   { name: '0002_preset_selection.sql', sql: controlPresetSelectionMigration },
   { name: '0003_admins.sql', sql: controlAccountIdentitiesMigration },
   { name: '0004_single_admin_role.sql', sql: controlSingleAccountIdentityRoleMigration },
-  { name: '0005_member_logins.sql', sql: controlContactLoginsMigration },
   { name: '0006_account_without_inbox.sql', sql: controlAccountWithoutInboxMigration },
 ];
 
@@ -163,10 +158,7 @@ const ORGANIZATION_MIGRATIONS: readonly SchemaMigration[] = [
   { name: '0011_agent_runs.sql', sql: accountAgentRunsMigration },
   { name: '0012_event_agent_owners.sql', sql: accountEventAgentOwnersMigration },
   { name: '0013_agent_rule_writes.sql', sql: accountAgentRuleWritesMigration },
-  { name: '0014_members.sql', sql: accountContactsMigration },
   { name: '0015_attachment_folders.sql', sql: accountAttachmentFoldersMigration },
-  { name: '0016_member_task_assignments.sql', sql: accountContactTaskAssignmentsMigration },
-  { name: '0017_member_portal.sql', sql: accountContactPortalMigration },
   { name: '0018_automation_inbox_health.sql', sql: accountAutomationInboxHealthMigration },
   { name: '0019_task_role_revisions.sql', sql: accountTaskRoleRevisionsMigration },
   { name: '0020_event_responses_and_guests.sql', sql: accountEventResponsesAndGuestsMigration },

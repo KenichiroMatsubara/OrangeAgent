@@ -72,7 +72,6 @@ export const T3ProjectFileScript = Schema.Struct({
     }),
   ),
 }).annotate({
-  description: "A project script that team members can import into T3 Code.",
 });
 export type T3ProjectFileScript = typeof T3ProjectFileScript.Type;
 

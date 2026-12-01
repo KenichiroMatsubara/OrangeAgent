@@ -211,7 +211,6 @@ export const api = {
   retryOnboarding: (): Promise<{ accepted: boolean }> => post('/api/onboarding/retry'),
   cancelOnboarding: (): Promise<{ cancelled: boolean }> => remove('/api/onboarding'),
 
-  joinContactPage: (accountId: string, token: string): Promise<{ contactId: string; name: string }> => post(`/api/member-links/${segment(accountId)}/${segment(token)}`, {}),
   contactPage: (): Promise<ContactPage> => request('/api/portal'),
   registerContactAttendance: (eventId: string, input: { status: AttendanceStatus; comment: string }): Promise<{ eventId: string }> => put(`/api/portal/events/${segment(eventId)}/attendance`, input),
 
@@ -285,18 +284,9 @@ export const api = {
   addDriveFolder: (accountId: string, link: string): Promise<DriveFolders> => post(account(accountId, '/drive-folders'), { link }),
   removeDriveFolder: (accountId: string, folderId: string): Promise<DriveFolders> => remove(account(accountId, `/drive-folders/${segment(folderId)}`)),
 
-  contacts: (accountId: string): Promise<Contact[]> => request(account(accountId, '/members')),
-  createContact: (accountId: string, input: ContactInput): Promise<Contact> => post(account(accountId, '/members'), input),
-  updateContact: (accountId: string, contactId: string, input: ContactUpdate): Promise<Partial<Contact> & { id: string }> => patch(account(accountId, `/members/${segment(contactId)}`), input),
-  deleteContact: (accountId: string, contactId: string): Promise<{ id: string; removed: boolean }> => remove(account(accountId, `/members/${segment(contactId)}`)),
-  setContactLineHandle: (accountId: string, contactId: string, input: LineHandleInput): Promise<LineHandle> => put(account(accountId, `/members/${segment(contactId)}/line-destination`), input),
-  removeContactLineHandle: (accountId: string, contactId: string, lineDestinationId: string): Promise<{ id: string; unlinked: boolean }> => remove(account(accountId, `/members/${segment(contactId)}/line-destination/${segment(lineDestinationId)}`)),
   lineHandles: (accountId: string): Promise<LineHandleRecord[]> => request(account(accountId, '/line-destinations')),
   registerLineHandle: (accountId: string, input: LineHandleInput): Promise<LineHandleRecord> => post(account(accountId, '/line-destinations'), input),
   removeLineHandle: (accountId: string, lineDestinationId: string): Promise<{ id: string; removed: boolean }> => remove(account(accountId, `/line-destinations/${segment(lineDestinationId)}`)),
-  contactImportPreview: (accountId: string, csv: string): Promise<ContactImportPreview> => post(account(accountId, '/members/import/preview'), { csv }),
-  importContacts: (accountId: string, csv: string): Promise<ContactImportResult> => post(account(accountId, '/members/import'), { csv }),
-  contactExportUrl: (accountId: string): string => account(accountId, '/members/export'),
   channelTestTargets: (accountId: string): Promise<ChannelTestTarget[]> => request(account(accountId, '/channel-tests/targets')),
   sendChannelTest: (accountId: string, input: { contactId: string; channel: string; texts: string[] }): Promise<ChannelTestDelivery> => post(account(accountId, '/channel-tests'), input),
   contactLists: (accountId: string): Promise<ContactList[]> => request(account(accountId, '/contact-lists')),
@@ -312,9 +302,7 @@ export const api = {
   callMcpServerTool: (accountId: string, serverId: string, input: { tool: string; arguments: Record<string, unknown> }): Promise<McpServerToolResult> => post(account(accountId, `/mcp-servers/${segment(serverId)}/tests`), input),
   /** The conversations of Operator Chat (ADR 0201), the one changed last first. */
   chatThreads: (accountId: string): Promise<ChatThread[]> => request(account(accountId, '/chat-threads')),
-  /** A new conversation, in the approval mode chosen in the box it starts from, or, without one, in the mode the member's new conversations start in. */
   createChatThread: (accountId: string, input?: ChatThreadCreate): Promise<ChatThread> => post(account(accountId, '/chat-threads'), input),
-  /** The approval modes the box a conversation starts from offers, and the one the member's new conversation starts in. */
   chatStartModes: (accountId: string): Promise<ChatStartModes> => request(account(accountId, '/chat-modes')),
   /** Sends a message with its files, handed to the answer being written or queued after it as `delivery` says. */
   sendChatThreadMessage: (accountId: string, threadId: string, input: ChatThreadMessage, files: readonly File[] = []): Promise<ChatThreadDispatch> =>
@@ -326,7 +314,6 @@ export const api = {
   answerChatThreadApproval: (accountId: string, threadId: string, input: ChatThreadApproval): Promise<ChatThreadDispatch> =>
     post(account(accountId, `/chat-threads/${segment(threadId)}/approvals`), input),
   chatThreadModes: (accountId: string, threadId: string): Promise<ChatThreadModes> => request(account(accountId, `/chat-threads/${segment(threadId)}/mode`)),
-  /** What the member is likely to write next after the conversation's latest answer, which its composer shows greyed. */
   chatThreadSuggestion: (accountId: string, threadId: string): Promise<ChatThreadSuggestion> => request(account(accountId, `/chat-threads/${segment(threadId)}/suggestion`)),
   setChatThreadMode: (accountId: string, threadId: string, input: ChatThreadMode): Promise<ChatThreadDispatch> =>
     put(account(accountId, `/chat-threads/${segment(threadId)}/mode`), input),
@@ -358,7 +345,6 @@ export const api = {
   /** Saves a file of a conversation to Drive, in the folder chosen with Google Picker. */
   saveChatFileToDrive: (accountId: string, threadId: string, fileId: string, input: ChatDriveSave): Promise<ChatDriveSaved> =>
     post(account(accountId, `/chat-threads/${segment(threadId)}/files/${segment(fileId)}/drive`), input),
-  /** A Drive file a member picked, as the file itself, to attach to a message. */
   chatDriveFile: async (accountId: string, fileId: string): Promise<File> => {
     const response = await fetch(account(accountId, `/chat-drive-files/${segment(fileId)}`), { credentials: 'include' });
     if (!response.ok) throw new ApiError((await responseBody<null>(response).catch(() => null))?.error ?? {}, response.status);
@@ -368,9 +354,7 @@ export const api = {
   },
   /** Whether this OrangeAgent can notify, with the key a browser subscribes with. */
   pushSettings: (accountId: string): Promise<PushSettings> => request(account(accountId, '/push')),
-  /** Notifies the signed-in member on this browser from now on. */
   savePushDevice: (accountId: string, input: PushDevice): Promise<PushDeviceState> => post(account(accountId, '/push/devices'), input),
-  /** Stops notifying the signed-in member on the browser that subscribed with `endpoint`. */
   removePushDevice: (accountId: string, endpoint: string): Promise<PushDeviceState> => remove(account(accountId, '/push/devices'), { endpoint }),
   accessTokens: (accountId: string): Promise<AccessToken[]> => request(account(accountId, '/access-tokens')),
   issueAccessToken: (accountId: string, input: AccessTokenInput): Promise<IssuedAccessToken> => post(account(accountId, '/access-tokens'), input),

@@ -15,7 +15,6 @@ const texts = (office: Office, sheet = 0): string[][] =>
   (sheetsOf(office)[sheet]?.rows ?? []).map((row) => row.cells.map((cell) => cell?.text ?? '·'));
 
 describe('readOffice', () => {
-  it('reads a workbook as its sheets lay it out: merged cells, numbers, dates and every sheet a member can see', async () => {
     const workbook = new ExcelJS.Workbook();
     const sheet = workbook.addWorksheet('登録用紙');
     sheet.getCell('A1').value = '2026年12月3日 第一例会 登録用紙';

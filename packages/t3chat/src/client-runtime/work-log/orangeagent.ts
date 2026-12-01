@@ -17,7 +17,6 @@ export interface OrangeAgentToolPresentation {
   readonly action: "browser" | "code";
 }
 
-/** What the Worker writes as the answer of a call the member declined (`apps/worker/src/timeline.ts`). */
 const DECLINED = "拒否したので実行しませんでした。";
 
 interface Phrase {

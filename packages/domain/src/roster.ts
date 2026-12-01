@@ -37,10 +37,10 @@ export const CONTACT_CSV_SAMPLE = [
 
 /** The same format, told to the model so the CSV it writes is one the screen takes. */
 export const CONTACT_CSV_INSTRUCTIONS = [
-  'When the administrator wants Contacts added from a list, write a CSV they paste or upload on 連絡先 › CSV で入出力, in exactly this format:',
+  'When Contacts are wanted added from a list, write a CSV to paste or upload on 連絡先 › CSV で入出力, in exactly this format:',
   'UTF-8 text; the first line is the heading `name,email,description,tags` (columns in any order, only `name` required; the headings 名前, メールアドレス, 説明, タグ are taken too); one Contact per line after it.',
   'name is a person or a group; email may be empty; several tags are separated by 「;」 or 「、」 inside the one tags field; a field holding a comma, a double quote, or a line break is wrapped in double quotes, with each double quote inside doubled.',
-  'A line whose email an existing Contact already holds, or that has no email and whose name an existing Contact already has, is skipped, never merged; tell the administrator to change such a Contact on its own screen.',
+  'A line whose email an existing Contact already holds, or that has no email and whose name an existing Contact already has, is skipped, never merged; such a Contact is changed on its own screen.',
 ].join(' ');
 
 export interface ContactCsvRow {

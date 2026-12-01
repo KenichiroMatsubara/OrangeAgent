@@ -4,7 +4,6 @@ import { useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
 import { useAtomValue } from "@effect/atom-react";
 import {
   isTerminalSubagentStatus,
-  workflowMemberModelSelection,
   workflowOpeningHeadline,
   type RuntimeSubagent,
   type WorkflowOpening,
@@ -48,12 +47,7 @@ export function WorkflowOpeningBlock(props: {
   const m = useMessages();
   const providers = useAtomValue(providersIgnoringCheckedAtAtom(props.environmentId));
   const headline = workflowOpeningHeadline(opening, m);
-  const phases = opening.group?.phases.filter((phase) => phase.members.length > 0) ?? [];
-  const memberRow = (member: RuntimeSubagent) =>
     opening.providerInstanceId === null ? null : (
-      <WorkflowMemberRow
-        key={member.id}
-        member={member}
         environmentId={props.environmentId}
         providerInstanceId={opening.providerInstanceId}
         providers={providers}
@@ -95,22 +89,16 @@ export function WorkflowOpeningBlock(props: {
               {phase.title}
             </span>
             <span className="shrink-0 font-normal tabular-nums">
-              {phase.settledCount}/{phase.members.length}
             </span>
           </h4>
-          <ul className="m-0 list-none p-0">{phase.members.map(memberRow)}</ul>
         </section>
       ))}
-      {opening.group && opening.group.unphasedMembers.length > 0 ? (
-        <ul className="m-0 list-none p-0">{opening.group.unphasedMembers.map(memberRow)}</ul>
       ) : null}
       <WorkflowScript script={opening.script} />
     </section>
   );
 }
 
-function WorkflowMemberRow(props: {
-  readonly member: RuntimeSubagent;
   readonly environmentId: EnvironmentId;
   readonly providerInstanceId: ProviderInstanceId;
   readonly providers: ReadonlyArray<ServerProvider>;
@@ -119,13 +107,7 @@ function WorkflowMemberRow(props: {
 }) {
   const gt = useGT();
   const trigger = useSideThreadTrigger();
-  const { member } = props;
-  const threadId = member.childThreadId;
-  const failed = member.status === "failed";
   const detail = (
-    isTerminalSubagentStatus(member.status)
-      ? (member.error ?? member.result ?? member.progress)
-      : member.progress
   )
     ?.replace(/`/g, "")
     .replace(/\s+/g, " ")
@@ -139,12 +121,9 @@ function WorkflowMemberRow(props: {
           delay={200}
           render={
             threadId === null ? (
-              <div aria-description={member.status} className={className} />
             ) : (
               <button
                 type="button"
-                aria-label={gt("Open {title}", { title: member.title })}
-                aria-description={member.status}
                 {...trigger((intent) => props.onOpenThread(threadId, intent))}
                 className={cn(
                   className,
@@ -158,11 +137,9 @@ function WorkflowMemberRow(props: {
             environmentId={props.environmentId}
             providerInstanceId={props.providerInstanceId}
             driver={props.driver}
-            status={member.status}
           />
           <span className="min-w-0 flex-1">
             <span className="block truncate text-xs font-medium text-foreground">
-              {member.title}
             </span>
             {detail ? (
               <span
@@ -175,9 +152,7 @@ function WorkflowMemberRow(props: {
               </span>
             ) : null}
           </span>
-          {member.startedAt ? (
             <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-              <AgentElapsed agent={member} />
             </span>
           ) : null}
           {threadId !== null ? (
@@ -189,20 +164,13 @@ function WorkflowMemberRow(props: {
         </TooltipTrigger>
         <ThreadHoverCardPopup>
           <SubagentTooltipContent
-            title={member.title}
-            model={member.model}
             providerInstanceId={props.providerInstanceId}
             origin="provider_native"
-            modelSelection={workflowMemberModelSelection(member, props.providerInstanceId)}
             provider={props.providers.find(
               (provider) => provider.instanceId === props.providerInstanceId,
             )}
             providers={props.providers}
             driver={props.driver}
-            elapsed={<AgentElapsed agent={member} />}
-            status={member.status}
-            result={member.result ?? member.error}
-            progress={member.progress}
           />
         </ThreadHoverCardPopup>
       </Tooltip>

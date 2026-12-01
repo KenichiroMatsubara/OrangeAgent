@@ -34,8 +34,6 @@ const accountDatabase = (): TestD1Database => {
   opened.execute("INSERT INTO skills (id, account_id, name, description, instructions, revision, created_at, updated_at) VALUES ('skill-1', 'organization-1', 'メールの取り込み', 'Reading mail.', 'Manage explicit work.', 3, ?, ?)", CREATED_AT, CREATED_AT);
   opened.execute("INSERT INTO skills (id, account_id, name, description, instructions, revision, created_at, updated_at) VALUES ('skill-2', 'organization-1', '会計', 'When fees are asked for.', 'Fees.', 1, ?, ?)", CREATED_AT, CREATED_AT);
   opened.execute("INSERT INTO skill_revisions (skill_id, revision, instructions, created_at) VALUES ('skill-1', 3, 'Manage explicit work.', ?), ('skill-2', 1, 'Fees.', ?)", CREATED_AT, CREATED_AT);
-  opened.execute("INSERT INTO members (id, organization_id, name, email, state, tags, created_at, updated_at) VALUES ('contact-treasurer', 'organization-1', '会計', 'treasurer@example.com', 'active', '[]', ?, ?)", CREATED_AT, CREATED_AT);
-  opened.execute("INSERT INTO members (id, organization_id, name, email, state, tags, created_at, updated_at) VALUES ('contact-stranger', 'organization-1', '他人', 'stranger@example.com', 'active', '[]', ?, ?)", CREATED_AT, CREATED_AT);
   return opened;
 };
 

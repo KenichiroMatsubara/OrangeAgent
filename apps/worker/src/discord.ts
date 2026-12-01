@@ -24,7 +24,6 @@ export interface DiscordInteraction {
   type: number;
   channel_id?: string;
   guild_id?: string;
-  member?: { user?: DiscordUser };
   user?: DiscordUser;
   data?: { name?: string; custom_id?: string; options?: Array<{ name?: string; value?: unknown }> };
 }
@@ -78,7 +77,6 @@ export const discordReply = (interaction: DiscordInteraction, content?: string):
 
 /** The Channel Handle an interaction reveals, or null when it names no user. */
 export const discordHandleFromInteraction = (interaction: DiscordInteraction): DiscordHandle | null => {
-  const user = interaction.member?.user ?? interaction.user;
   if (!user?.id || !interaction.channel_id) return null;
   return {
     externalId: user.id,

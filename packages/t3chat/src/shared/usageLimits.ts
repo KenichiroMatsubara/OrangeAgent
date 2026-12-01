@@ -484,7 +484,6 @@ export function unshownFailedHubAccounts(
   return failed;
 }
 
-export interface LimitPoolMember {
   readonly account: LimitAccount;
   readonly window: ServerProviderUsageWindow;
   readonly refillPercent: number;
@@ -494,15 +493,12 @@ export interface LimitPoolWindow {
   readonly id: string;
   readonly kind: ServerProviderUsageWindow["kind"];
   readonly label: string;
-  readonly members: readonly LimitPoolMember[];
   readonly columns: ReadonlyArray<
-    LimitPoolMember | { readonly account: LimitAccount; readonly window: null }
   >;
   readonly remainingPercent: number;
   readonly usedPercent: number;
   readonly pace: LimitPace | null;
   readonly resets: ReadonlyArray<{
-    readonly member: LimitPoolMember;
     readonly at: number;
     readonly restoresPercent: number;
   }>;
@@ -521,8 +517,6 @@ function hasDuplicateCursorTotal(pool: LimitPool): boolean {
   return (
     total !== undefined &&
     auto !== undefined &&
-    total.members.length === auto.members.length &&
-    total.members.every(({ account, window }) =>
       account.limits.windows.some(
         (candidate) =>
           candidate.id === auto.id &&
@@ -571,8 +565,6 @@ export function collectLimitPools(
     if (list) list.push(account);
     else byDriver.set(account.driver, [account]);
   }
-  return [...byDriver].map(([driver, members]) => {
-    const orderWindow = members
       .flatMap((account) => account.limits.windows)
       .sort((left, right) => WINDOW_KIND_ORDER[left.kind] - WINDOW_KIND_ORDER[right.kind])[0];
     const orderReset = (account: LimitAccount) => {
@@ -580,11 +572,9 @@ export function collectLimitPools(
         (window) => orderWindow && poolKey(driver, window) === poolKey(driver, orderWindow),
       );
       return (
-        (window ? resetMillis(poolMember(account, window, now).window) : null) ??
         Number.POSITIVE_INFINITY
       );
     };
-    const sorted = [...members].sort(
       (left, right) =>
         orderReset(left) - orderReset(right) ||
         accountSortName(left).localeCompare(accountSortName(right)) ||
@@ -622,7 +612,6 @@ function poolKey(driver: ServerProvider["driver"], window: ServerProviderUsageWi
   return driver === "codex" ? window.kind : `${window.kind}:${window.id}`;
 }
 
-function poolMember(account: LimitAccount, reported: ServerProviderUsageWindow, now: number) {
   const spentWeekly =
     reported.kind === "session"
       ? account.limits.windows.find(
@@ -667,35 +656,19 @@ function poolMember(account: LimitAccount, reported: ServerProviderUsageWindow, 
 }
 
 function poolWindows(accounts: readonly LimitAccount[], now: number): readonly LimitPoolWindow[] {
-  const byKey = new Map<string, LimitPoolMember[]>();
   for (const account of accounts) {
     for (const reported of account.limits.windows) {
-      const member = poolMember(account, reported, now);
-      const { window } = member;
       const pooled = poolKey(account.driver, window);
-      const key = byKey.get(pooled)?.some((member) => member.account === account)
         ? `${window.kind}:${window.id}`
         : pooled;
       const list = byKey.get(key);
-      if (list) list.push(member);
-      else byKey.set(key, [member]);
     }
   }
-  const pools = [...byKey].map(([key, members]): LimitPoolWindow => {
-    const memberByAccount = new Map(members.map((member) => [member.account.key, member]));
-    const first = members[0]!.window;
-    const id = members[0]!.account.driver === "codex" ? key : first.id;
-    // One unknown plan makes the pool incomparable by plan, so every member then counts once.
-    const capacities = members.map((m) => planCapacity(m.account, first.kind));
     const weights = capacities.every((capacity) => capacity !== undefined)
       ? capacities
-      : members.map(() => 1);
-    const weightOf = new Map(members.map((m, index) => [m, weights[index]!]));
     const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
     const usedPercent =
-      members.reduce((sum, m) => sum + m.window.usedPercent * weightOf.get(m)!, 0) / totalWeight;
     // Judge pace only for windows with reset clocks; others add spend without elapsed time.
-    const timed = members.flatMap((m) => {
       const share = elapsedShare(m.window, now);
       return share === null
         ? []
@@ -707,17 +680,12 @@ function poolWindows(accounts: readonly LimitAccount[], now: number): readonly L
       timed.length > 0
         ? timed.reduce((sum, t) => sum + t.elapsed * t.weight, 0) / timedWeight
         : null;
-    const resets = members
-      .flatMap((member) => {
-        const at = resetMillis(member.window);
         return at === null
           ? []
           : [
               {
-                member,
                 at,
                 restoresPercent: Math.round(
-                  (member.refillPercent * weightOf.get(member)!) / totalWeight,
                 ),
               },
             ];
@@ -727,9 +695,7 @@ function poolWindows(accounts: readonly LimitAccount[], now: number): readonly L
       id,
       kind: first.kind,
       label: first.label,
-      members,
       columns: accounts.map(
-        (account) => memberByAccount.get(account.key) ?? { account, window: null },
       ),
       usedPercent: Math.round(usedPercent),
       remainingPercent: Math.round(100 - usedPercent),

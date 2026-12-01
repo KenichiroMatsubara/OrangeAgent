@@ -290,7 +290,6 @@ export const KnownComposerContextRecord = Schema.Union([
 export type KnownComposerContextRecord = typeof KnownComposerContextRecord.Type;
 
 export const ComposerContextRecord = Schema.Union([
-  ...KnownComposerContextRecord.members,
   UnknownContextRecord,
 ]);
 export type ComposerContextRecord = typeof ComposerContextRecord.Type;

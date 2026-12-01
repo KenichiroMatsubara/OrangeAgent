@@ -60,7 +60,6 @@ export const accountRoutePaths = {
   more: 'more',
   // Retired destinations, kept so an existing link still lands somewhere
   // sensible. Nothing navigates to them on purpose.
-  members: 'members',
   rules: 'rules',
   agentRule: 'rules/agent/:ruleId',
   schemaRule: 'rules/schema/:ruleId',
@@ -91,7 +90,6 @@ export const resolveApplicationRedirect = (pathname: string, state: AppState): s
   if (isPortalJoinPath(pathname)) return null;
   // An app asking to connect waits on its own screen, which signs a person in and returns to it.
   if (pathname === routePaths.authorize) return null;
-  if (state.kind === 'member') return pathname === routePaths.portal ? null : routePaths.portal;
   if (state.kind === 'signed_out') return pathname === routePaths.signedOut ? null : routePaths.signedOut;
   if (state.kind === 'unassigned') return pathname === routePaths.setup ? null : routePaths.setup;
   if (state.kind === 'provisioning') return pathname === routePaths.setupProvisioning ? null : routePaths.setupProvisioning;
@@ -192,7 +190,6 @@ const rootRoute = (client: RouterClient): RouteObject => ({
         screenRoute(accountRoutePaths.operations, operations),
         screenRoute(accountRoutePaths.settings, settings),
         screenRoute(accountRoutePaths.more, more),
-        retired(accountRoutePaths.members, 'contacts'),
         // Every Automation, whatever starts it, and its runs are on 自動化 now.
         retired(accountRoutePaths.rules, 'automations'),
         retired(accountRoutePaths.agentRule, 'automations'),

@@ -74,7 +74,6 @@ const SUGGESTIONS: ReadonlyArray<{ readonly label: string; readonly text: string
 /** How many conversations the list shows before it is asked for all of them. */
 const RECENT = 5;
 
-/** What a member is doing to one conversation of the list: renaming it or deleting it. */
 type Managing = { readonly kind: 'rename' | 'delete'; readonly thread: ChatThread };
 
 const ThreadRows = ({ threads, onManage }: { threads: ChatThread[]; onManage: (managing: Managing) => void }) => {

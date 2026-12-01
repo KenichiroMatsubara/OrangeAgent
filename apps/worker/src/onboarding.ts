@@ -100,13 +100,11 @@ const attemptProvision = async (env: Bindings, provisioning: AccountProvisioning
  */
 export const startAccount = async (env: Bindings, session: SessionRow): Promise<void> => {
   const control = controlDatabase(env.CONTROL_DB);
-  const [membership, provisioning] = await Promise.all([
     control.select({ accountId: accountIdentities.accountId }).from(accountIdentities)
       .where(and(eq(accountIdentities.identityId, session.identity_id), eq(accountIdentities.state, 'active'))).get(),
     control.select({ accountId: accountProvisionings.accountId }).from(accountProvisionings)
       .where(eq(accountProvisionings.ownerIdentityId, session.identity_id)).get(),
   ]);
-  if (membership || provisioning) throw conflict('このGoogleアカウントは、すでにアカウントを持っています。');
   const accountId = crypto.randomUUID();
   const { bindingName } = await accountDatabaseIdentity({ ownerAddress: session.email, accountId });
   const createdAt = now();
@@ -208,7 +206,6 @@ export const applicationState = async (env: Bindings, signedIn: readonly [Sessio
   const [session] = signedIn;
   const signed = { identity: { email: session.email, displayName: session.display_name }, people: await signedInPeople(env, signedIn) };
   const control = controlDatabase(env.CONTROL_DB);
-  const memberships = await control.select({
     accountId: accountIdentities.accountId,
     name: accounts.name,
     status: accounts.status,
@@ -220,7 +217,6 @@ export const applicationState = async (env: Bindings, signedIn: readonly [Sessio
       eq(accountIdentities.state, 'active'),
       isNotNull(accounts.databaseId),
     )).orderBy(asc(accountIdentities.createdAt)).all();
-  const [owned] = memberships;
   if (owned) {
     const database = await createDatabaseAccess(env).open({
       kind: 'organization',
@@ -247,7 +243,6 @@ export const applicationState = async (env: Bindings, signedIn: readonly [Sessio
     .where(and(eq(identities.id, session.identity_id), eq(accounts.status, 'active'))).get();
   if (contactLogin) {
     return {
-      kind: 'member',
       ...signed,
       account: { accountId: contactLogin.accountId, name: contactLogin.name },
     };

@@ -53,7 +53,6 @@ export const RenameSheet = ({ title, onRename, onClose }: {
 };
 
 /**
- * Deleting a conversation of Operator Chat, once the member confirms it: an
  * answer being written is stopped first, and the Run each answer was
  * recorded as stays.
  */

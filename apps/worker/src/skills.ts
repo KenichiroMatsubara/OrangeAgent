@@ -595,7 +595,7 @@ const resourcesNote = (name: string, files: readonly KeptFile[]): string => {
 /** How a run is told to use the catalog. */
 const CATALOG_GUIDE = [
   'The Skills this Account holds are listed below. Each states how the Account wants a kind of work done.',
-  'When the work matches a Skill\'s description, call activate_skill with its name before you act, and follow what it says. Read a file it points to with read_skill_resource, or place the Skill with code.run to run its scripts from their paths, relative to the Skill\'s directory.',
+  'When the work matches a Skill\'s description, call activate_skill with its name before you act, and follow what it says. Read a file it points to with read_skill_resource, or place the Skill with code_run to run its scripts from their paths, relative to the Skill\'s directory.',
 ].join(' ');
 
 /**
@@ -618,6 +618,11 @@ export const runSkills = async (store: SkillStore, skillIds: readonly string[]):
   const catalog = all.length ? [CATALOG_GUIDE, '<available_skills>', ...all.map(catalogEntry), '</available_skills>'].join('\n') : '';
   return { instructions: [...sections, catalog].filter(Boolean).join('\n\n'), read };
 };
+
+/** Every Skill of the Account by name and what it is for, as the MCP Server's instructions list them. */
+export const listedSkills = async (store: SkillStore): Promise<{ name: string; description: string }[]> =>
+  (await store.db.select(SKILL_ROW).from(skills).orderBy(asc(skills.name)).all())
+    .map((skill) => ({ name: skill.name, description: skill.description.trim() || skill.title }));
 
 /** A Skill named as a run names it: by its name, or by the title a person reads. */
 const skillNamed = async (store: SkillStore, wanted: string): Promise<SkillRow | null> =>

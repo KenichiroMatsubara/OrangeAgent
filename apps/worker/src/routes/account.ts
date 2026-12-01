@@ -72,7 +72,6 @@ const memoised = <T>(compute: () => Promise<T>): (() => Promise<T>) => {
 
 /**
  * Declares a route handler against an Account. The session is resolved, the
- * membership and the Account's state are checked, and the Account database
  * must be reachable, all before the handler sees the request.
  */
 export const accountRoute = <Body = Record<string, never>, T = unknown>(

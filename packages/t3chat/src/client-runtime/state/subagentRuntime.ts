@@ -112,11 +112,9 @@ export interface SubagentWorkflowGroup {
   readonly phases: ReadonlyArray<{
     readonly index: number;
     readonly title: string;
-    readonly members: ReadonlyArray<RuntimeSubagent>;
     readonly state: "pending" | "running" | "done";
     readonly settledCount: number;
   }>;
-  readonly unphasedMembers: ReadonlyArray<RuntimeSubagent>;
 }
 
 function workflowUsage(source: {
@@ -136,7 +134,6 @@ function isoFromEpochMillis(value: number | undefined): string | null {
   return value === undefined ? null : DateTime.formatIso(DateTime.makeUnsafe(value));
 }
 
-function workflowMembersToRuntime(
   coordinator: RuntimeSubagent,
   workflow: OrchestrationV2SubagentWorkflow,
 ): ReadonlyArray<RuntimeSubagent> {
@@ -197,17 +194,11 @@ function promptTitle(prompt: string): string {
   return `${prompt.slice(0, end)}...`;
 }
 
-export function workflowMemberModelSelection(
-  member: Pick<RuntimeSubagent, "model" | "effort" | "speed">,
   instanceId: ModelSelection["instanceId"],
 ): ModelSelection | undefined {
-  if (!member.model) return undefined;
   return {
     instanceId,
-    model: member.model,
     options: [
-      ...(member.effort ? [{ id: "effort", value: member.effort }] : []),
-      ...(member.speed ? [{ id: "fastMode", value: member.speed === "fast" }] : []),
     ],
   };
 }
@@ -266,7 +257,6 @@ export function projectedSubagentsToRuntime(
     } satisfies RuntimeSubagent;
     return workflow === undefined
       ? [coordinator]
-      : [coordinator, ...workflowMembersToRuntime(coordinator, workflow)];
   });
 }
 
@@ -277,24 +267,14 @@ export function deriveWorkflowGroups(
   const workflows = agents
     .filter((agent) => agent.kind === "workflow")
     .sort((a, b) => a.firstSeenAt.localeCompare(b.firstSeenAt) || a.id.localeCompare(b.id));
-  const members = groupBy(
     agents.filter((agent) => agent.kind !== "workflow" && agent.parentAgentId !== null),
     (agent) => agent.parentAgentId!,
   );
 
   return workflows.map((workflow) => {
-    const workflowMembers = Object.hasOwn(members, workflow.id) ? members[workflow.id]! : [];
-    // Union, not either/or: the declared plan lags the members, because the
-    // provider only admits a phase once something in it starts. Members seed
     // the map; the declared titles then overwrite whatever they guessed.
     const phaseTitles = new Map<number, string>();
-    for (const member of workflowMembers) {
-      if (member.phaseIndex === null) continue;
       phaseTitles.set(
-        member.phaseIndex,
-        member.phaseTitle ??
-          phaseTitles.get(member.phaseIndex) ??
-          resolve(msg("Phase {number}", { number: member.phaseIndex + 1 })),
       );
     }
     for (const phase of workflow.phases) phaseTitles.set(phase.index, phase.title);
@@ -303,33 +283,20 @@ export function deriveWorkflowGroups(
       .sort((a, b) => a.index - b.index);
 
     const phases = knownPhases.map((phase) => {
-      const phaseMembers = workflowMembers
-        .filter((member) => member.phaseIndex === phase.index)
         .sort((a, b) => (a.agentIndex ?? 0) - (b.agentIndex ?? 0));
-      const hasActiveMember = phaseMembers.some(
-        // Idle members count as active for phase-liveness: a resumable Codex
-        // member has not finished the phase.
-        (member) => isActiveSubagentStatus(member.status) || member.status === "idle",
       );
-      const settledCount = phaseMembers.filter((member) =>
-        isTerminalSubagentStatus(member.status),
       ).length;
       const state: "pending" | "running" | "done" =
-        phaseMembers.length === 0 ? "pending" : hasActiveMember ? "running" : "done";
       return {
         index: phase.index,
         title: phase.title,
-        members: phaseMembers,
         state,
         settledCount,
       };
     });
 
-    const unphasedMembers = workflowMembers
-      .filter((member) => member.phaseIndex === null)
       .sort((a, b) => (a.agentIndex ?? 0) - (b.agentIndex ?? 0));
 
-    return { workflow, phases, unphasedMembers };
   });
 }
 
@@ -439,31 +406,22 @@ export function workflowOpeningHeadline(
   readonly agents: string | null;
 } {
   const title = opening.name ?? opening.description ?? resolve(msg("Workflow"));
-  const members =
     opening.group === null
       ? []
       : [
-          ...opening.group.phases.flatMap((phase) => phase.members),
-          ...opening.group.unphasedMembers,
         ];
   const counts = new Map<string, number>();
-  for (const member of members) {
-    const key = isTerminalSubagentStatus(member.status)
-      ? member.status === "completed"
         ? "done"
-        : member.status === "failed"
           ? "failed"
           : "stopped"
       : "working";
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
   const agents =
-    members.length === 0
       ? null
       : [
           resolve(
             msg("{count, plural, one {{count} agent} other {{count} agents}}", {
-              count: members.length,
             }),
           ),
           ...(["working", "done", "failed", "stopped"] as const)

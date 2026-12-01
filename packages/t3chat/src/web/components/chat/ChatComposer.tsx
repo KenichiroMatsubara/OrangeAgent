@@ -2210,7 +2210,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       submitAfterDictation(() => submitComposerRef.current(dispatchMode, submissionIntent));
       return false;
     }
-    // OrangeAgent: the Worker checks the member on every send, so the surface's canOperateThread is the grant.
     if (submissionBlocked || !canOperateThread) {
       event?.preventDefault();
       return false;

@@ -13,10 +13,8 @@ import { mFallback, msg } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
 
 export function subagentGroupSummary(
-  members: ReadonlyArray<{ readonly status: OrchestrationV2TurnItemStatus }>,
   resolve: MFunctionType = mFallback,
 ) {
-  const active = members.some(
     ({ status }) => status === "pending" || status === "running" || status === "waiting",
   );
   return {
@@ -25,17 +23,14 @@ export function subagentGroupSummary(
           msg(
             "{count, plural, one {Kicked off {count} subagent} other {Kicked off {count} subagents}}",
             {
-              count: members.length,
             },
           ),
         )
       : resolve(
           msg("{count, plural, one {Ran {count} subagent} other {Ran {count} subagents}}", {
-            count: members.length,
           }),
         ),
     active,
-    failed: members.some(({ status }) => status === "failed"),
   };
 }
 

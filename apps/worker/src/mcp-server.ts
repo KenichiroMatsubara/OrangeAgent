@@ -3,8 +3,8 @@
  *
  * The third entrance to the engine, beside Operator Chat and the Trigger. An
  * outside agent presents an Access Token carrying one Tool Grant and one bound
- * Contact List, so no authorization concept is invented for it; a member's own
- * CLI presents an Operator Token and is the run Operator Chat is. Either way
+ * Contact List, so no authorization concept is invented for it; a CLI or app
+ * signed in with an Operator Token is the run Operator Chat is. Either way
  * the tools it is offered are selected from the product's one list as every
  * run's are.
  */
@@ -14,6 +14,7 @@ import { ACCESS_TOKEN_TOOLS, ACCESS_TOKEN_RUN, type ToolName, type ToolRun } fro
 import { decodeText, toBase64 } from './encoding';
 import { FileAnswer, type ToolHandlers, type TurnFile } from './turns';
 import type { RunCallTool } from './rendezvous';
+import { calledName } from './guidance';
 import { describedTools } from './tools';
 
 /**
@@ -126,8 +127,14 @@ export const handleMcpServerRequest = async (input: {
   era?: McpEra;
   /** Where the GUI is served, whose icon the server names itself with. */
   origin: string;
-  /** What an outside caller is told, as Operator Chat is (`guidance.ts`). */
-  instructions?: () => Promise<string>;
+  /** What an outside caller is told, from the names of the tools it is offered (`guidance.ts`). */
+  instructions?: (offered: readonly string[]) => Promise<string>;
+  /**
+   * Whether tools are listed as a model calls them, `memory_add` for
+   * `memory.add`, as they are to an outside client; a call names either.
+   * A Run Token's own code lists and calls them by the product's names.
+   */
+  called?: boolean;
 }): Promise<JsonRpcResponse> => {
   const id = input.request.id ?? null;
   const stateless = input.era?.kind === 'stateless';
@@ -142,7 +149,8 @@ export const handleMcpServerRequest = async (input: {
   const fail = (code: number, message: string): JsonRpcResponse => ({ jsonrpc: '2.0', id, error: { code, message } });
   const tools: readonly RunCallTool[] = 'tools' in input.run ? input.run.tools : describedTools(input.run);
   // Read only when a client opens or discovers the server, since it lists the Account's Skills.
-  const instructed = async (): Promise<{ instructions?: string }> => input.instructions ? { instructions: await input.instructions() } : {};
+  const instructed = async (): Promise<{ instructions?: string }> => input.instructions ? { instructions: await input.instructions(tools.map(({ name }) => name)) } : {};
+  const listed = (name: string): string => input.called ? calledName(name) : name;
 
   switch (input.request.method) {
     case 'server/discover':
@@ -156,7 +164,7 @@ export const handleMcpServerRequest = async (input: {
     case 'notifications/initialized':
       return reply({});
     case 'tools/list':
-      return reply({ tools: tools.map(({ name, description, parameters }) => ({ name, description, inputSchema: parameters })) }, true);
+      return reply({ tools: tools.map(({ name, description, parameters }) => ({ name: listed(name), description, inputSchema: parameters })) }, true);
     case 'prompts/list':
       return reply({ prompts: input.prompts.map(({ name, description }) => ({ name, description })) }, true);
     case 'prompts/get': {
@@ -177,7 +185,8 @@ export const handleMcpServerRequest = async (input: {
       });
     }
     case 'tools/call': {
-      const name = typeof input.request.params?.name === 'string' ? input.request.params.name : '';
+      const asked = typeof input.request.params?.name === 'string' ? input.request.params.name : '';
+      const name = tools.find((tool) => tool.name === asked || listed(tool.name) === asked)?.name ?? asked;
       const handler = tools.some((tool) => tool.name === name) ? input.handlers[name] : undefined;
       if (!handler) return fail(-32602, `This token may not call ${name}.`);
       const arguments_ = (input.request.params?.arguments ?? {}) as Record<string, unknown>;

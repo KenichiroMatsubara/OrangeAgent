@@ -115,7 +115,6 @@ describe('migration 0061 copies the chat before ADR 0201 into the chat that repl
       ['user_message', 'completed'], ['dynamic_tool', 'failed'], ['dynamic_tool', 'failed'], ['error', 'failed'],
     ]);
     const [first, second] = ofType(main, 'user_message');
-    // A member's picture is shown inline; a file of a kind the chat before ADR 0201 no longer shows is not there either.
     expect(first).toMatchObject({ text: '来週の予定を表にして', inputIntent: 'turn_start', attachments: [{ type: 'image', id: 'att-photo', name: '写真.png', mimeType: 'image/png', sizeBytes: 4 }] });
     // A file whose id is no attachment id t3code takes is named by its row instead.
     expect(second).toMatchObject({ text: 'メールを調べて', attachments: [{ type: 'file', id: expect.stringMatching(/^legacy-\d+$/u), name: '請求書.pdf', sizeBytes: 9 }] });

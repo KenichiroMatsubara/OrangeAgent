@@ -1,13 +1,9 @@
 /**
- * What a member is likely to write next in Operator Chat, as Claude Code
  * suggests a prompt: once an answer completes, a small Workers AI model reads
- * the conversation's last exchanges and predicts the member's next message in
  * their own words, such as 「送れ」 after an answer that asks for a go-ahead.
- * The composer shows it greyed until the member types; nothing is sent until
  * they accept it and send it themselves.
  *
  * The model is told the exchanges as a transcript in one message rather than
- * as turns of its own, so it predicts the member instead of answering them.
  */
 
 import type { TurnMessage } from './turns';
@@ -15,12 +11,10 @@ import type { TurnMessage } from './turns';
 /** The Workers AI model that predicts the next message: Z.ai's GLM-4.7 Flash, asked without reasoning. */
 export const SUGGESTION_MODEL = '@cf/zai-org/glm-4.7-flash';
 
-/** The longest suggestion shown, in characters; a longer one is not what a member types as a reply. */
 export const SUGGESTION_CHARACTERS = 40;
 
 /** How many of the latest messages the model reads: the last three exchanges. */
 const RECENT_MESSAGES = 6;
-/** How much of each member's message the model reads, from its start. */
 const MESSAGE_CHARACTERS = 600;
 /** How much of each answer the model reads, from its end, where a question or a request for a go-ahead sits. */
 const ANSWER_CHARACTERS = 2_000;
@@ -30,7 +24,6 @@ const ANSWER_CHARACTERS = 2_000;
  */
 const OUTPUT_TOKENS = 512;
 
-/** Predicts the member's next message from the conversation so far, or null when nothing is likely enough. */
 export type Suggester = (history: readonly TurnMessage[]) => Promise<string | null>;
 
 const INSTRUCTIONS = [
@@ -88,7 +81,6 @@ const unquoted = (text: string): string => {
 
 /**
  * The suggestion in what the model wrote, or null: its first line without
- * reasoning, labels, or quotation marks, when it is a short line a member
  * would type rather than nothing, markup, or a paragraph.
  */
 export const cleanSuggestion = (written: string | null | undefined): string | null => {

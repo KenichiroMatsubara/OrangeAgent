@@ -75,10 +75,8 @@ const ShowCode = ({ accountId, reload, onClose }: { accountId: string; reload: (
   </Sheet>;
 };
 
-/** What holds a Token: the app a member approved, or a CLI that was given a Login Code. */
 const holderLabel = (token: OperatorToken): string => token.client === null ? 'CLI' : token.client || 'アプリ';
 
-/** The CLIs and apps members have signed in with, and the way to sign in another or revoke one. */
 export const OperatorTokens = ({ accountId, tokens, endpoint, reload }: {
   accountId: string;
   tokens: readonly OperatorToken[];
@@ -101,7 +99,6 @@ export const OperatorTokens = ({ accountId, tokens, endpoint, reload }: {
       setRevoking('');
     }
   };
-  return <Section title="CLI とアプリからのログイン" lead="Claude Code などの CLI や、メンバーが接続を許可した Claude などのアプリが、そのメンバーとして90日間このアカウントを操作できます。">
     <Command label="MCP Server の URL" command={endpoint} rows={1} />
     <Note>Claude（claude.ai・デスクトップ・モバイル）では、カスタムコネクタにこの URL を入れて接続し、開いた画面で許可します。Claude Code では claude mcp add --transport http orangeagent にこの URL を続けて登録すると、初めて使うときに同じ画面が開きます。</Note>
     {error && <Banner tone="danger" icon={<CircleAlert size={18} aria-hidden="true" />}>{error}</Banner>}

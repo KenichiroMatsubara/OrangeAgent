@@ -20,7 +20,6 @@ const channelDatabase = (): TestD1Database => {
 
 const seedContact = (database: TestD1Database, input: { id: string; name?: string }): void => {
   database.execute(
-    `INSERT INTO members (id, organization_id, name, email, state, tags, created_at, updated_at)
      VALUES (?, 'organization-1', ?, ?, 'active', '[]', ?, ?)`,
     input.id,
     input.name ?? input.id,
@@ -47,7 +46,6 @@ const seedLineHandle = (database: TestD1Database, input: { contactId: string; de
     CREATED_AT,
   );
   database.execute(
-    'INSERT INTO member_line_destinations (member_id, line_destination_id, created_at) VALUES (?, ?, ?)',
     input.contactId,
     `dest-${input.contactId}`,
     CREATED_AT,

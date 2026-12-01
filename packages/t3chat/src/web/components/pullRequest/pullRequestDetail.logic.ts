@@ -664,7 +664,6 @@ export function filterPullRequestConversationItems(
   filter: { readonly bots: boolean; readonly resolved: boolean },
 ): ReadonlyArray<PullRequestConversationItem> {
   return items.filter((item) =>
-    // Matching any member keeps the finding beside a human reply to a bot.
     pullRequestConversationItemComments(item).some(
       (comment) =>
         // A bot's approval or change request is a verdict, not chatter.

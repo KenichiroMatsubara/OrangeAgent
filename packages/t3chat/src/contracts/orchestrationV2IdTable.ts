@@ -25,7 +25,6 @@ function internRecordIds(container: JsonObject, ids: Array<string | number>): Js
     }
     return position;
   };
-  // Copies each record: unknown members can pass through encoding by reference.
   const internRecord = (record: JsonObject): JsonObject => {
     const out: JsonObject = {};
     for (const key in record) {

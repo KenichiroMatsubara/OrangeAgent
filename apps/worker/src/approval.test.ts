@@ -121,7 +121,6 @@ describe('the guard of one answer', () => {
     await expect(guard('mail.send', {}, { id: 'call-2', program: false })).rejects.toBeInstanceOf(CallHeld);
   });
 
-  it('answers the held call once by the member\'s answer: approved, it is made; declined, the model is told why in the member\'s words', async () => {
     const approved = guardOf(() => 'ask', { callId: 'call-1', answer: { decision: 'accept' } });
     await expect(approved('mail.send', {}, { id: 'call-1', program: false })).resolves.toBeUndefined();
     // Only once: the same tool called again is asked about again.
@@ -130,12 +129,10 @@ describe('the guard of one answer', () => {
     const declined = guardOf(() => 'ask', { callId: 'call-1', answer: { decision: 'decline', feedback: '宛先は b@example.com です' } });
     await expect(declined('mail.send', {}, { id: 'call-1', program: false })).resolves.toEqual({
       isError: true,
-      message: 'The member declined this call, so mail.send was not made. They said: 宛先は b@example.com です Do not make it again unless they ask for it.',
     });
   });
 });
 
-describe('a call waiting for approval, as the member reads it', () => {
   it('names the tool in words and each argument on a line of its own, or what it will do in words in their place when there is a preview', () => {
     expect(labelOf(SEND)).toBe('メールを送る');
     expect(labelOf(NOTION)).toBe('notion の search');

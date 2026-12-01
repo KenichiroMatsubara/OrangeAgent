@@ -37,7 +37,6 @@ describe('the push routes', () => {
     expect(fixture.account.rows('SELECT * FROM push_subscriptions')).toEqual([]);
   });
 
-  it('hands out the public key, keeps a member\'s browser once per address, and removes it for that member only', async () => {
     fixture = await createAutomationTestApp();
     withKeys(fixture);
 
@@ -58,7 +57,6 @@ describe('the push routes', () => {
     fixture.account.execute("INSERT INTO push_subscriptions (id, identity_id, endpoint, p256dh, auth, created_at) VALUES ('other', 'identity-2', 'https://push.example.net/other', 'k', 'a', '2026-11-21T00:00:00.000Z')");
     const removed = await app.fetch(fixture.jsonRequest(`${base}/devices`, { endpoint: first.endpoint }, 'DELETE'), fixture.environment);
     expect((await removed.json() as { data: PushDeviceState }).data).toEqual({ subscribed: false });
-    // Another member's address is not this member's to remove.
     await app.fetch(fixture.jsonRequest(`${base}/devices`, { endpoint: 'https://push.example.net/other' }, 'DELETE'), fixture.environment);
     expect(fixture.account.rows('SELECT id FROM push_subscriptions')).toEqual([{ id: 'other' }]);
   });

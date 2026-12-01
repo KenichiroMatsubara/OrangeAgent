@@ -463,7 +463,6 @@ export const createFakeTransport = (options: FakeTransportOptions = {}): ChatTra
   const answered = new Set<string>();
   // Every run as last sent, so a rewind rolls back those from a message on; the sample's first two to begin with.
   const runs = new Map<string, OrchestrationV2Run>();
-  // The member's message of each run sent after the sample's, by its message id.
   const sent = new Map<string, { readonly run: RunId; readonly ordinal: number }>();
   let chosen: string | null = null;
 
@@ -645,7 +644,6 @@ export const createFakeTransport = (options: FakeTransportOptions = {}): ChatTra
     throw new Error('この画面確認用の会話には、待っているメッセージはありません。');
   };
 
-  // The sample suggests one reply after any answer that completed, as a member who keeps confirming would send.
   const suggestion = async (): Promise<ChatSuggestion> => {
     const latest = [...runs.values()].filter((entry) => entry.startedAt !== null).toSorted((left, right) => right.ordinal - left.ordinal)[0];
     return { runId: latest?.id ?? null, text: latest?.status === 'completed' ? 'その内容で進めてください' : null };
