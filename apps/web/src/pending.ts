@@ -60,9 +60,6 @@ export const pendingKey = {
   exceptionResolve: (id: string): string => `exception:resolve:${id}`,
   accountSuspension: 'account:suspension',
   contactImport: 'contact:import',
-  portalAttendance: (eventId: string, status: string): string => `portal:attendance:${eventId}:${status}`,
-  portalComment: (eventId: string): string => `portal:comment:${eventId}`,
-  portalLogout: 'portal:logout',
 } as const;
 
 /** What the screen says it is doing, keyed by the start of an operation key. */
@@ -95,10 +92,6 @@ const OPERATION_LABELS: ReadonlyArray<readonly [string, string]> = [
   ['exception:resolve:', '例外を解決済みにしています'],
   ['account:suspension', 'Account の状態を変更しています'],
   ['contact:import', 'CSV を処理しています'],
-  ['portal:attendance:', '出欠を送信しています'],
-  ['portal:comment:', 'コメントを保存しています'],
-  ['portal:remarks:', '備考を保存しています'],
-  ['portal:logout', 'ログアウトしています'],
 ];
 
 /** The sentence shown for an operation while it runs. */

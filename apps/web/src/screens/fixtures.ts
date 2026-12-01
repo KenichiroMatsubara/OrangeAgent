@@ -170,9 +170,6 @@ export const eventOverview = (overrides: Partial<EventOverview> = {}): EventOver
   location: '市民会館',
   status: 'scheduled',
   responseDeadline: '2026-08-15',
-  attending: 12,
-  notAttending: 3,
-  unanswered: 5,
   guestsAttending: 3,
   sourceSubject: '総会のご案内',
   ...overrides,
@@ -181,10 +178,6 @@ export const eventOverview = (overrides: Partial<EventOverview> = {}): EventOver
 export const eventDetail = (overrides: Partial<EventDetail> = {}): EventDetail => ({
   ...eventOverview(),
   description: '',
-  registrations: [
-    { contactId: 'contact-1', name: '山田 太郎', status: 'attending', comment: '', updatedAt: '2026-07-30T00:00:00.000Z' },
-    { contactId: 'contact-2', name: '佐藤 花子', status: 'unanswered', comment: '', updatedAt: '2026-07-25T00:00:00.000Z' },
-  ],
   guests: [{ name: '中村 誠', affiliation: '東町内会', attending: true }],
   source: { subject: '総会のご案内', sender: 'info@higashi.example.jp', receivedAt: '2026-07-20T00:00:00.000Z' },
   ...overrides,

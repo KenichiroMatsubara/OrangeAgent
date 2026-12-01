@@ -2,26 +2,21 @@ import { and, asc, eq, isNull, ne } from 'drizzle-orm';
 import type { Contact, ContactImportPreview, ContactImportResult, LineHandle } from '@mail/domain';
 import { ContactCsvRefusal, displayLineDestinationId, writeContactCsv } from '@mail/domain';
 
-import { expiresIn, now } from '../clock';
-import { randomToken } from '../encoding';
+import { now } from '../clock';
 import { conflict, invalid, notFound } from '../refusal';
 import { resource } from '../response';
 import { previewContactCsv } from '../roster';
 import {
   connections,
   contactLineDestinations,
-  contactLinkTokens,
   contacts,
-  eventRecipients,
   lineDestinations,
-  portalInvitations,
 } from '../storage/account-schema';
 import type { AccountDatabase } from '../storage/database';
 import { accountRoute, created, type Created, type RouteResult } from './account';
 
 export const contactRoutes = resource();
 
-const CONTACT_LINK_WINDOW_MS = 15 * 60 * 1_000;
 export const LINE_DESTINATION_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/u;
 
 type LineKind = 'user' | 'group' | 'room';
@@ -42,8 +37,6 @@ const storedTags = (value: string): string[] => {
     return [];
   }
 };
-
-const appUrl = (env: { APP_URL: string }): string => env.APP_URL.replace(/\/$/u, '');
 
 /**
  * An email address belongs to at most one Contact (`contacts_email_unique`).
@@ -211,8 +204,7 @@ contactRoutes.patch('/organizations/:accountId/contacts/:contactId', accountRout
 }));
 
 /**
- * Removing a Contact. Its handles, tokens, attendance, and list entries go
- * with it; a LINE
+ * Removing a Contact. Its handles and list entries go with it; a LINE
  * Destination the webhook discovered returns to the pool, and one entered by
  * hand goes, as when it is unlinked.
  */
@@ -224,49 +216,10 @@ contactRoutes.delete('/organizations/:accountId/contacts/:contactId', accountRou
     .innerJoin(contactLineDestinations, eq(contactLineDestinations.lineDestinationId, lineDestinations.id))
     .where(and(eq(contactLineDestinations.contactId, contactId), eq(lineDestinations.source, 'manual'))).all();
   await db.batch([
-    db.delete(eventRecipients).where(eq(eventRecipients.contactId, contactId)),
-    ...manualHandles.map((handle) => db.delete(lineDestinations).where(eq(lineDestinations.id, handle.id))),
     db.delete(contacts).where(eq(contacts.id, contactId)),
+    ...manualHandles.map((handle) => db.delete(lineDestinations).where(eq(lineDestinations.id, handle.id))),
   ]);
   return { id: contactId, removed: true };
-}));
-
-contactRoutes.post('/organizations/:accountId/contacts/:contactId/line-links', accountRoute(async ({ db, env, accountId, params }) => {
-  const contactId = params.contactId ?? '';
-  const token = randomToken(24);
-  const timestamp = now();
-  const expiresAt = expiresIn(CONTACT_LINK_WINDOW_MS);
-  await db.batch([
-    db.update(contactLinkTokens).set({ usedAt: timestamp }).where(and(eq(contactLinkTokens.contactId, contactId), isNull(contactLinkTokens.usedAt))),
-    db.insert(contactLinkTokens).values({ token, contactId, expiresAt, usedAt: null, createdAt: timestamp }),
-  ]);
-  return created({
-    contactId,
-    token,
-    expiresAt,
-    linkUrl: `${appUrl(env)}/api/public/organizations/${encodeURIComponent(accountId)}/line-links/${encodeURIComponent(token)}`,
-  });
-}));
-
-contactRoutes.post('/organizations/:accountId/contacts/:contactId/portal-invitations', accountRoute(async ({ db, env, accountId, params }) => {
-  const contactId = params.contactId ?? '';
-  // The invitation goes only to the Contact's own LINE Destination, and no
-  // other delivery is offered: a link sent anywhere else acts as this Contact.
-  const reachable = await db.select({ contactId: contactLineDestinations.contactId })
-    .from(contactLineDestinations).where(eq(contactLineDestinations.contactId, contactId)).get();
-  if (!reachable) throw conflict('LINE連携のない本人はContact Portalを利用できません。');
-  const token = randomToken(24);
-  const timestamp = now();
-  const expiresAt = expiresIn(CONTACT_LINK_WINDOW_MS);
-  await db.batch([
-    db.update(portalInvitations).set({ usedAt: timestamp }).where(and(eq(portalInvitations.contactId, contactId), isNull(portalInvitations.usedAt))),
-    db.insert(portalInvitations).values({ token, contactId, expiresAt, usedAt: null, createdAt: timestamp }),
-  ]);
-  return created({
-    contactId,
-    expiresAt,
-    portalUrl: `${appUrl(env)}/portal/join/${encodeURIComponent(accountId)}/${encodeURIComponent(token)}`,
-  });
 }));
 
 contactRoutes.put('/organizations/:accountId/contacts/:contactId/line-destination', accountRoute<{ destinationId?: string; kind?: string; displayName?: string }>(async ({ db, body, params }): Promise<RouteResult<LineHandle>> => {

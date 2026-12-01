@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { brief } from './brief';
 
-/** The twelve tools an Operator Token holds on an Account with no mailbox and no browser. */
+/** The tools an Operator Token holds on an Account with no mailbox and no browser. */
 const OUTSIDE = [
-  'query_scheduled_events', 'query_contacts', 'query_attendance', 'activate_skill', 'read_skill_resource', 'web_search',
+  'query_scheduled_events', 'query_contacts', 'activate_skill', 'read_skill_resource', 'web_search',
   'memory_search', 'channel_send', 'reminder_schedule', 'skill_write', 'skill_delete_file', 'memory_add',
 ];
 

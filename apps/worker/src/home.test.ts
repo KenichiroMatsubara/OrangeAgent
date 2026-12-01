@@ -5,7 +5,7 @@ import type { Dashboard } from '@mail/domain';
 import { app } from './app';
 import { createTestApp, type TestApp } from '../test/app';
 import { seedAutomation } from '../test/automation';
-import { seedAttendanceRegistration, seedAutomationException, seedScheduledEvent } from '../test/seed';
+import { seedAutomationException, seedScheduledEvent } from '../test/seed';
 
 // The suite's clock stands at 2026-08-01T00:00Z, 09:00 in Tokyo.
 
@@ -65,18 +65,16 @@ describe('Home', () => {
     ]);
   });
 
-  it('shows the next Scheduled Events with how they were answered, whatever offset their times were written in', async () => {
+  it('shows the next Scheduled Events, whatever offset their times were written in', async () => {
     fixture = createTestApp();
     seedScheduledEvent(fixture.account, { id: 'ended', startsAt: '2026-07-31T10:00:00.000Z', endsAt: '2026-07-31T12:00:00.000Z' });
     seedScheduledEvent(fixture.account, { id: 'later', title: '定例会', startsAt: '2026-08-22T19:00:00+09:00', endsAt: '2026-08-22T20:30:00+09:00' });
     seedScheduledEvent(fixture.account, { id: 'sooner', title: '総会', startsAt: '2026-08-20T01:00:00.000Z', endsAt: '2026-08-20T03:00:00.000Z', attendanceDeadline: '2026-08-15' });
     seedScheduledEvent(fixture.account, { id: 'cancelled', startsAt: '2026-08-05T01:00:00.000Z', endsAt: '2026-08-05T03:00:00.000Z', status: 'cancelled' });
-    seedAttendanceRegistration(fixture.account, { eventId: 'sooner', contactId: 'contact-1', destination: 'U0000000000000000000000000000001', status: 'attending' });
-    seedAttendanceRegistration(fixture.account, { eventId: 'sooner', contactId: 'contact-2', destination: 'U0000000000000000000000000000002' });
 
     const { upcomingEvents } = await read(fixture);
 
     expect(upcomingEvents.map((event) => event.id)).toEqual(['sooner', 'later']);
-    expect(upcomingEvents[0]).toMatchObject({ title: '総会', attending: 1, notAttending: 0, unanswered: 1, responseDeadline: '2026-08-15' });
+    expect(upcomingEvents[0]).toMatchObject({ title: '総会', responseDeadline: '2026-08-15' });
   });
 });

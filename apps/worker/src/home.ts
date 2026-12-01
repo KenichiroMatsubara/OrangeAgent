@@ -4,7 +4,6 @@ import { type Attention, type AutomationGlance, type Dashboard, type UpcomingEve
 import { activeConnection } from './connections';
 import { listAutomations } from './automations';
 import {
-  attendance,
   automations,
   automationWarnings,
   contactLineDestinations,
@@ -79,7 +78,7 @@ const attentionOf = async (db: AccountDatabase, at: string): Promise<Attention[]
   return conditions.filter((condition) => condition.count > 0);
 };
 
-/** The next Scheduled Events, with how their Eligible Recipients have answered. */
+/** The next Scheduled Events. */
 const upcomingEvents = async (db: AccountDatabase, at: string): Promise<UpcomingEvent[]> => {
   const ahead = await db.select({
     id: events.id,
@@ -91,19 +90,10 @@ const upcomingEvents = async (db: AccountDatabase, at: string): Promise<Upcoming
   }).from(events)
     .where(and(eq(events.status, 'scheduled'), atOrAfter(events.endsAt, at)))
     .orderBy(sql`julianday(${events.startsAt})`).limit(UPCOMING_EVENTS).all();
-  if (!ahead.length) return [];
-  const answers = await db.select({ eventId: attendance.eventId, status: attendance.status, value: count() }).from(attendance)
-    .where(inArray(attendance.eventId, ahead.map((event) => event.id)))
-    .groupBy(attendance.eventId, attendance.status).all();
-  const answered = (eventId: string, status: string): number =>
-    answers.find((row) => row.eventId === eventId && row.status === status)?.value ?? 0;
   return ahead.map((event) => ({
     ...event,
     location: event.location ?? '',
     responseDeadline: event.responseDeadline ?? null,
-    attending: answered(event.id, 'attending'),
-    notAttending: answered(event.id, 'not_attending'),
-    unanswered: answered(event.id, 'unanswered'),
   }));
 };
 

@@ -57,15 +57,14 @@ export const seedScheduledEvent = (
 
 export const seedContact = (
   account: TestD1Database,
-  input: { id: string; name?: string; email?: string; googleSubject?: string; lineDestinationId?: string },
+  input: { id: string; name?: string; email?: string; lineDestinationId?: string },
 ): void => {
   account.execute(
-    `INSERT OR IGNORE INTO contacts (id, organization_id, name, email, state, tags, google_subject, created_at, updated_at)
-     VALUES (?, 'organization-1', ?, ?, 'active', '[]', ?, ?, ?)`,
+    `INSERT OR IGNORE INTO contacts (id, organization_id, name, email, state, tags, created_at, updated_at)
+     VALUES (?, 'organization-1', ?, ?, 'active', '[]', ?, ?)`,
     input.id,
     input.name ?? input.id,
     input.email ?? '',
-    input.googleSubject ?? null,
     CREATED_AT,
     CREATED_AT,
   );
@@ -89,33 +88,6 @@ export const seedContact = (
     'INSERT OR IGNORE INTO contact_line_destinations (contact_id, line_destination_id, created_at) VALUES (?, ?, ?)',
     input.id,
     `line-${input.id}`,
-    CREATED_AT,
-  );
-};
-
-export const seedAttendanceRegistration = (
-  account: TestD1Database,
-  input: {
-    eventId: string;
-    contactId: string;
-    destination: string;
-    name?: string;
-    googleSubject?: string;
-    status?: 'unanswered' | 'attending' | 'not_attending';
-  },
-): void => {
-  seedContact(account, {
-    id: input.contactId,
-    ...(input.name === undefined ? {} : { name: input.name }),
-    ...(input.googleSubject === undefined ? {} : { googleSubject: input.googleSubject }),
-    lineDestinationId: input.destination,
-  });
-  account.execute(
-    `INSERT INTO attendance (event_id, contact_id, status, comment, updated_at)
-     VALUES (?, ?, ?, '', ?)`,
-    input.eventId,
-    input.contactId,
-    input.status ?? 'unanswered',
     CREATED_AT,
   );
 };
@@ -160,7 +132,7 @@ export const seedAutomationException = (
   );
 };
 
-export const seedAccountContact = (
+export const seedAccountPerson = (
   control: TestD1Database,
   input: {
     accountId?: string;

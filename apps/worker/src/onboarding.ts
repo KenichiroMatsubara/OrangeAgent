@@ -20,7 +20,6 @@ import {
   accountIdentities,
   automationInboxClaims,
   identities,
-  contactLogins,
   accountProvisionings,
   accounts,
   accountSetups,
@@ -237,19 +236,6 @@ export const applicationState = async (env: Bindings, signedIn: readonly [Sessio
       kind: 'ready',
       ...signed,
       account: { accountId: owned.accountId, name: owned.name, status: owned.status },
-    };
-  }
-  const contactLogin = await control.select({
-    accountId: contactLogins.accountId,
-    name: accounts.name,
-  }).from(contactLogins).innerJoin(accounts, eq(accounts.id, contactLogins.accountId))
-    .innerJoin(identities, eq(identities.googleSubject, contactLogins.googleSubject))
-    .where(and(eq(identities.id, session.identity_id), eq(accounts.status, 'active'))).get();
-  if (contactLogin) {
-    return {
-      kind: 'contact',
-      ...signed,
-      account: { accountId: contactLogin.accountId, name: contactLogin.name },
     };
   }
   // A setup that waited for a name before migration 0006 holds a mailbox grant nobody will confirm now.

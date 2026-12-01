@@ -5,7 +5,7 @@ import controlAccountIdentitiesMigration from '../migrations/control/0003_admins
 import controlSingleAccountIdentityRoleMigration from '../migrations/control/0004_single_admin_role.sql';
 import controlContactLoginsMigration from '../migrations/control/0005_member_logins.sql';
 import controlAccountWithoutInboxMigration from '../migrations/control/0006_account_without_inbox.sql';
-import controlContactLoginsByNameMigration from '../migrations/control/0007_contact_logins.sql';
+import controlNoContactSignInMigration from '../migrations/control/0007_no_contact_sign_in.sql';
 import accountInitialMigration from '../migrations/organization/0000_initial.sql';
 import accountTasksMigration from '../migrations/organization/0001_tasks.sql';
 import accountLineDestinationRosterMigration from '../migrations/organization/0002_line_destination_roster.sql';
@@ -74,7 +74,7 @@ import accountAgentSkillsNamesMigration from '../migrations/organization/0064_ag
 import accountRunsBrowserTimeMigration from '../migrations/organization/0065_runs_browser_time.sql';
 import accountKeyBrowsersMigration from '../migrations/organization/0066_key_browsers.sql';
 import accountPlainAccessTokensMigration from '../migrations/organization/0067_plain_access_tokens.sql';
-import accountContactsByNameMigration from '../migrations/organization/0068_contacts_by_name.sql';
+import accountContactsOnlyReachedMigration from '../migrations/organization/0068_contacts_only_reached.sql';
 
 type SchemaKind = 'control' | 'organization';
 
@@ -130,7 +130,7 @@ const CONTROL_MIGRATIONS: readonly SchemaMigration[] = [
   { name: '0004_single_admin_role.sql', sql: controlSingleAccountIdentityRoleMigration },
   { name: '0005_member_logins.sql', sql: controlContactLoginsMigration },
   { name: '0006_account_without_inbox.sql', sql: controlAccountWithoutInboxMigration },
-  { name: '0007_contact_logins.sql', sql: controlContactLoginsByNameMigration },
+  { name: '0007_no_contact_sign_in.sql', sql: controlNoContactSignInMigration },
 ];
 
 const ORGANIZATION_MIGRATIONS: readonly SchemaMigration[] = [
@@ -220,7 +220,7 @@ const ORGANIZATION_MIGRATIONS: readonly SchemaMigration[] = [
   { name: '0065_runs_browser_time.sql', sql: accountRunsBrowserTimeMigration },
   { name: '0066_key_browsers.sql', sql: accountKeyBrowsersMigration },
   { name: '0067_plain_access_tokens.sql', sql: accountPlainAccessTokensMigration },
-  { name: '0068_contacts_by_name.sql', sql: accountContactsByNameMigration },
+  { name: '0068_contacts_only_reached.sql', sql: accountContactsOnlyReachedMigration },
 ];
 const LEGACY_MIGRATION_CHECKSUMS = new Map<string, ReadonlySet<string>>([
   ['0001_tasks.sql', new Set(['4b2f3889191d0eafbbe45b78103db7139c7ce2b937c02cbbb6824f5131d7429f'])],

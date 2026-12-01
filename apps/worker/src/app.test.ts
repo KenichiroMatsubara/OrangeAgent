@@ -5,11 +5,10 @@ import { createTestApp, type TestApp } from '../test/app';
 import { createAutomationTestApp } from '../test/automation';
 import { streamed } from '../test/claude';
 import {
-  seedAttendanceRegistration,
   seedAutomationException,
   seedContact,
   seedDeliveryRecord,
-  seedAccountContact,
+  seedAccountPerson,
   seedScheduledEvent,
   skillDocument,
 } from '../test/seed';
@@ -354,9 +353,8 @@ describe('Account management', () => {
     });
   });
 
-  it('creates, changes, imports, reads, and snapshots Contacts', async () => {
+  it('creates, changes, imports, and reads Contacts', async () => {
     fixture = createTestApp();
-    seedScheduledEvent(fixture.account, { id: 'event-1' });
     const created = await app.fetch(fixture.jsonRequest(
       '/api/organizations/organization-1/contacts',
       { name: 'Guest', email: 'guest@example.com' },
@@ -371,17 +369,12 @@ describe('Account management', () => {
       '/api/organizations/organization-1/contacts/import',
       { csv: 'name,email,description,tags\nSecond,second@example.com,会計,"役員;2026"\nAgain,GUEST@example.com,,\nInvalid,not-an-email,,' },
     ), fixture.environment);
-    const snapshotted = await app.fetch(fixture.jsonRequest(
-      '/api/organizations/organization-1/events/event-1/recipient-snapshots',
-      { contactIds: [body.data.id] },
-    ), fixture.environment);
     const listed = await app.fetch(
       fixture.request('/api/organizations/organization-1/contacts'),
       fixture.environment,
     );
 
-    expect([created.status, updated.status, imported.status, snapshotted.status]).toEqual([201, 200, 201, 201]);
-    await expect(snapshotted.json()).resolves.toMatchObject({ data: { snapshotted: 1 } });
+    expect([created.status, updated.status, imported.status]).toEqual([201, 200, 201]);
     await expect(imported.json()).resolves.toMatchObject({ data: {
       imported: 1,
       skipped: [{ line: 3, name: 'Again', reason: 'このメールアドレスは既に「Guest」に登録されています。' }],
@@ -458,20 +451,15 @@ describe('Account management', () => {
   it('removes a Contact, returns its LINE handle to the pool, and leaves a Task still waiting to move to Google Tasks holding its name', async () => {
     fixture = createTestApp();
     seedContact(fixture.account, { id: 'contact-1', name: '西田 悠人', email: 'yuto@example.com', lineDestinationId: 'U4776' });
-    seedScheduledEvent(fixture.account, { id: 'event-1' });
     fixture.account.execute(
       `INSERT INTO source_messages (id, gmail_message_id, gmail_history_id, sender, subject, received_at, state)
        VALUES ('source-1', 'gmail-1', 'history-1', 'sender@example.com', '年次行事', '2026-08-01', 'processed')`,
     );
     fixture.account.execute(
       `INSERT INTO tasks (id, organization_id, source_message_id, source_message_subject, title, deadline,
-         assignee_contact_id, assignee_name, description, completed, created_at, updated_at)
-       VALUES ('task-1', 'organization-1', 'source-1', '年次行事', '振り込む', '2026-08-20', 'contact-1', '西田 悠人', '振込する', 0, '2026-08-01', '2026-08-01')`,
+         assignee_name, description, completed, created_at, updated_at)
+       VALUES ('task-1', 'organization-1', 'source-1', '年次行事', '振り込む', '2026-08-20', '西田 悠人', '振込する', 0, '2026-08-01', '2026-08-01')`,
     );
-    const snapshotted = await app.fetch(fixture.jsonRequest(
-      '/api/organizations/organization-1/events/event-1/recipient-snapshots',
-      { contactIds: ['contact-1'] },
-    ), fixture.environment);
 
     const removed = await app.fetch(fixture.request('/api/organizations/organization-1/contacts/contact-1', { method: 'DELETE' }), fixture.environment);
     const again = await app.fetch(fixture.request('/api/organizations/organization-1/contacts/contact-1', { method: 'DELETE' }), fixture.environment);
@@ -482,7 +470,7 @@ describe('Account management', () => {
     ), fixture.environment);
     const roster = await app.fetch(fixture.request('/api/organizations/organization-1/contacts'), fixture.environment);
 
-    expect([snapshotted.status, removed.status, again.status, reused.status]).toEqual([201, 200, 404, 201]);
+    expect([removed.status, again.status, reused.status]).toEqual([200, 404, 201]);
     await expect(removed.json()).resolves.toEqual({ data: { id: 'contact-1', removed: true } });
     await expect(roster.json()).resolves.toMatchObject({ data: [expect.objectContaining({ name: '西田 悠人', email: 'yuto@example.com' })] });
     await expect(handles.json()).resolves.toMatchObject({ data: [expect.objectContaining({ destinationId: 'U4776', contactId: null })] });
@@ -609,7 +597,7 @@ describe('Control-plane administration', () => {
   it('refuses to suspend an Account for someone who does not own it, or for nobody, and refuses a request without a state', async () => {
     fixture = createTestApp();
     fixture.addAccount({ id: 'organization-2', bindingName: 'ORG_ORGANIZATION2' });
-    seedAccountContact(fixture.control, { accountId: 'organization-2', identityId: 'identity-2', email: 'second@example.com', sessionId: 'session-2' });
+    seedAccountPerson(fixture.control, { accountId: 'organization-2', identityId: 'identity-2', email: 'second@example.com', sessionId: 'session-2' });
     const body = JSON.stringify({ suspended: true });
     const path = 'https://app.example.com/api/organizations/organization-1/suspension';
 
@@ -792,7 +780,7 @@ describe('LINE destinations', () => {
     });
   });
 
-  it('verifies a webhook, discovers a destination, and consumes its Contact Link once', async () => {
+  it('verifies a webhook, discovers a destination, and offers no link a Contact could open', async () => {
     fixture = await createAutomationTestApp({ lineSecret: 'line-secret' });
     const payload = JSON.stringify({ events: [{ source: { type: 'group', groupId: 'group-1' } }] });
     const hmacKey = await crypto.subtle.importKey(
@@ -811,27 +799,10 @@ describe('LINE destinations', () => {
       { method: 'POST', headers: { 'x-line-signature': signature }, body: payload },
     ), fixture.environment, background.context);
     await background.settle();
-    const recipient = await app.fetch(fixture.jsonRequest(
-      '/api/organizations/organization-1/contacts',
-      { name: 'Guest', email: 'guest@example.com' },
-    ), fixture.environment);
-    const recipientBody = await recipient.json() as { data: { id: string } };
-    const issued = await app.fetch(fixture.jsonRequest(
-      `/api/organizations/organization-1/contacts/${recipientBody.data.id}/line-links`,
-      {},
-    ), fixture.environment);
-    const issuedBody = await issued.json() as { data: { token: string } };
-    const linkPath = `/api/public/organizations/organization-1/line-links/${issuedBody.data.token}`;
-    const consumed = await app.fetch(fixture.jsonRequest(linkPath, { destinationId: 'group-1' }), fixture.environment);
-    const duplicate = await app.fetch(fixture.jsonRequest(linkPath, { destinationId: 'group-1' }), fixture.environment);
+    const linked = await app.fetch(fixture.jsonRequest('/api/public/organizations/organization-1/line-links/any-token', { destinationId: 'group-1' }), fixture.environment);
 
     await expect(webhook.json()).resolves.toMatchObject({ data: { discovered: 1 } });
-    expect(recipient.status).toBe(201);
-    expect(issued.status).toBe(201);
-    await expect(consumed.json()).resolves.toMatchObject({
-      data: { contactId: recipientBody.data.id, destinationId: 'group…' },
-    });
-    expect(duplicate.status).toBe(410);
+    expect(linked.status).toBe(410);
   });
 
   it('lets an Owner manually attach, correct, and unlink a LINE ID without a webhook event', async () => {
@@ -897,7 +868,7 @@ describe('LINE destinations', () => {
     });
   });
 
-  it('rejects a manually entered LINE ID that is already linked to a different person', async () => {
+  it('rejects a manually entered LINE ID that is already linked to a different Contact', async () => {
     fixture = await createAutomationTestApp({ lineSecret: 'line-secret' });
     const first = await app.fetch(fixture.jsonRequest(
       '/api/organizations/organization-1/contacts',

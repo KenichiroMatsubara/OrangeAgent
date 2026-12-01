@@ -18,17 +18,16 @@ describe('予定 screen', () => {
       ? [eventOverview({ id: 'event-0', title: '防災訓練', startsAt: '2026-07-20T00:30:00.000Z', endsAt: '2026-07-20T02:30:00.000Z' })]
       : [
         eventOverview(),
-        eventOverview({ id: 'event-2', title: '清掃活動', startsAt: '2026-09-03T00:00:00.000Z', endsAt: '2026-09-03T02:00:00.000Z', attending: 0, notAttending: 0, unanswered: 0, guestsAttending: 0, status: 'cancelled' }),
+        eventOverview({ id: 'event-2', title: '清掃活動', startsAt: '2026-09-03T00:00:00.000Z', endsAt: '2026-09-03T02:00:00.000Z', guestsAttending: 0, status: 'cancelled' }),
       ]);
   });
 
-  it('lists the events ahead by month, with who has not answered and who is coming', async () => {
+  it('lists the events ahead by month, with how many guests registered', async () => {
     renderScreen('events', events);
 
     const august = await screen.findByRole('region', { name: '8月' });
     const meeting = within(august).getByRole('link', { name: /秋季総会/u });
-    expect(meeting.textContent).toContain('未回答 5');
-    expect(meeting.textContent).toContain('出席 15');
+    expect(meeting.textContent).toContain('参加登録 3');
     expect(meeting.getAttribute('href')).toBe(`/events/event-1`);
     expect(within(screen.getByRole('region', { name: '9月' })).getByRole('link', { name: /清掃活動/u }).textContent).toContain('中止');
   });
@@ -55,16 +54,12 @@ describe('Scheduled Event screen', () => {
     vi.mocked(api.event).mockResolvedValue(eventDetail());
   });
 
-  it('shows who answered what, those who have not answered first, the guests, and the mail it came from', async () => {
+  it('shows the guests the organizer\'s mails registered and the mail it came from, and asks nothing of a Contact', async () => {
     renderScreen(path, eventScreen, url);
 
     expect(await screen.findByRole('heading', { name: '秋季総会' })).toBeTruthy();
-    const answers = screen.getByRole('region', { name: '出欠' });
-    const rows = within(answers).getAllByRole('link');
-    expect(rows.map((row) => row.textContent?.includes('佐藤 花子'))).toEqual([true, false]);
-    expect(rows[0]?.textContent).toContain('まだ答えていません');
-    expect(rows[1]?.textContent).toContain('山田 太郎');
-    expect(within(screen.getByRole('region', { name: '外部からの参加登録' })).getByText('中村 誠')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: '出欠' })).toBeNull();
+    expect(within(screen.getByRole('region', { name: '参加登録' })).getByText('中村 誠')).toBeTruthy();
     expect(within(screen.getByRole('region', { name: '元のメール' })).getByText('総会のご案内')).toBeTruthy();
     expect(screen.getByText(/回答期限は8月15日（土）です。/u)).toBeTruthy();
   });

@@ -98,13 +98,13 @@ const automationStatus: AutomationStatus = {
 };
 
 const upcomingEvents = [
-  eventOverview({ id: 'event-1', title: '秋季総会', startsAt: '2026-10-20T01:00:00.000Z', endsAt: '2026-10-20T03:00:00.000Z', location: '市民会館 大会議室', responseDeadline: '2026-10-15', attending: 12, notAttending: 3, unanswered: 5, guestsAttending: 3 }),
-  eventOverview({ id: 'event-2', title: '10月定例会', startsAt: '2026-10-22T10:00:00.000Z', endsAt: '2026-10-22T11:30:00.000Z', location: 'オンライン', responseDeadline: '2026-10-21', attending: 4, notAttending: 0, unanswered: 8, guestsAttending: 0, sourceSubject: '定例会のお知らせ' }),
-  eventOverview({ id: 'event-3', title: '清掃活動', startsAt: '2026-11-03T00:00:00.000Z', endsAt: '2026-11-03T02:00:00.000Z', location: '中央公園', responseDeadline: null, attending: 0, notAttending: 0, unanswered: 0, guestsAttending: 0, sourceSubject: null }),
+  eventOverview({ id: 'event-1', title: '秋季総会', startsAt: '2026-10-20T01:00:00.000Z', endsAt: '2026-10-20T03:00:00.000Z', location: '市民会館 大会議室', responseDeadline: '2026-10-15', guestsAttending: 3 }),
+  eventOverview({ id: 'event-2', title: '10月定例会', startsAt: '2026-10-22T10:00:00.000Z', endsAt: '2026-10-22T11:30:00.000Z', location: 'オンライン', responseDeadline: '2026-10-21', guestsAttending: 0, sourceSubject: '定例会のお知らせ' }),
+  eventOverview({ id: 'event-3', title: '清掃活動', startsAt: '2026-11-03T00:00:00.000Z', endsAt: '2026-11-03T02:00:00.000Z', location: '中央公園', responseDeadline: null, guestsAttending: 0, sourceSubject: null }),
 ];
 
 const pastEvents = [
-  eventOverview({ id: 'event-0', title: '防災訓練', startsAt: '2026-09-28T00:30:00.000Z', endsAt: '2026-09-28T02:30:00.000Z', location: '第一小学校 体育館', responseDeadline: '2026-09-25', attending: 15, notAttending: 4, unanswered: 1, guestsAttending: 6 }),
+  eventOverview({ id: 'event-0', title: '防災訓練', startsAt: '2026-09-28T00:30:00.000Z', endsAt: '2026-09-28T02:30:00.000Z', location: '第一小学校 体育館', responseDeadline: '2026-09-25', guestsAttending: 6 }),
 ];
 
 const homeDashboard = dashboard({
@@ -217,7 +217,7 @@ const channelTestTargets: ChannelTestTarget[] = contacts
 const automations = [
   automation({
     id: 'automation-mail', name: '毎朝のメール処理', schedule: 'daily 05:00', nextRunAt: '2026-10-12T20:00:00.000Z',
-    tools: ['query_scheduled_events', 'query_contacts', 'query_attendance', 'mail.search', 'mail.read', 'calendar.search', 'drive.search', 'drive.read', 'tasks.search', 'tasks.create', 'tasks.update', 'channel.send', 'reminder.schedule', 'mail.send', 'create_scheduled_event', 'update_scheduled_event', 'cancel_scheduled_event', 'attach_event_files', 'record_event_response'],
+    tools: ['query_scheduled_events', 'query_contacts', 'mail.search', 'mail.read', 'calendar.search', 'drive.search', 'drive.read', 'tasks.search', 'tasks.create', 'tasks.update', 'channel.send', 'reminder.schedule', 'mail.send', 'create_scheduled_event', 'update_scheduled_event', 'cancel_scheduled_event', 'attach_event_files', 'record_event_response'],
     suppressionWindow: 'none',
     lastRun: { id: 'run-1', startedAt: '2026-10-11T20:00:00.000Z', status: 'completed', error: null },
   }),
@@ -409,7 +409,6 @@ const mockMemoryDetail = (memoryId: string): MemoryDetail | null => {
     memory,
     episode: {
       source: memory.author.kind === 'chat' ? 'legacy' : memory.editedBy ? 'person' : memory.author.kind,
-      personName: memory.author.name,
       content: said,
       evidence: { start, end: start + memory.content.length },
       conversationId: memory.author.conversationId,

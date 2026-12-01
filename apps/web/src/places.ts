@@ -13,7 +13,7 @@ export interface Place {
 export const dailyPlaces: readonly Place[] = [
   { to: 'chat', label: 'AI に聞く', sub: 'チャットで予定や連絡先を調べる', icon: MessageSquare },
   { to: 'home', label: 'ホーム', sub: '今朝の取り込みと要対応', icon: House },
-  { to: 'events', label: '予定', sub: '予定と出欠', icon: CalendarDays },
+  { to: 'events', label: '予定', sub: '予定と参加登録', icon: CalendarDays },
   { to: 'contacts', label: '連絡先', sub: '知らせる相手と、その LINE・メール', icon: UsersRound },
 ];
 

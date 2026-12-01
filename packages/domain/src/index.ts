@@ -43,21 +43,16 @@ export type AppState =
     error: string | null;
     retryUntil: string;
   } & SignedInState)
-  | ({ kind: 'ready'; account: AccountAccess } & SignedInState)
-  | ({ kind: 'contact'; account: { accountId: string; name: string } } & SignedInState);
+  | ({ kind: 'ready'; account: AccountAccess } & SignedInState);
 
 export type * from './views';
 
 export { batchLineMessages, discoveredLineDestinations, verifyLineWebhookSignature } from './line';
 export type { LineBatch, LineDestination, LineMessage } from './line';
-export { canUpdateAttendance } from './attendance';
-export type { AttendanceLinkCheck } from './attendance';
 export { MAX_DELIVERY_ATTEMPTS, MAX_RETRY_WINDOW_MS, nextRetry } from './retry';
 export type { RetryDecision } from './retry';
 export { CAPACITY_CRITICAL_THRESHOLD, CAPACITY_WARNING_THRESHOLD, capacityWarning } from './capacity';
 export type { CapacityWarning } from './capacity';
-export { canConsumeContactLink } from './links';
-export type { ContactLinkCheck } from './links';
 export { shouldWriteRecoveryReceipt } from './recovery';
 export { displayLineDestinationId } from './privacy';
 export { tokyoDay, tokyoDaysBetween } from './days';

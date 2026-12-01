@@ -15,7 +15,6 @@
 export type ToolName =
   | 'query_scheduled_events'
   | 'query_contacts'
-  | 'query_attendance'
   | 'mail.search'
   | 'mail.read'
   | 'calendar.search'
@@ -135,7 +134,6 @@ const write = (name: ToolName, reachesContacts: boolean, rest: Pick<Tool, 'perfo
 export const TOOLS: readonly Tool[] = [
   read('query_scheduled_events'),
   read('query_contacts'),
-  read('query_attendance'),
   read('mail.search', ['google']),
   read('mail.read', ['google']),
   read('calendar.search', ['google']),
@@ -328,7 +326,6 @@ export const toolNamed = (name: string): Tool | undefined => TOOLS.find((tool) =
 export const TOOL_LABELS: Readonly<Record<string, string>> ={
   query_scheduled_events: '予定を調べる',
   query_contacts: '連絡先を調べる',
-  query_attendance: '出欠を調べる',
   'tasks.search': 'Google ToDo のタスクを調べる',
   'tasks.create': 'Google ToDo にタスクを登録する',
   'tasks.update': 'Google ToDo のタスクを変える',

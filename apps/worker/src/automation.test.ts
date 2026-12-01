@@ -155,7 +155,7 @@ describe('what a run is told', () => {
     await planAutomation({ thinking: thinking(model), automation: automation(), work, runId: 'run-1' });
 
     const offered = (model.requests[0]?.tools ?? []).map((tool) => tool.function.name);
-    expect(offered).toEqual(expect.arrayContaining(['query_contacts', 'query_attendance', 'channel.send']));
+    expect(offered).toEqual(expect.arrayContaining(['query_contacts', 'channel.send']));
     expect(offered.filter((name) => /^(mail|calendar|drive|meet|tasks)\./u.test(name) || name.endsWith('_scheduled_event'))).toEqual([]);
   });
 

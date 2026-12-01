@@ -5,7 +5,7 @@ import { createExecution, type RunThought } from '../execution';
 import { createAutomationTestApp, seedAutomation, type AutomationTestApp } from '../../test/automation';
 import type { TestD1Database } from '../../test/d1';
 import { memoryProviders } from '../../test/providers';
-import { seedAccountContact, seedAccountRoute } from '../../test/seed';
+import { seedAccountPerson, seedAccountRoute } from '../../test/seed';
 
 // A Task a run planned is created in Google Tasks, so the app is built on the in-memory Google.
 const providers = memoryProviders();
@@ -126,7 +126,7 @@ describe('deciding a run held for approval', () => {
     grantTasks(fixture.account);
     await pendingRun({ app: fixture, database: fixture.account, accountId: 'organization-1', runId: 'run-1' });
     seedAccountRoute(fixture.control, { id: 'organization-3', bindingName: 'ORG_THREE' });
-    seedAccountContact(fixture.control, { accountId: 'organization-3', identityId: 'identity-3', email: 'third@example.com', sessionId: 'session-3' });
+    seedAccountPerson(fixture.control, { accountId: 'organization-3', identityId: 'identity-3', email: 'third@example.com', sessionId: 'session-3' });
 
     const stranger = await app.fetch(decide('/api/organizations/organization-1/runs/run-1/decision', 'approve', 'session-3'), fixture.environment);
     const signedOut = await app.fetch(decide('/api/organizations/organization-1/runs/run-1/decision', 'approve', null), fixture.environment);
@@ -178,7 +178,7 @@ describe('reading a run’s transcript', () => {
     fixture = await createAutomationTestApp();
     await pendingRun({ app: fixture, database: fixture.account, accountId: 'organization-1', runId: 'run-1' });
     seedAccountRoute(fixture.control, { id: 'organization-3', bindingName: 'ORG_THREE' });
-    seedAccountContact(fixture.control, { accountId: 'organization-3', identityId: 'identity-3', email: 'third@example.com', sessionId: 'session-3' });
+    seedAccountPerson(fixture.control, { accountId: 'organization-3', identityId: 'identity-3', email: 'third@example.com', sessionId: 'session-3' });
 
     const stranger = await app.fetch(read('/api/organizations/organization-1/runs/run-1/transcript', 'session-3'), fixture.environment);
     const signedOut = await app.fetch(read('/api/organizations/organization-1/runs/run-1/transcript', null), fixture.environment);
