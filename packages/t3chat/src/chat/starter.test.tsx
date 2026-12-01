@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createRef } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -45,6 +45,7 @@ afterEach(() => {
   useComposerDraftStore.getState().clearComposerContent(DRAFT);
   media(() => false);
   window.localStorage.clear();
+  vi.unstubAllGlobals();
 });
 
 /** The draft the box keeps until it is sent. */
@@ -154,5 +155,33 @@ describe('the box a conversation starts from', () => {
     act(() => box.current?.put('今日の予定を教えて'));
 
     await waitFor(() => expect(screen.getByTestId('composer-editor').textContent).toBe('今日の予定を教えて'));
+  }, 30_000);
+
+  it('attaches a picture pasted into it, shows it, and sends it with the first message', async () => {
+    const source = sourceOf();
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    render(<ChatStarter source={source} busy={false} />);
+    const editor = await screen.findByTestId('composer-editor', {}, { timeout: 10_000 });
+    // jsdom's File is not the Blob Node's URL.createObjectURL takes; the preview only needs a URL.
+    vi.stubGlobal('URL', class extends URL {
+      static override createObjectURL(): string {
+        return 'blob:photo';
+      }
+
+      static override revokeObjectURL(): void {}
+    });
+    const picture = new File([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], 'photo.png', { type: 'image/png' });
+
+    await act(async () => {
+      fireEvent.paste(editor, { clipboardData: { files: [picture], items: undefined, types: ['Files'], getData: () => '' } });
+    });
+
+    await waitFor(() => expect(useComposerDraftStore.getState().getComposerDraft(DRAFT)?.images.map((image) => image.name)).toEqual(['photo.png']), { timeout: 10_000 });
+    await act(async () => {
+      await user.click(screen.getByRole('button', { name: 'メッセージを送信' }));
+    });
+    await waitFor(() => expect(source.start).toHaveBeenCalledTimes(1));
+    const [, options] = source.start.mock.calls[0] as [string, { files: File[] }];
+    expect(options.files.map((file) => file.name)).toEqual(['photo.png']);
   }, 30_000);
 });
