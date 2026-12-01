@@ -1,5 +1,7 @@
 # Rename the vocabulary without renaming the database
 
+> Superseded in part: migration 0068 (Account D1) and 0007 (Control D1) rename every table, column, index, and constraint that carried the roster's former name, because the product has no such concept and the name was not to remain anywhere. `CONTEXT.md` states the names in use now.
+
 The rename release changes TypeScript identifiers, types, filenames, and user-facing text only. Physical table names, column names, HTTP paths, the `schema_releases` row id, and the `flarechat-organization-` D1 name prefix all stay exactly as they are, so `accounts` is declared as `sqliteTable('organizations', …)` and `/api/organizations/:accountId` serves an Account.
 
 The rename shipped alone because ADR 0100 gates a release on a verified migration of every recorded database. Changing no schema is stronger than migrating it carefully: there is no fleet migration to verify, no window in which a production database is half-renamed, and no way for the release to lose track of a live Account. CONTEXT.md is the domain language; a table name is an implementation detail that owes it nothing.

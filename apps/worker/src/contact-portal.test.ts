@@ -47,7 +47,7 @@ const seedTask = (test: TestApp, input: { id: string; title: string; contactId: 
   );
   test.account.execute(
     `INSERT INTO tasks (id, organization_id, source_message_id, source_message_subject, title, deadline,
-       assignee_member_id, assignee_name, description, completed, created_at, updated_at)
+       assignee_contact_id, assignee_name, description, completed, created_at, updated_at)
      VALUES (?, 'organization-1', 'source-1', '年次行事', ?, '2026-08-20', ?, ?, '振込する', 0, ?, ?)`,
     input.id,
     input.title,
@@ -84,7 +84,7 @@ describe('Contact Portal entry', () => {
     await expect(first.json()).resolves.toMatchObject({ data: { contactId: 'person-1', name: '山田花子' } });
     expect(second.status).toBe(410);
     expect(fixture.account.row<{ google_subject: string }>(
-      "SELECT google_subject FROM members WHERE id = 'person-1'",
+      "SELECT google_subject FROM contacts WHERE id = 'person-1'",
     )).toEqual({ google_subject: 'google-identity-person' });
   });
 
@@ -152,7 +152,7 @@ describe('Contact Portal', () => {
       attendanceDeadline: '2026-08-08T00:00:00.000Z',
     });
     fixture.account.execute(
-      "INSERT INTO attendance (event_id, member_id, status, comment, updated_at) VALUES ('event-1', 'person-1', 'unanswered', '', ?)",
+      "INSERT INTO attendance (event_id, contact_id, status, comment, updated_at) VALUES ('event-1', 'person-1', 'unanswered', '', ?)",
       CREATED_AT,
     );
     seedTask(fixture, { id: 'task-mine', title: '参加費を振り込む', contactId: 'person-1', name: '山田花子' });
@@ -187,7 +187,7 @@ describe('Contact Portal', () => {
     });
     for (const eventId of ['event-open', 'event-closed']) {
       fixture.account.execute(
-        'INSERT INTO attendance (event_id, member_id, status, comment, updated_at) VALUES (?, ?, ?, ?, ?)',
+        'INSERT INTO attendance (event_id, contact_id, status, comment, updated_at) VALUES (?, ?, ?, ?, ?)',
         eventId,
         'person-1',
         'unanswered',

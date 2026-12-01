@@ -57,7 +57,7 @@ describe('Delivery Records', () => {
     seedContact(database, { id: 'person-3', name: '三郎', email: '' });
     seedContact(database, { id: 'person-4', name: '四郎', email: 'not-an-address' });
     seedContact(database, { id: 'person-5', name: '五郎', email: 'fifth@example.com' });
-    database.execute("UPDATE members SET state = 'inactive' WHERE id = 'person-5'");
+    database.execute("UPDATE contacts SET state = 'inactive' WHERE id = 'person-5'");
 
     await expect(activeContactInvitees(database.binding)).resolves.toEqual([
       { contactId: 'person-1', name: '一郎', email: 'first@example.com' },
@@ -81,9 +81,9 @@ describe('Delivery Records', () => {
       { destination: 'first@example.com', outcome: 'succeeded', externalId: 'calendar-event-1' },
       { destination: 'second@example.com', outcome: 'succeeded', externalId: 'calendar-event-1' },
     ]);
-    expect(database.rows('SELECT member_id, name_snapshot, email_snapshot FROM event_recipients ORDER BY member_id')).toEqual([
-      { member_id: 'person-1', name_snapshot: '一郎', email_snapshot: 'first@example.com' },
-      { member_id: 'person-2', name_snapshot: '二郎', email_snapshot: 'second@example.com' },
+    expect(database.rows('SELECT contact_id, name_snapshot, email_snapshot FROM event_recipients ORDER BY contact_id')).toEqual([
+      { contact_id: 'person-1', name_snapshot: '一郎', email_snapshot: 'first@example.com' },
+      { contact_id: 'person-2', name_snapshot: '二郎', email_snapshot: 'second@example.com' },
     ]);
   });
 
@@ -100,6 +100,6 @@ describe('Delivery Records', () => {
     });
 
     expect(results).toMatchObject([{ destination: 'first@example.com', outcome: 'pending', externalId: null }]);
-    expect(database.rows('SELECT member_id FROM event_recipients')).toEqual([{ member_id: 'person-1' }]);
+    expect(database.rows('SELECT contact_id FROM event_recipients')).toEqual([{ contact_id: 'person-1' }]);
   });
 });

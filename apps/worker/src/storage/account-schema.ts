@@ -333,7 +333,7 @@ export const guestRegistrations = sqliteTable('guest_registrations', {
 
 export const attendance = sqliteTable('attendance', {
   eventId: text('event_id').notNull().references(() => events.id, { onDelete: 'cascade' }),
-  contactId: text('member_id').notNull().references(() => contacts.id, { onDelete: 'cascade' }),
+  contactId: text('contact_id').notNull().references(() => contacts.id, { onDelete: 'cascade' }),
   status: text('status', { enum: ['unanswered', 'attending', 'not_attending'] }).notNull().default('unanswered'),
   comment: text('comment').notNull().default(''),
   updatedAt: text('updated_at').notNull(),
@@ -453,7 +453,7 @@ export const tasks = sqliteTable('tasks', {
   title: text('title').notNull(),
   /** An Asia/Tokyo date as YYYY-MM-DD, or null for a Task with no deadline. */
   deadline: text('deadline'),
-  assigneeContactId: text('assignee_member_id').references(() => contacts.id),
+  assigneeContactId: text('assignee_contact_id').references(() => contacts.id),
   assigneeName: text('assignee_name').notNull().default('未割り当て'),
   description: text('description').notNull(),
   remarks: text('remarks').notNull().default(''),
@@ -485,7 +485,7 @@ export const deliveryArchives = sqliteTable('delivery_archives', {
   createdAt: text('created_at').notNull(),
 });
 
-export const contacts = sqliteTable('members', {
+export const contacts = sqliteTable('contacts', {
   id: text('id').primaryKey(),
   accountId: text('organization_id').notNull(),
   name: text('name').notNull(),
@@ -498,14 +498,14 @@ export const contacts = sqliteTable('members', {
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
 }, (table) => [
-  check('members_state_check', sql`${table.state} in ('active', 'inactive')`),
-  uniqueIndex('members_email_unique').on(table.email).where(sql`${table.email} <> ''`),
-  uniqueIndex('members_google_subject_unique').on(table.googleSubject).where(sql`${table.googleSubject} is not null`),
+  check('contacts_state_check', sql`${table.state} in ('active', 'inactive')`),
+  uniqueIndex('contacts_email_unique').on(table.email).where(sql`${table.email} <> ''`),
+  uniqueIndex('contacts_google_subject_unique').on(table.googleSubject).where(sql`${table.googleSubject} is not null`),
 ]);
 
 export const eventRecipients = sqliteTable('event_recipients', {
   eventId: text('event_id').notNull().references(() => events.id, { onDelete: 'cascade' }),
-  contactId: text('member_id').notNull().references(() => contacts.id),
+  contactId: text('contact_id').notNull().references(() => contacts.id),
   nameSnapshot: text('name_snapshot').notNull(),
   emailSnapshot: text('email_snapshot').notNull(),
   createdAt: text('created_at').notNull(),
@@ -529,9 +529,9 @@ export const lineDestinations = sqliteTable('line_destinations', {
   uniqueIndex('line_destinations_connection_destination_idx').on(table.connectionId, table.destinationId),
 ]);
 
-export const contactLinkTokens = sqliteTable('member_link_tokens', {
+export const contactLinkTokens = sqliteTable('contact_link_tokens', {
   token: text('token').primaryKey(),
-  contactId: text('member_id').notNull().references(() => contacts.id, { onDelete: 'cascade' }),
+  contactId: text('contact_id').notNull().references(() => contacts.id, { onDelete: 'cascade' }),
   expiresAt: text('expires_at').notNull(),
   usedAt: text('used_at'),
   createdAt: text('created_at').notNull(),
@@ -540,21 +540,21 @@ export const contactLinkTokens = sqliteTable('member_link_tokens', {
 /** The single-use link that first brings a Contact into the Contact Portal. */
 export const portalInvitations = sqliteTable('portal_invitations', {
   token: text('token').primaryKey(),
-  contactId: text('member_id').notNull().references(() => contacts.id, { onDelete: 'cascade' }),
+  contactId: text('contact_id').notNull().references(() => contacts.id, { onDelete: 'cascade' }),
   expiresAt: text('expires_at').notNull(),
   usedAt: text('used_at'),
   createdAt: text('created_at').notNull(),
 }, (table) => [
-  index('portal_invitations_member_idx').on(table.contactId, table.usedAt),
+  index('portal_invitations_contact_idx').on(table.contactId, table.usedAt),
 ]);
 
-export const contactLineDestinations = sqliteTable('member_line_destinations', {
-  contactId: text('member_id').notNull().references(() => contacts.id, { onDelete: 'cascade' }),
+export const contactLineDestinations = sqliteTable('contact_line_destinations', {
+  contactId: text('contact_id').notNull().references(() => contacts.id, { onDelete: 'cascade' }),
   lineDestinationId: text('line_destination_id').notNull().references(() => lineDestinations.id, { onDelete: 'cascade' }),
   createdAt: text('created_at').notNull(),
 }, (table) => [
   primaryKey({ columns: [table.contactId, table.lineDestinationId] }),
-  uniqueIndex('member_line_destinations_destination_unique').on(table.lineDestinationId),
+  uniqueIndex('contact_line_destinations_destination_unique').on(table.lineDestinationId),
 ]);
 
 export const eventAttachments = sqliteTable('event_attachments', {
@@ -824,7 +824,7 @@ export const contactLists = sqliteTable('contact_lists', {
   uniqueIndex('contact_lists_name_idx').on(table.name),
 ]);
 
-export const contactListEntries = sqliteTable('contact_list_members', {
+export const contactListEntries = sqliteTable('contact_list_entries', {
   listId: text('list_id').notNull().references(() => contactLists.id, { onDelete: 'cascade' }),
   contactId: text('contact_id').notNull().references(() => contacts.id, { onDelete: 'cascade' }),
 }, (table) => [
@@ -951,8 +951,8 @@ export const channelHandles = sqliteTable('channel_handles', {
 export const memoryEpisodes = sqliteTable('memory_episodes', {
   id: text('id').primaryKey(),
   source: text('source', { enum: ['chat', 'cli', 'person', 'legacy'] }).notNull(),
-  personIdentity: text('member_identity'),
-  personName: text('member_name').notNull().default(''),
+  personIdentity: text('person_identity'),
+  personName: text('person_name').notNull().default(''),
   conversationId: text('conversation_id').references(() => chatConversations.id, { onDelete: 'set null' }),
   turnId: text('turn_id').references(() => chatTurns.id, { onDelete: 'set null' }),
   content: text('content').notNull(),

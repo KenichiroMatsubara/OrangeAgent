@@ -59,7 +59,7 @@ describe('the Memory', () => {
 
     const [memory] = await listMemories(store);
     expect(memory).toMatchObject({ content: '田中さんへの連絡は LINE で', author: { kind: 'person', name: 'Owner', conversationId: null }, status: 'active', kind: 'fact', provenance: 'person' });
-    expect(database.rows('SELECT source, member_name, content, state FROM memory_episodes')).toEqual([{ source: 'person', member_name: 'Owner', content: '田中さんへの連絡は LINE で', state: 'committed' }]);
+    expect(database.rows('SELECT source, person_name, content, state FROM memory_episodes')).toEqual([{ source: 'person', person_name: 'Owner', content: '田中さんへの連絡は LINE で', state: 'committed' }]);
     expect(database.row('SELECT evidence_start, evidence_end, indexed_at FROM memories')).toEqual({ evidence_start: 0, evidence_end: 16, indexed_at: '2026-11-04T01:00:00.000Z' });
     expect(database.rows<{ term: string }>('SELECT term FROM memory_terms').map(({ term }) => term)).toEqual(expect.arrayContaining(['line', '田中', '連絡']));
     expect(database.rows('SELECT actor_kind, actor_name, action FROM memory_changes')).toEqual([{ actor_kind: 'person', actor_name: 'Owner', action: 'add' }]);
@@ -297,7 +297,7 @@ describe('the Memory over the MCP Server and in Operator Chat', () => {
     const saved = await rpc(fixture, token, 'tools/call', { name: 'memory.add', arguments: { content: '請求書は月末にまとめて送る' } });
     expect(saved.result).toMatchObject({ isError: false, content: [{ type: 'text', text: expect.stringMatching(/^Kept: 請求書は月末にまとめて送る/u) }] });
     expect(fixture.account.rows('SELECT author_kind, author_name FROM memories')).toEqual([{ author_kind: 'cli', author_name: 'Owner' }]);
-    expect(fixture.account.rows('SELECT source, member_name FROM memory_episodes')).toEqual([{ source: 'cli', member_name: 'Owner' }]);
+    expect(fixture.account.rows('SELECT source, person_name FROM memory_episodes')).toEqual([{ source: 'cli', person_name: 'Owner' }]);
 
     const found = await rpc(fixture, token, 'tools/call', { name: 'memory.search', arguments: { query: '請求書は月末に送る' } });
     expect(found.result.content?.[0]?.text).toMatch(/^Certain memories: 1\n1\. 請求書は月末にまとめて送る\n/u);
