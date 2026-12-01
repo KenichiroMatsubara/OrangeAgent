@@ -22,7 +22,7 @@ import { and, eq, gt, isNull } from 'drizzle-orm';
 import { accessTokenHash, generateAccessToken } from './access-token';
 import { decrypt, encrypt, masterKey } from './cryptography';
 import { decodeText, encodeText, fromBase64Url, toArrayBuffer, toBase64Url } from './encoding';
-import { isActiveMember, LOGIN_CODE_MINUTES, OPERATOR_TOKEN_DAYS } from './operator';
+import { isActiveIdentity, LOGIN_CODE_MINUTES, OPERATOR_TOKEN_DAYS } from './operator';
 import { activeAccountDatabase } from './routes/request-context';
 import { operatorTokens } from './storage/account-schema';
 import { accountDatabase, type AccountDatabase } from './storage/database';
@@ -345,7 +345,7 @@ export const exchangeGrant = async (env: Bindings, form: URLSearchParams, at: Da
     if (!row) return oauthError(400, 'invalid_grant', 'The authorization code is not recognised, has expired, or was already used.');
     if ((form.get('redirect_uri') ?? row.redirectUri) !== row.redirectUri) return oauthError(400, 'invalid_grant', 'redirect_uri does not match the authorization request.');
     if (await s256(form.get('code_verifier') ?? '') !== row.codeChallenge) return oauthError(400, 'invalid_grant', 'code_verifier does not match the code_challenge.');
-    if (!await isActiveMember({ control: env.CONTROL_DB, accountId: grant.accountId, identityId: row.identityId })) {
+    if (!await isActiveIdentity({ control: env.CONTROL_DB, accountId: grant.accountId, identityId: row.identityId })) {
       return oauthError(400, 'invalid_grant', 'The member who approved this is no longer in the Account.');
     }
     return issueTokens({ db: grant.db, accountId: grant.accountId, id: row.id, expiresAt: grantEnd(new Date(row.createdAt)), at, spending: eq(operatorTokens.codeHash, presentedHash) });
@@ -357,7 +357,7 @@ export const exchangeGrant = async (env: Bindings, form: URLSearchParams, at: Da
     eq(operatorTokens.clientId, clientId),
   )).get();
   if (!row || !row.expiresAt) return oauthError(400, 'invalid_grant', 'The refresh token is not recognised, has expired, or was replaced.');
-  if (!await isActiveMember({ control: env.CONTROL_DB, accountId: grant.accountId, identityId: row.identityId })) {
+  if (!await isActiveIdentity({ control: env.CONTROL_DB, accountId: grant.accountId, identityId: row.identityId })) {
     return oauthError(400, 'invalid_grant', 'The member who approved this is no longer in the Account.');
   }
   return issueTokens({ db: grant.db, accountId: grant.accountId, id: row.id, expiresAt: row.expiresAt, at, spending: eq(operatorTokens.refreshHash, presentedHash) });

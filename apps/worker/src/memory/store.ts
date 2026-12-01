@@ -6,7 +6,7 @@
  */
 
 import type { Memory, MemoryAuthorKind, MemoryChange, MemoryDetail, MemoryProvenance } from '@mail/domain';
-import { and, desc, eq, inArray, isNull, ne } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, ne, or } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 
 import { memories, memoryChanges, memoryEpisodes, memoryTerms } from '../storage/account-schema';
@@ -57,6 +57,21 @@ export const viewOf = (row: MemoryRow): Memory => ({
 /** Every memory, the one changed last first. */
 export const listMemories = async (store: MemoryStore): Promise<Memory[]> =>
   (await store.db.select().from(memories).orderBy(desc(memories.updatedAt), desc(memories.createdAt)).all()).map(viewOf);
+
+/**
+ * The person's standing preferences and instructions, newest first: the
+ * memories in force that say how they want things done, which a client is
+ * told when it connects rather than having to search for them.
+ */
+export const standingMemories = async (store: MemoryStore, limit: number): Promise<string[]> => {
+  const now = store.at().toISOString();
+  const rows = await store.db.select({ content: memories.content }).from(memories).where(and(
+    eq(memories.status, 'active'),
+    inArray(memories.kind, ['preference', 'instruction']),
+    or(isNull(memories.validTo), gt(memories.validTo, now)),
+  )).orderBy(desc(memories.updatedAt), desc(memories.createdAt)).limit(limit).all();
+  return rows.map(({ content }) => content);
+};
 
 /** Two texts that differ only in width, case, kana, or whitespace are the same Episode. */
 const hashOf = async (content: string): Promise<string> => {

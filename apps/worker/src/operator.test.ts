@@ -144,9 +144,9 @@ describe('Operator Tokens', () => {
 
     const tools = await listedTools(await rpc(fixture, token, 'tools/list'));
 
-    expect(tools).toEqual(expect.arrayContaining(['mail.search', 'mail.read', 'mail.send', 'mail.draft', 'calendar.search', 'create_scheduled_event', 'channel.send', 'activate_skill', 'read_skill_resource']));
-    expect(tools).not.toContain('drive.save_file');
-    expect(tools).toContain('web.search');
+    expect(tools).toEqual(expect.arrayContaining(['mail_search', 'mail_read', 'mail_send', 'mail_draft', 'calendar_search', 'create_scheduled_event', 'channel_send', 'activate_skill', 'read_skill_resource']));
+    expect(tools).not.toContain('drive_save_file');
+    expect(tools).toContain('web_search');
   });
 
   it('read mail through the Automation Inbox’s own Google grant, which the CLI never holds', async () => {
