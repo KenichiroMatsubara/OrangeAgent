@@ -16,7 +16,7 @@ const MCP_PATH = '/api/public/organizations/organization-1/mcp';
 
 const seedContact = (app_: TestApp, input: { id: string; name: string; destination: string }): void => {
   app_.account.execute(
-    `INSERT INTO members (id, organization_id, name, email, state, tags, created_at, updated_at)
+    `INSERT INTO contacts (id, organization_id, name, email, state, tags, created_at, updated_at)
      VALUES ('${input.id}', 'organization-1', '${input.name}', '${input.id}@example.com', 'active', '[]', '2026-08-01T00:00:00.000Z', '2026-08-01T00:00:00.000Z')`,
   );
   app_.account.execute(
@@ -24,7 +24,7 @@ const seedContact = (app_: TestApp, input: { id: string; name: string; destinati
      VALUES ('dest-${input.id}', (SELECT id FROM connections WHERE kind = 'line' LIMIT 1), '${input.destination}', 'user', '${input.name}', 'discovered', 'manual', '2026-08-01T00:00:00.000Z', '2026-08-01T00:00:00.000Z')`,
   );
   app_.account.execute(
-    `INSERT INTO member_line_destinations (member_id, line_destination_id, created_at)
+    `INSERT INTO contact_line_destinations (contact_id, line_destination_id, created_at)
      VALUES ('${input.id}', 'dest-${input.id}', '2026-08-01T00:00:00.000Z')`,
   );
 };
@@ -135,7 +135,7 @@ describe('MCP Server endpoint', () => {
 
     const listed = await app.fetch(rpc(fixture, token, { jsonrpc: '2.0', id: 1, method: 'tools/list' }), fixture.environment);
 
-    expect((await listed.json() as { result: { tools: Array<{ name: string }> } }).result.tools.map((tool) => tool.name)).toEqual(expect.arrayContaining(['tasks.search', 'tasks.create', 'tasks.update']));
+    expect((await listed.json() as { result: { tools: Array<{ name: string }> } }).result.tools.map((tool) => tool.name)).toEqual(expect.arrayContaining(['tasks_search', 'tasks_create', 'tasks_update']));
     expect(fixture.account.rows('SELECT tool FROM access_token_tools ORDER BY tool')).toEqual([{ tool: 'tasks.create' }, { tool: 'tasks.search' }, { tool: 'tasks.update' }]);
   });
 

@@ -67,7 +67,7 @@ describe('the Operator Chat conversations in D1', () => {
     expect(await readThread(database, thread.id)).toMatchObject({ lastSequence: 1 });
   });
 
-  it('applies migration 0059 and starts a member\'s first conversation in unrestricted, then each in the mode of their latest', async () => {
+  it('applies migration 0059 and starts the person\'s first conversation in unrestricted, then each in the mode of their latest', async () => {
     const database = await migratedAccount();
     const applied = await database.prepare("SELECT name FROM d1_migrations WHERE name = '0059_chat_approvals.sql'").all<{ name: string }>();
     expect(applied.results).toHaveLength(1);
@@ -83,7 +83,7 @@ describe('the Operator Chat conversations in D1', () => {
     // A conversation they created, inheriting its mode, is as latest as one they changed.
     const third = await createThread({ database, accountId: 'organization-1', createdBy: yamada, timestamp: '2026-11-21T00:03:00.000Z' });
     expect(await readThread(database, third.id)).toMatchObject({ mode: 'ask' });
-    // Another member's choice is theirs.
+    // Another person's choice is theirs.
     const others = await createThread({ database, accountId: 'organization-1', createdBy: sato, timestamp: '2026-11-21T00:04:00.000Z' });
     expect(await readThread(database, others.id)).toMatchObject({ mode: 'unrestricted' });
 
@@ -169,7 +169,7 @@ describe('the Operator Chat conversations in D1', () => {
     expect(await database.prepare('SELECT tool, allowed_by_name FROM chat_tool_allowances').all()).toMatchObject({ results: [{ tool: 'mail.send', allowed_by_name: '山田' }] });
   });
 
-  it('applies migration 0060 and keeps the files a member sends apart from those answers kept, in the order sent', async () => {
+  it('applies migration 0060 and keeps the files the person sends apart from those answers kept, in the order sent', async () => {
     const database = await migratedAccount();
     const bucket = env.RECOVERY_RECEIPTS;
     const applied = await database.prepare("SELECT name FROM d1_migrations WHERE name = '0060_chat_message_files.sql'").all<{ name: string }>();

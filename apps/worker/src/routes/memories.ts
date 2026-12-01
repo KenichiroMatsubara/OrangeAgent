@@ -7,7 +7,7 @@ import { resource } from '../response';
 import { accountRoute, created, type AccountRequest, type Created } from './account';
 
 /**
- * The 記憶 screen: every memory, whoever wrote it, for a member to read,
+ * The 記憶 screen: every memory, whoever wrote it, for the person to read,
  * search the way an AI's memory.search does, trace to the words it rests
  * on, correct, and erase.
  */
@@ -15,8 +15,8 @@ export const memoryRoutes = resource();
 
 const storeOf = (request: AccountRequest<unknown>): MemoryStore => memoryStoreOf(request.env, request.db, request.accountId);
 
-/** The member on the screen, by name, else by Google account. */
-const memberOf = (request: AccountRequest<unknown>): string => request.session.display_name.trim() || request.session.email;
+/** The person on the screen, by name, else by Google account. */
+const personOf = (request: AccountRequest<unknown>): string => request.session.display_name.trim() || request.session.email;
 
 /** The words a request sends, trimmed, or a refusal that says what is wrong with them. */
 const contentOf = (body: { content?: unknown }): string => {
@@ -47,18 +47,18 @@ memoryRoutes.get('/organizations/:accountId/memories/:memoryId', accountRoute(as
 /** Words already kept are not kept twice: the memory that holds them is answered, unchanged. */
 memoryRoutes.post('/organizations/:accountId/memories', accountRoute<{ content?: unknown }>(async (request): Promise<Created<Memory>> => {
   const content = contentOf(request.body);
-  return created((await saveMemory(storeOf(request), { content, author: { kind: 'person', name: memberOf(request) } })).memory);
+  return created((await saveMemory(storeOf(request), { content, author: { kind: 'person', name: personOf(request) } })).memory);
 }));
 
 memoryRoutes.put('/organizations/:accountId/memories/:memoryId', accountRoute<{ content?: unknown }>(async (request): Promise<Memory> => {
   const content = contentOf(request.body);
-  const memory = await updateMemory(storeOf(request), { id: request.params.memoryId ?? '', content, editor: memberOf(request) });
+  const memory = await updateMemory(storeOf(request), { id: request.params.memoryId ?? '', content, editor: personOf(request) });
   if (!memory) throw missing();
   return memory;
 }));
 
 memoryRoutes.delete('/organizations/:accountId/memories/:memoryId', accountRoute(async (request) => {
   const id = request.params.memoryId ?? '';
-  if (!await eraseMemory(storeOf(request), { id, actor: memberOf(request) })) throw missing();
+  if (!await eraseMemory(storeOf(request), { id, actor: personOf(request) })) throw missing();
   return { id, removed: true };
 }));

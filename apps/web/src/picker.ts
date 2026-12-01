@@ -1,7 +1,7 @@
 import { CHAT_ATTACHMENT_TYPES, type ChatDrivePicker } from '@mail/domain';
 
 /**
- * Google Picker, with which a member of Operator Chat chooses a Drive file to
+ * Google Picker, with which the person of Operator Chat chooses a Drive file to
  * attach to a message or the Drive folder a file of a conversation is saved
  * in. Choosing a file or folder there is what lets this application, whose
  * token for Picker holds only `drive.file`, reach it.

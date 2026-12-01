@@ -1,6 +1,6 @@
 /**
  * What Operator Chat keeps outside its conversations (`threads.ts`): how a
- * file a member sends is recognised, how a file the chat before ADR 0201
+ * file the person sends is recognised, how a file the chat before ADR 0201
  * kept as an encrypted envelope is opened, the Account's MCP Servers, and
  * the notes an earlier answer is replayed with.
  */

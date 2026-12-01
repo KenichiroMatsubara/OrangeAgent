@@ -4,7 +4,7 @@ import type { ContactList } from '@mail/domain';
 import { now } from '../clock';
 import { invalid } from '../refusal';
 import { resource } from '../response';
-import { contactListMembers, contactLists } from '../storage/account-schema';
+import { contactListEntries, contactLists } from '../storage/account-schema';
 import { accountRoute } from './account';
 
 /** Contact Lists: the Contacts an Automation or an Access Token may reach. */
@@ -12,14 +12,14 @@ export const listRoutes = resource();
 
 listRoutes.get('/organizations/:accountId/contact-lists', accountRoute(async ({ db }): Promise<ContactList[]> => {
   const rows = await db.select().from(contactLists).orderBy(asc(contactLists.name)).all();
-  const memberships = rows.length
-    ? await db.select().from(contactListMembers).where(inArray(contactListMembers.listId, rows.map(({ id }) => id))).all()
+  const entries = rows.length
+    ? await db.select().from(contactListEntries).where(inArray(contactListEntries.listId, rows.map(({ id }) => id))).all()
     : [];
   return rows.map((row) => ({
     id: row.id,
     name: row.name,
     description: row.description,
-    contactIds: memberships.flatMap((entry) => entry.listId === row.id ? [entry.contactId] : []),
+    contactIds: entries.flatMap((entry) => entry.listId === row.id ? [entry.contactId] : []),
   }));
 }));
 
@@ -32,9 +32,9 @@ listRoutes.put('/organizations/:accountId/contact-lists/:listId', accountRoute<{
   const timestamp = now();
   await db.insert(contactLists).values({ id: listId, accountId, name, description, createdAt: timestamp, updatedAt: timestamp })
     .onConflictDoUpdate({ target: contactLists.id, set: { name, description, updatedAt: timestamp } }).run();
-  await db.delete(contactListMembers).where(eq(contactListMembers.listId, listId)).run();
+  await db.delete(contactListEntries).where(eq(contactListEntries.listId, listId)).run();
   for (const contactId of contactIds) {
-    await db.insert(contactListMembers).values({ listId, contactId }).onConflictDoNothing().run();
+    await db.insert(contactListEntries).values({ listId, contactId }).onConflictDoNothing().run();
   }
   return { id: listId, name, contactIds };
 }));

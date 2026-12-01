@@ -11,7 +11,6 @@ import type {
   TranscriptSummary,
   ChatThread,
   ContactImportPreview,
-  ContactPage,
   GuestRegistrationRoster,
   IssuedAccessToken,
   IssuedLoginCode,
@@ -129,14 +128,14 @@ const memory: Memory = {
   editedBy: null,
   status: 'active',
   kind: 'fact',
-  provenance: 'member',
+  provenance: 'person',
   createdAt: AT,
   updatedAt: AT,
 };
 const memoryDetail: MemoryDetail = {
   memory,
-  episode: { source: 'person', memberName: 'Owner', content: '総会は毎年9月に開く', evidence: { start: 0, end: 2 }, conversationId: null, receivedAt: AT },
-  changes: [{ at: AT, actor: { kind: 'member', name: 'Owner' }, action: 'saved' }],
+  episode: { source: 'person', content: '総会は毎年9月に開く', evidence: { start: 0, end: 2 }, conversationId: null, receivedAt: AT },
+  changes: [{ at: AT, actor: { kind: 'person', name: 'Owner' }, action: 'saved' }],
 };
 const roster: GuestRegistrationRoster = {
   eventId: 'event-1', title: '秋季総会', startsAt: AT, attendingCount: 1,
@@ -175,14 +174,6 @@ const loginCode: IssuedLoginCode = {
 const askPreview: AuthorizationPreview = {
   kind: 'ask', client: 'Claude', redirectHost: 'claude.ai', accounts: [{ accountId: A, name: 'Example', email: 'owner@example.com' }], expiresAt: AT,
 };
-const contactPage: ContactPage = {
-  account: { accountId: A, name: 'Example' },
-  contact: { contactId: 'contact-1', name: '山田 太郎' },
-  events: [{
-    eventId: 'event-1', title: '秋季総会', startsAt: AT, endsAt: AT, location: '市民会館', registrationDeadline: null, status: 'attending', comment: '', open: true,
-  }],
-};
-
 /** Every exported client method, keyed by name; the type makes a missing or stray method a compile error. */
 const table: { [K in Method]: Row<K> } = {
   bootstrap: {
@@ -233,24 +224,6 @@ const table: { [K in Method]: Row<K> } = {
   cancelOnboarding: {
     kind: 'json', route: 'DELETE /api/onboarding', call: (c) => c.cancelOnboarding(),
     sends: { method: 'DELETE', path: '/api/onboarding' }, data: { cancelled: true },
-  },
-
-  // Reads no body; answers 201.
-  joinContactPage: {
-    kind: 'json', route: 'POST /api/member-links/:accountId/:token', call: (c) => c.joinContactPage(A, 'tok/en'),
-    sends: { method: 'POST', path: '/api/member-links/org-1/tok%2Fen', body: { json: {} } },
-    status: 201, data: { contactId: 'contact-1', name: '山田 太郎' },
-  },
-  contactPage: {
-    kind: 'json', route: 'GET /api/portal', call: (c) => c.contactPage(),
-    sends: { method: 'GET', path: '/api/portal' }, data: contactPage,
-  },
-  // Reads `status` and `comment`.
-  registerContactAttendance: {
-    kind: 'json', route: 'PUT /api/portal/events/:eventId/attendance',
-    call: (c) => c.registerContactAttendance('event 1', { status: 'not_attending', comment: '出張のため' }),
-    sends: { method: 'PUT', path: '/api/portal/events/event%201/attendance', body: { json: { status: 'not_attending', comment: '出張のため' } } },
-    data: { eventId: 'event 1' },
   },
 
   currentAutomation: {
@@ -506,44 +479,44 @@ const table: { [K in Method]: Row<K> } = {
   },
 
   contacts: {
-    kind: 'json', route: 'GET /api/organizations/:accountId/members', call: (c) => c.contacts(A),
-    sends: { method: 'GET', path: '/api/organizations/org-1/members' }, data: [contact()],
+    kind: 'json', route: 'GET /api/organizations/:accountId/contacts', call: (c) => c.contacts(A),
+    sends: { method: 'GET', path: '/api/organizations/org-1/contacts' }, data: [contact()],
   },
   // Reads `name`, `email`, `description`, `tags`, `lineDestinationId`; answers 201.
   createContact: {
-    kind: 'json', route: 'POST /api/organizations/:accountId/members',
+    kind: 'json', route: 'POST /api/organizations/:accountId/contacts',
     call: (c) => c.createContact(A, { name: '山田 太郎', email: 'taro@example.com', description: '会計', tags: ['2026'], lineDestinationId: 'handle-1' }),
     sends: {
-      method: 'POST', path: '/api/organizations/org-1/members',
+      method: 'POST', path: '/api/organizations/org-1/contacts',
       body: { json: { name: '山田 太郎', email: 'taro@example.com', description: '会計', tags: ['2026'], lineDestinationId: 'handle-1' } },
     },
     status: 201, data: contact(),
   },
   // Reads `name`, `email`, `description`, `tags`, `state`.
   updateContact: {
-    kind: 'json', route: 'PATCH /api/organizations/:accountId/members/:contactId',
+    kind: 'json', route: 'PATCH /api/organizations/:accountId/contacts/:contactId',
     call: (c) => c.updateContact(A, 'contact-1', { state: 'inactive', tags: [] }),
-    sends: { method: 'PATCH', path: '/api/organizations/org-1/members/contact-1', body: { json: { state: 'inactive', tags: [] } } },
+    sends: { method: 'PATCH', path: '/api/organizations/org-1/contacts/contact-1', body: { json: { state: 'inactive', tags: [] } } },
     data: { id: 'contact-1', state: 'inactive', tags: [] },
   },
   deleteContact: {
-    kind: 'json', route: 'DELETE /api/organizations/:accountId/members/:contactId', call: (c) => c.deleteContact(A, 'contact-1'),
-    sends: { method: 'DELETE', path: '/api/organizations/org-1/members/contact-1' }, data: { id: 'contact-1', removed: true },
+    kind: 'json', route: 'DELETE /api/organizations/:accountId/contacts/:contactId', call: (c) => c.deleteContact(A, 'contact-1'),
+    sends: { method: 'DELETE', path: '/api/organizations/org-1/contacts/contact-1' }, data: { id: 'contact-1', removed: true },
   },
   // Reads `destinationId`, `kind`, `displayName`; answers 201 for a new handle.
   setContactLineHandle: {
-    kind: 'json', route: 'PUT /api/organizations/:accountId/members/:contactId/line-destination',
+    kind: 'json', route: 'PUT /api/organizations/:accountId/contacts/:contactId/line-destination',
     call: (c) => c.setContactLineHandle(A, 'contact-1', { destinationId: `U${'0'.repeat(32)}`, kind: 'user', displayName: '太郎' }),
     sends: {
-      method: 'PUT', path: '/api/organizations/org-1/members/contact-1/line-destination',
+      method: 'PUT', path: '/api/organizations/org-1/contacts/contact-1/line-destination',
       body: { json: { destinationId: `U${'0'.repeat(32)}`, kind: 'user', displayName: '太郎' } },
     },
     status: 201, data: { id: 'handle-1', destinationId: 'U000…0000', displayName: '太郎', kind: 'user', status: 'discovered', source: 'manual' },
   },
   removeContactLineHandle: {
-    kind: 'json', route: 'DELETE /api/organizations/:accountId/members/:contactId/line-destination/:lineDestinationId',
+    kind: 'json', route: 'DELETE /api/organizations/:accountId/contacts/:contactId/line-destination/:lineDestinationId',
     call: (c) => c.removeContactLineHandle(A, 'contact-1', 'handle-1'),
-    sends: { method: 'DELETE', path: '/api/organizations/org-1/members/contact-1/line-destination/handle-1' },
+    sends: { method: 'DELETE', path: '/api/organizations/org-1/contacts/contact-1/line-destination/handle-1' },
     data: { id: 'handle-1', unlinked: true },
   },
   lineHandles: {
@@ -563,19 +536,19 @@ const table: { [K in Method]: Row<K> } = {
   },
   // Reads `csv`.
   contactImportPreview: {
-    kind: 'json', route: 'POST /api/organizations/:accountId/members/import/preview', call: (c) => c.contactImportPreview(A, '名前,メール\n山田 太郎,taro@example.com\n'),
-    sends: { method: 'POST', path: '/api/organizations/org-1/members/import/preview', body: { json: { csv: '名前,メール\n山田 太郎,taro@example.com\n' } } },
+    kind: 'json', route: 'POST /api/organizations/:accountId/contacts/import/preview', call: (c) => c.contactImportPreview(A, '名前,メール\n山田 太郎,taro@example.com\n'),
+    sends: { method: 'POST', path: '/api/organizations/org-1/contacts/import/preview', body: { json: { csv: '名前,メール\n山田 太郎,taro@example.com\n' } } },
     data: preview,
   },
   // Reads `csv`; answers 201.
   importContacts: {
-    kind: 'json', route: 'POST /api/organizations/:accountId/members/import', call: (c) => c.importContacts(A, '名前\n山田 太郎\n'),
-    sends: { method: 'POST', path: '/api/organizations/org-1/members/import', body: { json: { csv: '名前\n山田 太郎\n' } } },
+    kind: 'json', route: 'POST /api/organizations/:accountId/contacts/import', call: (c) => c.importContacts(A, '名前\n山田 太郎\n'),
+    sends: { method: 'POST', path: '/api/organizations/org-1/contacts/import', body: { json: { csv: '名前\n山田 太郎\n' } } },
     status: 201, data: { ...preview, imported: 1 },
   },
   contactExportUrl: {
-    kind: 'url', route: 'GET /api/organizations/:accountId/members/export', call: (c) => c.contactExportUrl(A),
-    url: '/api/organizations/org-1/members/export',
+    kind: 'url', route: 'GET /api/organizations/:accountId/contacts/export', call: (c) => c.contactExportUrl(A),
+    url: '/api/organizations/org-1/contacts/export',
   },
   channelTestTargets: {
     kind: 'json', route: 'GET /api/organizations/:accountId/channel-tests/targets', call: (c) => c.channelTestTargets(A),
@@ -722,7 +695,7 @@ const table: { [K in Method]: Row<K> } = {
     kind: 'json', route: 'GET /api/organizations/:accountId/chat-threads/:threadId/mode', call: (c) => c.chatThreadModes(A, 'thread-1'),
     sends: { method: 'GET', path: '/api/organizations/org-1/chat-threads/thread-1/mode' }, data: { modes: ['read_only', 'ask', 'unrestricted'] },
   },
-  // What the member is likely to write next, greyed in the composer until they type.
+  // What the person is likely to write next, greyed in the composer until they type.
   chatThreadSuggestion: {
     kind: 'json', route: 'GET /api/organizations/:accountId/chat-threads/:threadId/suggestion', call: (c) => c.chatThreadSuggestion(A, 'thread-1'),
     sends: { method: 'GET', path: '/api/organizations/org-1/chat-threads/thread-1/suggestion' }, data: { runId: 'run-1', text: '送って' },
@@ -809,7 +782,7 @@ const table: { [K in Method]: Row<K> } = {
     sends: { method: 'POST', path: '/api/organizations/org-1/push/devices', body: { json: { endpoint: 'https://push.example.net/1', keys: { p256dh: 'BKey', auth: 'secret' }, label: 'iPhone の Safari' } } },
     data: { subscribed: true },
   },
-  // Reads `endpoint`: only the member's own browser stops being notified.
+  // Reads `endpoint`: only the person's own browser stops being notified.
   removePushDevice: {
     kind: 'json', route: 'DELETE /api/organizations/:accountId/push/devices', call: (c) => c.removePushDevice(A, 'https://push.example.net/1'),
     sends: { method: 'DELETE', path: '/api/organizations/org-1/push/devices', body: { json: { endpoint: 'https://push.example.net/1' } } },
@@ -1099,7 +1072,7 @@ describe('a refusal', () => {
         databaseId: 'database-1',
         bindingName: 'ORG_ORGANIZATION1',
         currentMigration: '9999_future.sql',
-        expectedMigration: '0017_member_portal.sql',
+        expectedMigration: '0068_contacts_only_reached.sql',
         requestId: 'request-1',
       },
     }), { status: 503 }));
@@ -1115,9 +1088,9 @@ describe('a refusal', () => {
       databaseId: 'database-1',
       bindingName: 'ORG_ORGANIZATION1',
       currentMigration: '9999_future.sql',
-      expectedMigration: '0017_member_portal.sql',
+      expectedMigration: '0068_contacts_only_reached.sql',
       requestId: 'request-1',
-      message: 'データベースのマイグレーション状態が不正です（organization: 現在 9999_future.sql / 期待 0017_member_portal.sql、request ID: request-1）。',
+      message: 'データベースのマイグレーション状態が不正です（organization: 現在 9999_future.sql / 期待 0068_contacts_only_reached.sql、request ID: request-1）。',
     });
   });
 });

@@ -331,17 +331,6 @@ export const guestRegistrations = sqliteTable('guest_registrations', {
   index('guest_registrations_source_idx').on(table.eventId, table.sourceMessageId),
 ]);
 
-export const attendance = sqliteTable('attendance', {
-  eventId: text('event_id').notNull().references(() => events.id, { onDelete: 'cascade' }),
-  contactId: text('member_id').notNull().references(() => contacts.id, { onDelete: 'cascade' }),
-  status: text('status', { enum: ['unanswered', 'attending', 'not_attending'] }).notNull().default('unanswered'),
-  comment: text('comment').notNull().default(''),
-  updatedAt: text('updated_at').notNull(),
-}, (table) => [
-  primaryKey({ columns: [table.eventId, table.contactId] }),
-  check('attendance_status_check', sql`${table.status} in ('unanswered', 'attending', 'not_attending')`),
-]);
-
 export const jobs = sqliteTable('jobs', {
   id: text('id').primaryKey(),
   kind: text('kind').notNull(),
@@ -431,52 +420,6 @@ export const automationWarnings = sqliteTable('automation_warnings', {
   index('automation_warnings_source_idx').on(table.sourceMessageId, table.createdAt),
 ]);
 
-/**
- * The Tasks an Account kept in OrangeAgent before they moved to Google Tasks
- * (ADR 0198). Nothing writes a Task here any more; a row is read once, to be
- * copied into Google Tasks, and the table goes when every Account's are.
- */
-export const tasks = sqliteTable('tasks', {
-  id: text('id').primaryKey(),
-  /** The Google Tasks task this row was copied into; null until it is. */
-  googleTaskId: text('google_task_id'),
-  accountId: text('organization_id').notNull(),
-  /** Null for a Task an Account added by hand: nothing it read asked for it. */
-  sourceMessageId: text('source_message_id').references(() => sourceMessages.id),
-  sourceMessageSubject: text('source_message_subject').notNull(),
-  /** The Planned Write that created this Task, so the write is applied once. */
-  plannedWriteId: text('planned_write_id'),
-  /** The secret in this Task's own link; null until the Task is first given one. */
-  linkToken: text('link_token'),
-  scheduledEventId: text('scheduled_event_id').references(() => events.id),
-  scheduledEventTitle: text('scheduled_event_title'),
-  title: text('title').notNull(),
-  /** An Asia/Tokyo date as YYYY-MM-DD, or null for a Task with no deadline. */
-  deadline: text('deadline'),
-  assigneeContactId: text('assignee_member_id').references(() => contacts.id),
-  assigneeName: text('assignee_name').notNull().default('未割り当て'),
-  description: text('description').notNull(),
-  remarks: text('remarks').notNull().default(''),
-  status: text('status', { enum: ['open', 'completed', 'cancelled'] }).notNull().default('open'),
-  /** Kept in step with status until the column is dropped. */
-  completed: integer('completed', { mode: 'boolean' }).notNull().default(false),
-  completedAt: text('completed_at'),
-  /** Who completed the Task: the Account, an Automation, its assignee's Contact Page, or whoever held its link. */
-  completedVia: text('completed_via', { enum: ['account', 'agent', 'contact_page', 'task_link'] }),
-  createdAt: text('created_at').notNull(),
-  updatedAt: text('updated_at').notNull(),
-}, (table) => [
-  check('tasks_completed_via_check', sql`${table.completedVia} IS NULL OR ${table.completedVia} in ('account', 'agent', 'contact_page', 'task_link')`),
-  check('tasks_status_check', sql`${table.status} in ('open', 'completed', 'cancelled')`),
-  check('tasks_completed_check', sql`${table.completed} in (0, 1)`),
-  uniqueIndex('tasks_planned_write_idx').on(table.plannedWriteId),
-  uniqueIndex('tasks_link_token_idx').on(table.linkToken),
-  index('tasks_order_idx').on(table.status, table.deadline),
-  index('tasks_assignee_idx').on(table.assigneeContactId),
-  index('tasks_scheduled_event_idx').on(table.scheduledEventId),
-  index('tasks_updated_idx').on(table.updatedAt),
-]);
-
 export const deliveryArchives = sqliteTable('delivery_archives', {
   id: text('id').primaryKey(),
   objectKey: text('object_key').notNull(),
@@ -485,7 +428,7 @@ export const deliveryArchives = sqliteTable('delivery_archives', {
   createdAt: text('created_at').notNull(),
 });
 
-export const contacts = sqliteTable('members', {
+export const contacts = sqliteTable('contacts', {
   id: text('id').primaryKey(),
   accountId: text('organization_id').notNull(),
   name: text('name').notNull(),
@@ -494,23 +437,11 @@ export const contacts = sqliteTable('members', {
   /** What kind of Contact this is, in the Account's own words. */
   description: text('description').notNull().default(''),
   tags: text('tags').notNull().default('[]'),
-  googleSubject: text('google_subject'),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
 }, (table) => [
-  check('members_state_check', sql`${table.state} in ('active', 'inactive')`),
-  uniqueIndex('members_email_unique').on(table.email).where(sql`${table.email} <> ''`),
-  uniqueIndex('members_google_subject_unique').on(table.googleSubject).where(sql`${table.googleSubject} is not null`),
-]);
-
-export const eventRecipients = sqliteTable('event_recipients', {
-  eventId: text('event_id').notNull().references(() => events.id, { onDelete: 'cascade' }),
-  contactId: text('member_id').notNull().references(() => contacts.id),
-  nameSnapshot: text('name_snapshot').notNull(),
-  emailSnapshot: text('email_snapshot').notNull(),
-  createdAt: text('created_at').notNull(),
-}, (table) => [
-  primaryKey({ columns: [table.eventId, table.contactId] }),
+  check('contacts_state_check', sql`${table.state} in ('active', 'inactive')`),
+  uniqueIndex('contacts_email_unique').on(table.email).where(sql`${table.email} <> ''`),
 ]);
 
 export const lineDestinations = sqliteTable('line_destinations', {
@@ -529,32 +460,13 @@ export const lineDestinations = sqliteTable('line_destinations', {
   uniqueIndex('line_destinations_connection_destination_idx').on(table.connectionId, table.destinationId),
 ]);
 
-export const contactLinkTokens = sqliteTable('member_link_tokens', {
-  token: text('token').primaryKey(),
-  contactId: text('member_id').notNull().references(() => contacts.id, { onDelete: 'cascade' }),
-  expiresAt: text('expires_at').notNull(),
-  usedAt: text('used_at'),
-  createdAt: text('created_at').notNull(),
-});
-
-/** The single-use link that first brings a Contact into the Contact Portal. */
-export const portalInvitations = sqliteTable('portal_invitations', {
-  token: text('token').primaryKey(),
-  contactId: text('member_id').notNull().references(() => contacts.id, { onDelete: 'cascade' }),
-  expiresAt: text('expires_at').notNull(),
-  usedAt: text('used_at'),
-  createdAt: text('created_at').notNull(),
-}, (table) => [
-  index('portal_invitations_member_idx').on(table.contactId, table.usedAt),
-]);
-
-export const contactLineDestinations = sqliteTable('member_line_destinations', {
-  contactId: text('member_id').notNull().references(() => contacts.id, { onDelete: 'cascade' }),
+export const contactLineDestinations = sqliteTable('contact_line_destinations', {
+  contactId: text('contact_id').notNull().references(() => contacts.id, { onDelete: 'cascade' }),
   lineDestinationId: text('line_destination_id').notNull().references(() => lineDestinations.id, { onDelete: 'cascade' }),
   createdAt: text('created_at').notNull(),
 }, (table) => [
   primaryKey({ columns: [table.contactId, table.lineDestinationId] }),
-  uniqueIndex('member_line_destinations_destination_unique').on(table.lineDestinationId),
+  uniqueIndex('contact_line_destinations_destination_unique').on(table.lineDestinationId),
 ]);
 
 export const eventAttachments = sqliteTable('event_attachments', {
@@ -649,7 +561,7 @@ export const chatTurns = sqliteTable('chat_turns', {
   response: text('response'),
   status: text('status', { enum: ['running', 'completed', 'failed'] }).notNull(),
   error: text('error'),
-  /** The Identity of the member who asked, or null for an exchange asked before it was recorded. */
+  /** The Identity of the person who asked, or null for an exchange asked before it was recorded. */
   askedByIdentity: text('asked_by_identity'),
   askedByName: text('asked_by_name').notNull().default(''),
   /** Every tool the answer called, in order, each failed one with why, as JSON. */
@@ -698,7 +610,7 @@ export const chatThreads = sqliteTable('chat_threads', {
   /** The snapshot's projection, as its JSON encoding, at `projectionSequence`; null until an answer first ends. */
   projection: text('projection'),
   projectionSequence: integer('projection_sequence').notNull().default(0),
-  /** The Identity of the member who started it. */
+  /** The Identity of the person who started it. */
   createdByIdentity: text('created_by_identity'),
   createdByName: text('created_by_name').notNull().default(''),
   createdAt: text('created_at').notNull(),
@@ -718,7 +630,7 @@ export const chatEvents = sqliteTable('chat_events', {
   primaryKey({ columns: [table.threadId, table.sequence] }),
 ]);
 
-/** A file an answer of a conversation wrote or handed the member; R2 holds its bytes under `objectKey`. */
+/** A file an answer of a conversation wrote or handed the person; R2 holds its bytes under `objectKey`. */
 export const chatFiles = sqliteTable('chat_files', {
   id: text('id').primaryKey(),
   threadId: text('thread_id').notNull().references(() => chatThreads.id, { onDelete: 'cascade' }),
@@ -729,7 +641,7 @@ export const chatFiles = sqliteTable('chat_files', {
   size: integer('size').notNull(),
   objectKey: text('object_key').notNull(),
   createdAt: text('created_at').notNull(),
-  /** Whether a member sent it with a message (`request`) or an answer wrote or handed it on (`response`). */
+  /** Whether the person sent it with a message (`request`) or an answer wrote or handed it on (`response`). */
   origin: text('origin', { enum: ['response', 'request'] }).notNull().default('response'),
   /** Where it stands among the files of its message. */
   position: integer('position').notNull().default(0),
@@ -746,7 +658,7 @@ export const chatFiles = sqliteTable('chat_files', {
 export const chatThreadModes = sqliteTable('chat_thread_modes', {
   threadId: text('thread_id').primaryKey().references(() => chatThreads.id, { onDelete: 'cascade' }),
   mode: text('mode', { enum: ['read_only', 'ask', 'auto', 'unrestricted'] }).notNull(),
-  /** The Identity of the member who last chose it; null when it was inherited as the conversation began. */
+  /** The Identity of the person who last chose it; null when it was inherited as the conversation began. */
   changedByIdentity: text('changed_by_identity'),
   changedByName: text('changed_by_name').notNull().default(''),
   changedAt: text('changed_at').notNull(),
@@ -784,7 +696,7 @@ export const chatToolAllowances = sqliteTable('chat_tool_allowances', {
 });
 
 /**
- * One browser a member turned Operator Chat's notifications on in: where
+ * One browser the person turned Operator Chat's notifications on in: where
  * its push service takes messages for it, and the keys they are encrypted for.
  */
 export const pushSubscriptions = sqliteTable('push_subscriptions', {
@@ -824,7 +736,7 @@ export const contactLists = sqliteTable('contact_lists', {
   uniqueIndex('contact_lists_name_idx').on(table.name),
 ]);
 
-export const contactListMembers = sqliteTable('contact_list_members', {
+export const contactListEntries = sqliteTable('contact_list_entries', {
   listId: text('list_id').notNull().references(() => contactLists.id, { onDelete: 'cascade' }),
   contactId: text('contact_id').notNull().references(() => contacts.id, { onDelete: 'cascade' }),
 }, (table) => [
@@ -852,13 +764,13 @@ export const accessTokenTools = sqliteTable('access_token_tools', {
 ]);
 
 /**
- * A member's own CLI or agent, acting on the Account as Operator Chat does. It
- * begins as a Login Code shown to a signed-in member and becomes the Token
+ * The person's own CLI or agent, acting on the Account as Operator Chat does. It
+ * begins as a Login Code shown to a signed-in person and becomes the Token
  * when the code is exchanged once; only the hash of each is kept.
  */
 export const operatorTokens = sqliteTable('operator_tokens', {
   id: text('id').primaryKey(),
-  /** The Control Identity whose membership the Token acts under, checked on every call. */
+  /** The Control Identity whose access the Token acts under, checked on every call. */
   identityId: text('identity_id').notNull(),
   /** Null once the code is exchanged, so it is used at most once. */
   codeHash: text('code_hash'),
@@ -867,7 +779,7 @@ export const operatorTokens = sqliteTable('operator_tokens', {
   tokenHash: text('token_hash'),
   expiresAt: text('expires_at'),
   lastUsedAt: text('last_used_at'),
-  /** The OAuth client the member approved, or null for a Token a Login Code was exchanged for. */
+  /** The OAuth client the person approved, or null for a Token a Login Code was exchanged for. */
   clientId: text('client_id'),
   /** The name the client registered under, as the 接続 screen shows it. */
   clientName: text('client_name'),
@@ -938,12 +850,12 @@ export const channelHandles = sqliteTable('channel_handles', {
 ]);
 
 /**
- * One memory of the Account's Memory. This row is the record a member reads
+ * One memory of the Account's Memory. This row is the record the person reads
  * and edits on 記憶; the meaning a search finds it by is kept in Vectorize,
  * under its id, in the Account's namespace.
  */
 /**
- * What a memory was kept from, as it was said: the words a member typed on
+ * What a memory was kept from, as it was said: the words the person typed on
  * 記憶, the text a run passed to `memory.add`, an Operator Chat exchange, or
  * for a memory kept before Episodes, that memory's own words. Never changed
  * once kept (ADR 0197).
@@ -951,8 +863,6 @@ export const channelHandles = sqliteTable('channel_handles', {
 export const memoryEpisodes = sqliteTable('memory_episodes', {
   id: text('id').primaryKey(),
   source: text('source', { enum: ['chat', 'cli', 'person', 'legacy'] }).notNull(),
-  memberIdentity: text('member_identity'),
-  memberName: text('member_name').notNull().default(''),
   conversationId: text('conversation_id').references(() => chatConversations.id, { onDelete: 'set null' }),
   turnId: text('turn_id').references(() => chatTurns.id, { onDelete: 'set null' }),
   content: text('content').notNull(),
@@ -973,21 +883,21 @@ export const memoryEpisodes = sqliteTable('memory_episodes', {
 export const memories = sqliteTable('memories', {
   id: text('id').primaryKey(),
   content: text('content').notNull(),
-  /** Who wrote it: Operator Chat's AI, the AI of a member's own CLI, or a member on 記憶. */
+  /** Who wrote it: Operator Chat's AI, the AI of the person's own CLI, or the person on 記憶. */
   authorKind: text('author_kind', { enum: ['chat', 'cli', 'person'] }).notNull(),
-  /** The member who wrote it, or whose CLI did; empty for Operator Chat's AI. */
+  /** The person who wrote it, or whose CLI did; empty for Operator Chat's AI. */
   authorName: text('author_name').notNull().default(''),
   conversationId: text('conversation_id').references(() => chatConversations.id, { onDelete: 'set null' }),
   turnId: text('turn_id').references(() => chatTurns.id, { onDelete: 'set null' }),
-  /** The member who last changed its words on 記憶, or null when nobody has. */
+  /** The person who last changed its words on 記憶, or null when nobody has. */
   editedBy: text('edited_by'),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
   episodeId: text('episode_id').references(() => memoryEpisodes.id, { onDelete: 'set null' }),
   kind: text('kind', { enum: ['fact', 'preference', 'event', 'instruction', 'task', 'derived'] }).notNull().default('fact'),
-  /** Who said what the memory rests on: a member, an AI, or a tool's output. */
+  /** Who said what the memory rests on: the person, an AI, or a tool's output. */
   speaker: text('speaker', { enum: ['user', 'agent', 'tool'] }).notNull().default('agent'),
-  /** 1 a member said it, 2 an AI confirmed it by acting, 3 an AI proposed it, 4 inferred, 5 read in outside material. */
+  /** 1 the person said it, 2 an AI confirmed it by acting, 3 an AI proposed it, 4 inferred, 5 read in outside material. */
   provenance: integer('provenance').notNull().default(3),
   status: text('status', { enum: ['candidate', 'active', 'superseded', 'rejected', 'forgotten'] }).notNull().default('active'),
   /** Where in its Episode, in UTF-16 offsets, the words it rests on are. */
@@ -1019,7 +929,7 @@ export const memoryTerms = sqliteTable('memory_terms', {
 export const memoryChanges = sqliteTable('memory_changes', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   at: text('at').notNull(),
-  actorKind: text('actor_kind', { enum: ['pipeline', 'member', 'chat', 'cli', 'maintenance'] }).notNull(),
+  actorKind: text('actor_kind', { enum: ['pipeline', 'person', 'chat', 'cli', 'maintenance'] }).notNull(),
   actorName: text('actor_name').notNull().default(''),
   action: text('action').notNull(),
   memoryId: text('memory_id'),

@@ -82,12 +82,6 @@ const Automations = ({ automations }: { automations: readonly AutomationGlance[]
     />;
   })}</List>;
 
-const answers = (event: UpcomingEvent): ReactNode => {
-  const invited = event.attending + event.notAttending + event.unanswered;
-  if (!invited) return null;
-  return event.unanswered ? <Chip tone="warn">未回答 {event.unanswered}</Chip> : <Chip tone="brand">全員回答</Chip>;
-};
-
 const NextEvents = ({ events }: { events: readonly UpcomingEvent[] }) => events.length === 0
   ? <Empty title="これからの予定はありません" />
   : <List>{events.map((event) => <Row
@@ -95,8 +89,7 @@ const NextEvents = ({ events }: { events: readonly UpcomingEvent[] }) => events.
     to={`../events/${encodeURIComponent(event.id)}`}
     leading={<DateBadge value={event.startsAt} />}
     title={event.title}
-    sub={[`${timeLabel(event.startsAt)}〜${timeLabel(event.endsAt)}`, event.location, event.attending ? `出席 ${event.attending}` : ''].filter(Boolean).join(' ・ ')}
-    aside={answers(event)}
+    sub={[`${timeLabel(event.startsAt)}〜${timeLabel(event.endsAt)}`, event.location].filter(Boolean).join(' ・ ')}
   />)}</List>;
 
 /** The Automations, what needs the Account, and what is next. */

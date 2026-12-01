@@ -59,6 +59,7 @@ describe('canonical D1 schemas', () => {
       '0004_single_admin_role.sql',
       '0005_member_logins.sql',
       '0006_account_without_inbox.sql',
+      '0007_no_contact_sign_in.sql',
     ]);
     expect(migrations('organization')).toEqual([
       '0000_initial.sql',
@@ -129,6 +130,7 @@ describe('canonical D1 schemas', () => {
       '0065_runs_browser_time.sql',
       '0066_key_browsers.sql',
       '0067_plain_access_tokens.sql',
+      '0068_contacts_only_reached.sql',
     ]);
   });
 
@@ -148,7 +150,6 @@ describe('canonical D1 schemas', () => {
       'automation_inbox_claims',
       'd1_migrations',
       'identities',
-      'member_logins',
       'oauth_flows',
       'organization_keys',
       'organization_provisionings',

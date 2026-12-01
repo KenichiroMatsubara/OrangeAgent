@@ -4,7 +4,7 @@ import { createBrowserRouter, redirect, type LoaderFunctionArgs, type RouteObjec
 import { api } from './api';
 import { AuthorizeRoute } from './authorize';
 import { Dashboard, forgetOpenedAccount, loadAccount, ScreenError } from './dashboard';
-import { LoadingRoute, ContactPageJoinRoute, ContactPageRoute, NotFoundRoute, OAuthError, RootLayout, RouteError, SetupProgressRoute, SetupRoute } from './routes';
+import { LoadingRoute, NotFoundRoute, OAuthError, RootLayout, RouteError, SetupProgressRoute, SetupRoute } from './routes';
 import * as automation from './screens/automation';
 import * as automations from './screens/automations';
 import * as chat from './screens/chat';
@@ -32,8 +32,6 @@ export const routePaths = {
   setupFailed: '/setup/failed',
   /** Where every screen used to be, below the Account; such a link switches to its owner and opens the same screen. */
   legacyAccount: '/organizations/:accountId/*',
-  portal: '/portal',
-  portalJoin: '/portal/join/:accountId/:token',
   authorize: '/authorize',
 } as const;
 
@@ -60,7 +58,6 @@ export const accountRoutePaths = {
   more: 'more',
   // Retired destinations, kept so an existing link still lands somewhere
   // sensible. Nothing navigates to them on purpose.
-  members: 'members',
   rules: 'rules',
   agentRule: 'rules/agent/:ruleId',
   schemaRule: 'rules/schema/:ruleId',
@@ -82,16 +79,11 @@ const firstAccountUrl = accountUrl('chat');
 const accountScreens = new Set(Object.values(accountRoutePaths).map((path) => path.split('/')[0]));
 const isAccountPath = (pathname: string): boolean => accountScreens.has(pathname.split('/')[1] ?? '');
 const isLegacyAccountPath = (pathname: string): boolean => pathname.startsWith('/organizations/');
-const isPortalJoinPath = (pathname: string): boolean => pathname.startsWith('/portal/join/');
 const isSetupPath = (pathname: string): boolean => pathname === routePaths.setup || pathname === routePaths.setupProvisioning || pathname === routePaths.setupFailed;
 
 export const resolveApplicationRedirect = (pathname: string, state: AppState): string | null => {
-  // A portal invitation is the one entry a Contact has, so it survives every
-  // other redirect: signing in returns them to the same link.
-  if (isPortalJoinPath(pathname)) return null;
   // An app asking to connect waits on its own screen, which signs a person in and returns to it.
   if (pathname === routePaths.authorize) return null;
-  if (state.kind === 'member') return pathname === routePaths.portal ? null : routePaths.portal;
   if (state.kind === 'signed_out') return pathname === routePaths.signedOut ? null : routePaths.signedOut;
   if (state.kind === 'unassigned') return pathname === routePaths.setup ? null : routePaths.setup;
   if (state.kind === 'provisioning') return pathname === routePaths.setupProvisioning ? null : routePaths.setupProvisioning;
@@ -159,8 +151,6 @@ const rootRoute = (client: RouterClient): RouteObject => ({
   errorElement: <RouteError logout={client.logout} />,
   children: [
     { index: true, element: <OAuthError /> },
-    { path: 'portal', loader: stateLoader(client), element: <ContactPageRoute />, errorElement: <RouteError logout={client.logout} /> },
-    { path: 'portal/join/:accountId/:token', loader: stateLoader(client), element: <ContactPageJoinRoute />, errorElement: <RouteError logout={client.logout} /> },
     { path: 'authorize', loader: stateLoader(client), element: <AuthorizeRoute />, errorElement: <RouteError logout={client.logout} /> },
     { path: 'setup', loader: stateLoader(client), element: <SetupRoute />, errorElement: <RouteError logout={client.logout} /> },
     { path: 'setup/provisioning', loader: stateLoader(client), element: <SetupProgressRoute failed={false} />, errorElement: <RouteError logout={client.logout} /> },
@@ -192,7 +182,6 @@ const rootRoute = (client: RouterClient): RouteObject => ({
         screenRoute(accountRoutePaths.operations, operations),
         screenRoute(accountRoutePaths.settings, settings),
         screenRoute(accountRoutePaths.more, more),
-        retired(accountRoutePaths.members, 'contacts'),
         // Every Automation, whatever starts it, and its runs are on 自動化 now.
         retired(accountRoutePaths.rules, 'automations'),
         retired(accountRoutePaths.agentRule, 'automations'),

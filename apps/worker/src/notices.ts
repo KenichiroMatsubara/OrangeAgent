@@ -5,9 +5,9 @@
  * An answer notifies when a call waits for approval, when it asks a question
  * (the chat has no such item yet, so it never does), when it completes, and
  * when it fails; a stopped answer was stopped by someone looking, and says
- * nothing. It notifies the member who started the conversation and every
- * member who sent the answer a message or answered its approval, except a
- * member who has the conversation open and in view on any screen at that
+ * nothing. It notifies the person who started the conversation and every
+ * person who sent the answer a message or answered its approval, except a
+ * person who has the conversation open and in view on any screen at that
  * moment. Each answer sends at most one notification of each kind, and only
  * one that reaches somebody counts: a waiting call nobody was told about
  * because everyone was looking leaves the next one free to tell.
@@ -36,7 +36,7 @@ export interface Notice {
   title: string;
   /** The waiting call's tool in words, for an approval. */
   label?: string;
-  /** The members who sent the answer a message or answered it, besides whoever started the conversation. */
+  /** The people who sent the answer a message or answered it, besides whoever started the conversation. */
   askedBy: readonly string[];
 }
 
@@ -71,14 +71,14 @@ export const shownOf = (notice: Notice): Shown => ({
   tag: `chat-${notice.threadId}`,
 });
 
-/** The members a notice is for: whoever started the conversation and whoever asked, each once. */
+/** The people a notice is for: whoever started the conversation and whoever asked, each once. */
 export const recipientsOf = (starter: string | null, notice: Pick<Notice, 'askedBy'>): string[] =>
   [...new Set([starter, ...notice.askedBy].filter((identity): identity is string => typeof identity === 'string' && identity !== ''))];
 
 export interface NoticePorts {
-  /** The member who started the conversation. */
+  /** The person who started the conversation. */
   starter: () => Promise<string | null>;
-  /** The members who have the conversation open and in view right now. */
+  /** The people who have the conversation open and in view right now. */
   watching: () => ReadonlySet<string>;
   /** Records the notice as sent; false when the answer already sent one of its kind. */
   claim: (notice: Notice) => Promise<boolean>;
@@ -91,11 +91,11 @@ export interface NoticePorts {
 /** Why a notice reached nobody, or how many browsers it was sent to. */
 export type Delivery = { sent: number } | { skipped: 'nobody' | 'watching' | 'sent_before' | 'no_device' };
 
-/** Sends a notice to the browsers of every member it is for who is not looking at the conversation. */
+/** Sends a notice to the browsers of the person it is for who is not looking at the conversation. */
 export const deliverNotice = async (notice: Notice, ports: NoticePorts): Promise<Delivery> => {
   const recipients = recipientsOf(await ports.starter(), notice);
   if (!recipients.length) return { skipped: 'nobody' };
-  // Read as late as possible: a member who opened the conversation meanwhile is not told.
+  // Read as late as possible: the person who opened the conversation meanwhile is not told.
   const watching = ports.watching();
   const away = recipients.filter((identity) => !watching.has(identity));
   if (!away.length) return { skipped: 'watching' };

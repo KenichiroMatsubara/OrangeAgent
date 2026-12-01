@@ -131,7 +131,7 @@ const MemoryExplanation = ({ memory, onClose }: { memory: Memory; onClose: () =>
     {detail
       ? <Deferred value={detail} fallback={<SkeletonRows />}>{(found) => <>
         <Section title="もとのことば" lead={found.episode
-          ? `${memoryEpisodeSource[found.episode.source]}${found.episode.memberName ? `（${found.episode.memberName}）` : ''} ・ ${momentLabel(found.episode.receivedAt)}。${memoryProvenance[found.memory.provenance]}として覚えています。`
+          ? `${memoryEpisodeSource[found.episode.source]}${found.memory.author.name ? `（${found.memory.author.name}）` : ''} ・ ${momentLabel(found.episode.receivedAt)}。${memoryProvenance[found.memory.provenance]}として覚えています。`
           : 'もとのことばは残っていません。'}>
           {found.episode && <Evidence episode={found.episode} />}
         </Section>
@@ -146,7 +146,7 @@ const MemoryExplanation = ({ memory, onClose }: { memory: Memory; onClose: () =>
   </Sheet>;
 };
 
-/** The search a member makes the way an AI does, and what it found. */
+/** The search the person makes the way an AI does, and what it found. */
 const MemorySearchPanel = ({ focus, onEdit, onExplain, onForget, forgetting }: {
   focus: string | null;
   onEdit: (memory: Memory) => void;
@@ -193,7 +193,7 @@ const MemorySearchPanel = ({ focus, onEdit, onExplain, onForget, forgetting }: {
 };
 
 /**
- * The Account's Memory: what Operator Chat's AI, a member's CLI, or a member
+ * The Account's Memory: what Operator Chat's AI, the person's CLI, or the person
  * here chose to keep. Every memory any run recalls is on this screen, where it
  * is searched the way the AI searches it, traced to the words it rests on,
  * corrected, and erased.

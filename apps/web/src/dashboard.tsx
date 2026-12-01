@@ -2,7 +2,7 @@ import { CircleAlert, ShieldCheck } from 'lucide-react';
 import { createContext, useContext } from 'react';
 import { isRouteErrorResponse, Link, Outlet, useLoaderData, useLocation, useNavigation, useRevalidator, useRouteError } from 'react-router-dom';
 
-import type { AccountMembership, AppState, SignedInPerson } from '@mail/domain';
+import type { AccountAccess, AppState, SignedInPerson } from '@mail/domain';
 
 import { api } from './api';
 import { BrandMark } from './brand';
@@ -20,7 +20,7 @@ export type ReadyState = Extract<AppState, { kind: 'ready' }>;
 export interface AccountData {
   state: ReadyState;
   person: SignedInPerson;
-  account: AccountMembership;
+  account: AccountAccess;
 }
 
 /**

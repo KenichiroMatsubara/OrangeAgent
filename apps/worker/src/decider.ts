@@ -9,7 +9,7 @@
  * offered only where the Worker holds `OPENROUTER_API_KEY` (modes.ts).
  */
 
-/** One call the Decider judges, and the member's message it answers. */
+/** One call the Decider judges, and the person's message it answers. */
 export interface Judgement {
   tool: string;
   /** What the tool does, in the words the screen names it by. */
