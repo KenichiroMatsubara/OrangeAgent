@@ -20,7 +20,6 @@ import {
   accountIdentities,
   automationInboxClaims,
   identities,
-  contactLogins,
   accountProvisionings,
   accounts,
   accountSetups,
@@ -100,13 +99,13 @@ const attemptProvision = async (env: Bindings, provisioning: AccountProvisioning
  */
 export const startAccount = async (env: Bindings, session: SessionRow): Promise<void> => {
   const control = controlDatabase(env.CONTROL_DB);
-  const [membership, provisioning] = await Promise.all([
+  const [access, provisioning] = await Promise.all([
     control.select({ accountId: accountIdentities.accountId }).from(accountIdentities)
       .where(and(eq(accountIdentities.identityId, session.identity_id), eq(accountIdentities.state, 'active'))).get(),
     control.select({ accountId: accountProvisionings.accountId }).from(accountProvisionings)
       .where(eq(accountProvisionings.ownerIdentityId, session.identity_id)).get(),
   ]);
-  if (membership || provisioning) throw conflict('このGoogleアカウントは、すでにアカウントを持っています。');
+  if (access || provisioning) throw conflict('このGoogleアカウントは、すでにアカウントを持っています。');
   const accountId = crypto.randomUUID();
   const { bindingName } = await accountDatabaseIdentity({ ownerAddress: session.email, accountId });
   const createdAt = now();
@@ -208,7 +207,7 @@ export const applicationState = async (env: Bindings, signedIn: readonly [Sessio
   const [session] = signedIn;
   const signed = { identity: { email: session.email, displayName: session.display_name }, people: await signedInPeople(env, signedIn) };
   const control = controlDatabase(env.CONTROL_DB);
-  const memberships = await control.select({
+  const entries = await control.select({
     accountId: accountIdentities.accountId,
     name: accounts.name,
     status: accounts.status,
@@ -220,7 +219,7 @@ export const applicationState = async (env: Bindings, signedIn: readonly [Sessio
       eq(accountIdentities.state, 'active'),
       isNotNull(accounts.databaseId),
     )).orderBy(asc(accountIdentities.createdAt)).all();
-  const [owned] = memberships;
+  const [owned] = entries;
   if (owned) {
     const database = await createDatabaseAccess(env).open({
       kind: 'organization',
@@ -237,19 +236,6 @@ export const applicationState = async (env: Bindings, signedIn: readonly [Sessio
       kind: 'ready',
       ...signed,
       account: { accountId: owned.accountId, name: owned.name, status: owned.status },
-    };
-  }
-  const contactLogin = await control.select({
-    accountId: contactLogins.accountId,
-    name: accounts.name,
-  }).from(contactLogins).innerJoin(accounts, eq(accounts.id, contactLogins.accountId))
-    .innerJoin(identities, eq(identities.googleSubject, contactLogins.googleSubject))
-    .where(and(eq(identities.id, session.identity_id), eq(accounts.status, 'active'))).get();
-  if (contactLogin) {
-    return {
-      kind: 'member',
-      ...signed,
-      account: { accountId: contactLogin.accountId, name: contactLogin.name },
     };
   }
   // A setup that waited for a name before migration 0006 holds a mailbox grant nobody will confirm now.

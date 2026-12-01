@@ -1,11 +1,11 @@
 /**
- * The Operator Token: how a member's own CLI or agent acts on an Account as
+ * The Operator Token: how the person's own CLI or agent acts on an Account as
  * Operator Chat does, over the MCP Server, for ninety days.
  *
- * A signed-in member asks the 接続 screen for a Login Code, which lasts ten
+ * A signed-in person asks the 接続 screen for a Login Code, which lasts ten
  * minutes and is exchanged once for the Token. Google sign-in is what admits
- * the member, so the Token is only ever as good as that member's membership:
- * it is checked on every call, and a member who is removed takes their
+ * the person, so the Token is only ever as good as that person's access:
+ * it is checked on every call, and the person who is removed takes their
  * Tokens with them.
  */
 
@@ -37,7 +37,7 @@ export const loginCodeHash = (presented: string): Promise<string> =>
 const later = (at: Date, milliseconds: number): string => new Date(at.getTime() + milliseconds).toISOString();
 
 /**
- * Issues a Login Code for the member asking. Codes nobody exchanged and Tokens
+ * Issues a Login Code for the person asking. Codes nobody exchanged and Tokens
  * that have expired are removed first, since neither can be used again.
  */
 export const issueLoginCode = async (input: { db: AccountDatabase; identityId: string; at: Date }): Promise<{ code: string; expiresAt: string }> => {
@@ -107,8 +107,8 @@ export const recordOperatorTokenUse = async (input: { db: AccountDatabase; token
   await input.db.update(operatorTokens).set({ lastUsedAt: timestamp, updatedAt: timestamp }).where(eq(operatorTokens.id, input.tokenId)).run();
 };
 
-/** Whether the Identity is still an active member of the Account, which every Operator Token is only as good as. */
-export const isActiveMember = async (input: { control: D1Database; accountId: string; identityId: string }): Promise<boolean> => {
+/** Whether the Identity is still an active person of the Account, which every Operator Token is only as good as. */
+export const isActiveIdentity = async (input: { control: D1Database; accountId: string; identityId: string }): Promise<boolean> => {
   const row = await controlDatabase(input.control).select({ state: accountIdentities.state }).from(accountIdentities).where(and(
     eq(accountIdentities.accountId, input.accountId),
     eq(accountIdentities.identityId, input.identityId),
@@ -117,7 +117,7 @@ export const isActiveMember = async (input: { control: D1Database; accountId: st
   return Boolean(row);
 };
 
-/** The Account's unexpired Operator Tokens, newest first, each named by the Google account of the member it acts as and the client that holds it. */
+/** The Account's unexpired Operator Tokens, newest first, each named by the Google account of the person it acts as and the client that holds it. */
 export const listOperatorTokens = async (input: { db: AccountDatabase; control: D1Database; at: Date }): Promise<Array<{
   id: string;
   email: string;
@@ -151,9 +151,9 @@ export const revokeOperatorToken = async (input: { db: AccountDatabase; tokenId:
   await input.db.delete(operatorTokens).where(eq(operatorTokens.id, input.tokenId)).run();
 };
 
-/** The member an Operator Token acts as, as a memory their CLI keeps names them: by name, else by Google account. */
-export const memberName = async (input: { control: D1Database; identityId: string }): Promise<string> => {
+/** The person an Operator Token acts as: the name and Google account their sign-in records. */
+export const personOf = async (input: { control: D1Database; identityId: string }): Promise<{ name: string; email: string } | null> => {
   const row = await controlDatabase(input.control).select({ email: identities.email, displayName: identities.displayName })
     .from(identities).where(eq(identities.id, input.identityId)).get();
-  return row ? row.displayName.trim() || row.email : '';
+  return row ? { name: row.displayName.trim(), email: row.email } : null;
 };

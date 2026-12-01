@@ -15,7 +15,6 @@
 export type ToolName =
   | 'query_scheduled_events'
   | 'query_contacts'
-  | 'query_attendance'
   | 'mail.search'
   | 'mail.read'
   | 'calendar.search'
@@ -135,7 +134,6 @@ const write = (name: ToolName, reachesContacts: boolean, rest: Pick<Tool, 'perfo
 export const TOOLS: readonly Tool[] = [
   read('query_scheduled_events'),
   read('query_contacts'),
-  read('query_attendance'),
   read('mail.search', ['google']),
   read('mail.read', ['google']),
   read('calendar.search', ['google']),
@@ -161,7 +159,7 @@ export const TOOLS: readonly Tool[] = [
   // A Run Token calls nothing but the run's own tools, as the run itself calls
   // them, so issuing one grants no reach a Tool Grant would have to allow (ADR 0199).
   { ...read('run.token', ['run_token']), ungranted: true },
-  // Handing the member a file the answer holds reaches nobody else and changes
+  // Handing the person a file the answer holds reaches nobody else and changes
   // no record of the Account: the file is kept in the conversation beside those
   // Claude wrote, so only a conversation that holds them hands one.
   read('file.hand', ['generated_files']),
@@ -269,7 +267,7 @@ export const AUTOMATION_TOOLS: readonly Tool[] = grantable(automationRun('unatte
 
 /**
  * What a run outside OrangeAgent is when it reaches the MCP Server, an outside
- * agent's Access Token or a member's own CLI with an Operator Token: Operator
+ * agent's Access Token or the person's own CLI with an Operator Token: Operator
  * Chat without what only a run thinking in OrangeAgent can be lent. The files
  * Claude writes in a conversation and a Run Token to answer belong to a run
  * OrangeAgent itself drives; an outside caller writes its own files and thinks
@@ -285,7 +283,7 @@ const OUTSIDE_RUN: Omit<ToolRun, 'grant'> = { ...OPERATOR_CHAT_RUN, holds: OPERA
  */
 export const ACCESS_TOKEN_RUN: Omit<ToolRun, 'grant'> = OUTSIDE_RUN;
 
-/** What a member's own CLI is when it presents an Operator Token: a run outside OrangeAgent with no grant, since it holds the Account's whole set. */
+/** What the person's own CLI is when it presents an Operator Token: a run outside OrangeAgent with no grant, since it holds the Account's whole set. */
 export const OPERATOR_TOKEN_RUN: Omit<ToolRun, 'grant'> = OUTSIDE_RUN;
 
 /**
@@ -328,7 +326,6 @@ export const toolNamed = (name: string): Tool | undefined => TOOLS.find((tool) =
 export const TOOL_LABELS: Readonly<Record<string, string>> ={
   query_scheduled_events: '予定を調べる',
   query_contacts: '連絡先を調べる',
-  query_attendance: '出欠を調べる',
   'tasks.search': 'Google ToDo のタスクを調べる',
   'tasks.create': 'Google ToDo にタスクを登録する',
   'tasks.update': 'Google ToDo のタスクを変える',

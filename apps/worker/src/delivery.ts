@@ -7,7 +7,7 @@
 import { eq } from 'drizzle-orm';
 
 import { accountDatabase } from './storage/database';
-import { deliveries, eventRecipients, contacts } from './storage/account-schema';
+import { deliveries, contacts } from './storage/account-schema';
 
 export interface DeliveryAttempt {
   id: string;
@@ -75,9 +75,9 @@ export const activeContactInvitees = async (database: D1Database): Promise<Event
 };
 
 /**
- * Freezes who one Scheduled Event invited and leaves one independent Delivery
- * Record per invitation, so a later roster change never rewrites the history of
- * an event that already reached its attendees. A withheld invitation is
+ * Leaves one independent Delivery Record per invitation of one Scheduled
+ * Event, so a later change to the Contacts never rewrites the history of an
+ * event that already reached its attendees. A withheld invitation is
  * recorded as `pending` rather than omitted, because the intended effect is
  * what a retry after publication correction has to find.
  */
@@ -89,19 +89,6 @@ export const recordEventInvitations = async (input: {
   outcome: DeliveryAttempt['outcome'];
 }): Promise<DeliveryAttempt[]> => {
   if (!input.invitees.length) return [];
-  const database = accountDatabase(input.database);
-  const createdAt = new Date().toISOString();
-  for (const invitee of input.invitees) {
-    // Only a Contact can answer through the Contact Page, so only a Contact is in the Recipient Snapshot.
-    if (!invitee.contactId) continue;
-    await database.insert(eventRecipients).values({
-      eventId: input.eventId,
-      contactId: invitee.contactId,
-      nameSnapshot: invitee.name,
-      emailSnapshot: invitee.email,
-      createdAt,
-    }).onConflictDoNothing().run();
-  }
   return Promise.all(input.invitees.map((invitee) => recordDeliveryAttempt(input.database, {
     eventId: input.eventId,
     destination: invitee.email,

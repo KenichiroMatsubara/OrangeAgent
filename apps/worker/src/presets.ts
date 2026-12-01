@@ -1,5 +1,5 @@
 import meetingMinutes from '../presets/meeting-minutes.json';
-import membershipAccount from '../presets/membership-organization.json';
+import association from '../presets/association.json';
 import { AUTOMATION_TOOLS, SKILL_NAME_LIMIT, isSkillName, type ExecutionMode, type PresetApplication } from '@mail/domain';
 import { eq } from 'drizzle-orm';
 
@@ -36,7 +36,7 @@ export interface PresetDocument {
   }>;
 }
 
-const catalog: readonly PresetDocument[] = [membershipAccount as PresetDocument, meetingMinutes as PresetDocument];
+const catalog: readonly PresetDocument[] = [association as PresetDocument, meetingMinutes as PresetDocument];
 
 export const availablePresets = (): readonly PresetDocument[] => catalog;
 

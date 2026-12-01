@@ -29,7 +29,7 @@ describe('the files an answer holds', () => {
     expect(held.find('screenshot-1.jpg')?.bytes).toEqual(new TextEncoder().encode('first'));
   });
 
-  it('shows the member a picture the run took the moment it is taken, and no file a tool only read', async () => {
+  it('shows the person a picture the run took the moment it is taken, and no file a tool only read', async () => {
     const shown: string[] = [];
     const held = heldFiles([], async (taken) => { shown.push(taken.filename); });
     const picture = { ...file('screenshot-1.jpg'), shown: true };
@@ -62,7 +62,7 @@ describe('the files an answer holds', () => {
   });
 });
 
-describe('handing the member a file', () => {
+describe('handing the person a file', () => {
   it('keeps a held file as a file of the answer, under the name asked for', async () => {
     const held = heldFiles([file('screenshot-1.jpg', 'jpeg')]);
     const { kept, keep } = keeper();

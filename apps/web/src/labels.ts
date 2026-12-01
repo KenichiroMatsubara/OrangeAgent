@@ -1,4 +1,4 @@
-import type { AiProvider, McpAuthentication, AttendanceStatus, MemoryAuthorKind, MemoryChange, MemoryEpisodeSource, MemoryProvenance, MemoryStatus, AutomationStatus, Contact, ExecutionMode, LineHandleKind, PlannedWriteStatus, RunStatus, RunTrigger, MinutesState, TranscriptState } from '@mail/domain';
+import type { AiProvider, McpAuthentication, MemoryAuthorKind, MemoryChange, MemoryEpisodeSource, MemoryProvenance, MemoryStatus, AutomationStatus, Contact, ExecutionMode, LineHandleKind, PlannedWriteStatus, RunStatus, RunTrigger, MinutesState, TranscriptState } from '@mail/domain';
 import { TOOL_LABELS } from '@mail/domain';
 
 import type { Tone } from './ui/notice';
@@ -89,12 +89,6 @@ export const plannedWriteStatus: Readonly<Record<PlannedWriteStatus, Named>> = {
   expired: { label: '期限切れ', tone: 'muted' },
 };
 
-export const attendance: Readonly<Record<AttendanceStatus, Named>> = {
-  unanswered: { label: '未回答', tone: 'warn' },
-  attending: { label: '出席', tone: 'brand' },
-  not_attending: { label: '欠席', tone: 'muted' },
-};
-
 export const inboxStatus: Readonly<Record<AutomationStatus['status'], Named>> = {
   active: { label: '接続中', tone: 'brand' },
   reauthentication_required: { label: '再接続が必要', tone: 'danger' },
@@ -131,20 +125,19 @@ export const suppressionWindow: Readonly<Record<string, string>> = {
 export const tool: Readonly<Record<string, string>> = TOOL_LABELS;
 
 /** What a granted tool works on, in the order a grant lists them; a tool none of these names is listed last, under その他. */
-export const TOOL_AREAS = ['メール', '予定と出欠', '連絡先とメッセージ', 'Google ToDo', 'Google Drive', 'Google Meet', 'ウェブとブラウザ', 'スキル', '記憶', 'その他'] as const;
+export const TOOL_AREAS = ['メール', '予定', '連絡先とメッセージ', 'Google ToDo', 'Google Drive', 'Google Meet', 'ウェブとブラウザ', 'スキル', '記憶', 'その他'] as const;
 export type ToolArea = typeof TOOL_AREAS[number];
 
 /** Each area by the part of a tool's name before its dot, or by the whole name of a tool that has none. */
 const AREA_OF: Readonly<Record<string, ToolArea>> = {
   mail: 'メール',
-  calendar: '予定と出欠',
-  query_scheduled_events: '予定と出欠',
-  query_attendance: '予定と出欠',
-  create_scheduled_event: '予定と出欠',
-  update_scheduled_event: '予定と出欠',
-  cancel_scheduled_event: '予定と出欠',
-  attach_event_files: '予定と出欠',
-  record_event_response: '予定と出欠',
+  calendar: '予定',
+  query_scheduled_events: '予定',
+  create_scheduled_event: '予定',
+  update_scheduled_event: '予定',
+  cancel_scheduled_event: '予定',
+  attach_event_files: '予定',
+  record_event_response: '予定',
   query_contacts: '連絡先とメッセージ',
   channel: '連絡先とメッセージ',
   reminder: '連絡先とメッセージ',
@@ -178,7 +171,7 @@ export const memoryStatus: Readonly<Record<MemoryStatus, string>> = {
 
 /** Who said what a memory rests on, as 記憶 says it. */
 export const memoryProvenance: Readonly<Record<MemoryProvenance, string>> = {
-  member: '人が言ったこと',
+  person: '人が言ったこと',
   confirmed: 'AI が実行して確かめたこと',
   proposed: 'AI が書いたこと',
   inferred: '推測',
@@ -196,7 +189,7 @@ export const memoryEpisodeSource: Readonly<Record<MemoryEpisodeSource, string>> 
 /** Who changed a memory, as its history says it. */
 export const memoryChangeActor: Readonly<Record<MemoryChange['actor']['kind'], string>> = {
   pipeline: '自動の確認',
-  member: '人',
+  person: '人',
   chat: 'AI（チャット）',
   cli: 'AI（CLI）',
   maintenance: '整理',

@@ -20,7 +20,7 @@ describe('Home screen', () => {
         { kind: 'pending_approval', count: 2, detail: '毎朝のメール処理' },
         { kind: 'unlinked_line', count: 1, detail: '役員グループ' },
       ],
-      upcomingEvents: [eventOverview({ unanswered: 5 })],
+      upcomingEvents: [eventOverview()],
     }));
   });
 
@@ -61,11 +61,11 @@ describe('Home screen', () => {
     expect(await screen.findByText('対応が必要なものはありません')).toBeTruthy();
   });
 
-  it('shows the next events with who has not answered', async () => {
+  it('shows the next events, each linked to its screen', async () => {
     renderScreen('home', home);
 
     const event = await screen.findByRole('link', { name: /秋季総会/u });
-    expect(event.textContent).toContain('未回答 5');
+    expect(event.textContent).toContain('市民会館');
     expect(event.getAttribute('href')).toBe(`/events/event-1`);
   });
 

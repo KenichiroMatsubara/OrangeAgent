@@ -1,7 +1,7 @@
 import { ACCESS_TOKEN_TOOLS, OPERATOR_TOKEN_RUN } from '@mail/domain';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { SERVER_PROTOCOL_VERSIONS, accessTokenRun, grantedServerTools, handleMcpServerRequest, readEra, serveMcpServerRequest, type JsonRpcRequest, type McpServerPrompt } from './mcp-server';
+import { SERVER_PROTOCOL_VERSIONS, accessTokenRun, grantedServerTools, handleMcpServerRequest, mcpToolName, readEra, serveMcpServerRequest, type JsonRpcRequest, type McpServerPrompt } from './mcp-server';
 import type { ChannelPorts } from './sending';
 import { toolHandlers } from './tools';
 import { FileAnswer } from './turns';
@@ -28,7 +28,7 @@ const account = (): TestD1Database => {
   openDatabases.push(database);
   for (const [id, name] of [['contact-1', '田中'], ['contact-9', '佐藤']]) {
     database.execute(
-      `INSERT INTO members (id, organization_id, name, email, state, tags, created_at, updated_at)
+      `INSERT INTO contacts (id, organization_id, name, email, state, tags, created_at, updated_at)
        VALUES (?, 'organization-1', ?, '', 'active', '[]', '2026-08-01T00:00:00.000Z', '2026-08-01T00:00:00.000Z')`,
       id, name,
     );
@@ -76,9 +76,22 @@ describe('OrangeAgent as an MCP Server', () => {
   it('offers every tool an Access Token can be granted, described as every other run is told it', async () => {
     const response = await handleMcpServerRequest(base().input);
 
-    expect(listed(response.result)).toEqual(expect.arrayContaining(ACCESS_TOKEN_TOOLS.map((tool) => tool.name)));
+    expect(listed(response.result)).toEqual(expect.arrayContaining(ACCESS_TOKEN_TOOLS.map((tool) => mcpToolName(tool.name))));
     const tools = (response.result as { tools: Array<{ name: string; inputSchema: { required?: string[] } }> }).tools;
-    expect(tools.find((tool) => tool.name === 'channel.send')?.inputSchema.required).toEqual(['channel', 'text']);
+    expect(tools.find((tool) => tool.name === 'channel_send')?.inputSchema.required).toEqual(['channel', 'text']);
+  });
+
+  it('lists each tool once, by its name with underscores, as clients show it', async () => {
+    const listedNames = listed((await handleMcpServerRequest(base().input)).result);
+    expect(listedNames.every((name) => !name.includes('.'))).toBe(true);
+    expect(new Set(listedNames).size).toBe(listedNames.length);
+  });
+
+  it('tells a client only of the tools it is offered, by their listed names', async () => {
+    const { input } = base({ grant: ['query_contacts'], request: call('initialize', { protocolVersion: '2025-11-25' }) });
+    let told: readonly string[] = [];
+    await handleMcpServerRequest({ ...input, instructions: async (tools) => { told = tools; return ''; } });
+    expect(told).toEqual(['query_contacts', ...SKILL_READS]);
   });
 
   it('lists only the tools the Access Token was granted', async () => {
@@ -90,7 +103,7 @@ describe('OrangeAgent as an MCP Server', () => {
   it('offers the Account’s mailbox, calendar, and Google Tasks when the grant names them, as Operator Chat has them', async () => {
     const response = await handleMcpServerRequest(base({ grant: ['mail.search', 'mail.read', 'mail.send', 'calendar.search', 'tasks.search', 'tasks.create', 'tasks.update', 'query_contacts'] }).input);
 
-    expect(listed(response.result)).toEqual(expect.arrayContaining(['mail.search', 'mail.read', 'mail.send', 'calendar.search', 'tasks.search', 'tasks.create', 'tasks.update', 'query_contacts']));
+    expect(listed(response.result)).toEqual(expect.arrayContaining(['mail_search', 'mail_read', 'mail_send', 'calendar_search', 'tasks_search', 'tasks_create', 'tasks_update', 'query_contacts']));
   });
 
   it('refuses a call to a Task tool the grant does not name', async () => {

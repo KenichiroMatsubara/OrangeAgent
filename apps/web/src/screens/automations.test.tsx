@@ -72,7 +72,7 @@ describe('Automations screen', () => {
       automation(),
     ]);
     vi.mocked(api.skills).mockResolvedValue([skill()]);
-    vi.mocked(api.presets).mockResolvedValue([{ id: 'membership-organization', name: '会員組織', description: '最初の構成です。' }]);
+    vi.mocked(api.presets).mockResolvedValue([{ id: 'association', name: '団体', description: '最初の構成です。' }]);
   });
 
   it('lists every Automation with when it runs and next runs, in Japanese time, and what Skills it runs', async () => {
@@ -119,7 +119,7 @@ describe('Automations screen', () => {
 
     await waitFor(() => expect(api.createAutomation).toHaveBeenCalledWith(ACCOUNT_ID, {
       name: '週次の確認', enabled: false, schedule: 'weekly fri 09:00', executionMode: 'unattended', skillIds: ['prompt-1'], suppressionWindow: 'day', model: null,
-      tools: ['query_scheduled_events', 'query_contacts', 'query_attendance', 'mail.search', 'mail.read', 'calendar.search', 'drive.search', 'drive.read', 'meet.search', 'meet.read', 'tasks.search', 'web.search', 'memory.search', 'channel.send', 'mail.send'],
+      tools: ['query_scheduled_events', 'query_contacts', 'mail.search', 'mail.read', 'calendar.search', 'drive.search', 'drive.read', 'meet.search', 'meet.read', 'tasks.search', 'web.search', 'memory.search', 'channel.send', 'mail.send'],
     }));
     expect(await screen.findByText('別の画面')).toBeTruthy();
   });
@@ -152,7 +152,7 @@ describe('Automations screen', () => {
   });
 
   it('requires an explicit choice before adding a Preset beside existing configuration, and re-reads the list', async () => {
-    vi.mocked(api.applyPreset).mockResolvedValue({ presetId: 'membership-organization', skills: 1, automations: 1 });
+    vi.mocked(api.applyPreset).mockResolvedValue({ presetId: 'association', skills: 1, automations: 1 });
     const user = userEvent.setup();
     renderScreen('automations', automations);
 
@@ -161,20 +161,20 @@ describe('Automations screen', () => {
     await user.click(screen.getByRole('checkbox', { name: 'いまの自動化に加えて、別の写しを足す' }));
     await user.click(apply);
 
-    await waitFor(() => expect(api.applyPreset).toHaveBeenCalledWith(ACCOUNT_ID, 'membership-organization', 'duplicate'));
+    await waitFor(() => expect(api.applyPreset).toHaveBeenCalledWith(ACCOUNT_ID, 'association', 'duplicate'));
     await waitFor(() => expect(api.automations).toHaveBeenCalledTimes(2));
   });
 
   it('applies a Preset at once to an Account with nothing configured', async () => {
     vi.mocked(api.automations).mockResolvedValue([]);
     vi.mocked(api.skills).mockResolvedValue([]);
-    vi.mocked(api.applyPreset).mockResolvedValue({ presetId: 'membership-organization', skills: 1, automations: 1 });
+    vi.mocked(api.applyPreset).mockResolvedValue({ presetId: 'association', skills: 1, automations: 1 });
     const user = userEvent.setup();
     renderScreen('automations', automations);
 
     await user.click(await screen.findByRole('button', { name: '写す' }));
 
-    await waitFor(() => expect(api.applyPreset).toHaveBeenCalledWith(ACCOUNT_ID, 'membership-organization', undefined));
+    await waitFor(() => expect(api.applyPreset).toHaveBeenCalledWith(ACCOUNT_ID, 'association', undefined));
     expect(screen.queryByRole('checkbox', { name: 'いまの自動化に加えて、別の写しを足す' })).toBeNull();
   });
 });

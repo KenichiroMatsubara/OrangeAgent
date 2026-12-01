@@ -7,7 +7,7 @@ import { activeConnection, readConnection, type ConnectionCredential } from '../
 import type { Providers } from '../providers';
 import { conflict, gone, invalid, notFound, Refusal } from '../refusal';
 import { resource } from '../response';
-import { contactLineDestinations, contactLinkTokens, lineDestinations } from '../storage/account-schema';
+import { contactLineDestinations, lineDestinations } from '../storage/account-schema';
 import { accountRoute, created, publicAccount, type RouteResult } from './account';
 import { LINE_DESTINATION_ID_PATTERN } from './contacts';
 
@@ -51,7 +51,7 @@ const lineDestinationDisplayName = async (
   }
 };
 
-/** LINE Destinations: discovered by the webhook, entered by hand, or claimed through a Contact Link. */
+/** LINE Destinations: discovered by the webhook or entered by hand, and tied to a Contact by the Account. */
 export const lineRoutes = (providers: Providers) => {
   const routes = resource();
 
@@ -82,7 +82,7 @@ export const lineRoutes = (providers: Providers) => {
       .leftJoin(contactLineDestinations, eq(contactLineDestinations.lineDestinationId, lineDestinations.id))
       .where(and(eq(lineDestinations.connectionId, connection.id), eq(lineDestinations.destinationId, destinationId)))
       .get();
-    if (existing?.contactId) throw conflict('This LINE ID is already linked to a member.');
+    if (existing?.contactId) throw conflict('This LINE ID is already linked to a Contact.');
     const timestamp = now();
     const view = {
       destinationId: displayLineDestinationId(destinationId),
@@ -112,7 +112,7 @@ export const lineRoutes = (providers: Providers) => {
       .leftJoin(contactLineDestinations, eq(contactLineDestinations.lineDestinationId, lineDestinations.id))
       .where(eq(lineDestinations.id, lineDestinationId)).get();
     if (!existing) throw notFound('LINE Destination was not found.');
-    if (existing.contactId) throw conflict('Unlink this LINE Destination from its member before removing it.');
+    if (existing.contactId) throw conflict('Unlink this LINE Destination from its Contact before removing it.');
     await db.delete(lineDestinations).where(eq(lineDestinations.id, lineDestinationId)).run();
     return { id: lineDestinationId, removed: true };
   }));
@@ -148,33 +148,6 @@ export const lineRoutes = (providers: Providers) => {
     }));
     context.executionCtx.waitUntil(persistence);
     return context.json({ data: { discovered: destinations.length } });
-  });
-
-  routes.post('/public/organizations/:accountId/line-links/:token', async (context) => {
-    const account = await publicAccount(context.env, context.req.param('accountId'), 'Contact Link');
-    const input = await context.req.json<{ destinationId?: string }>();
-    const destinationId = input.destinationId?.trim() ?? '';
-    if (!destinationId) throw invalid('A discovered LINE Destination is required.');
-    const token = context.req.param('token');
-    const link = await account.db.select({ contactId: contactLinkTokens.contactId }).from(contactLinkTokens).where(and(
-      eq(contactLinkTokens.token, token),
-      isNull(contactLinkTokens.usedAt),
-      gt(contactLinkTokens.expiresAt, now()),
-    )).get();
-    if (!link) throw gone('Contact Link has expired or was already used.');
-    const destination = await account.db.select({ id: lineDestinations.id }).from(lineDestinations).where(and(
-      eq(lineDestinations.destinationId, destinationId),
-      eq(lineDestinations.status, 'discovered'),
-    )).limit(1).get();
-    if (!destination) throw notFound('LINE Destination was not found.');
-    const timestamp = now();
-    await account.db.insert(contactLineDestinations).values({ contactId: link.contactId, lineDestinationId: destination.id, createdAt: timestamp })
-      .onConflictDoNothing().run();
-    const consumed = await account.db.update(contactLinkTokens).set({ usedAt: timestamp })
-      .where(and(eq(contactLinkTokens.token, token), isNull(contactLinkTokens.usedAt)))
-      .returning({ token: contactLinkTokens.token }).get();
-    if (!consumed) throw gone('Contact Link was already used.');
-    return context.json({ data: { contactId: link.contactId, destinationId: displayLineDestinationId(destinationId) } });
   });
 
   return routes;

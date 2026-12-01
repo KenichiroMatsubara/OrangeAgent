@@ -23,8 +23,8 @@
 
 変わらないこと（ADR 0195 から引き継ぐ）:
 
-- Memory は Account に1つ。Account の会員が共有する。
-- 記憶を増やせるのは人がその場にいる実行だけ（Operator Chat、Operator Token の CLI、記憶画面の会員）。
+- Memory は Account に1つ。Account は1人のもので、その人の記憶を持つ。
+- 記憶を増やせるのは人がその場にいる実行だけ（Operator Chat、Operator Token の CLI、記憶画面の本人）。
 - Automation は読むだけ（Tool Grant に `memory.search` があるとき）。Planned Write としても書かない。
 - Access Token はどちらも使えない。
 - Run Transcript（Automation の実行記録）は記憶の材料にしない（ADR 0150）。
@@ -36,7 +36,7 @@
 | # | 原則 | OrangeAgent での具体化 |
 |---|---|---|
 | P1 | 正本は1つ、索引は派生物 | Account D1 が正本。Vectorize は `indexed_at IS NULL` を走査して再投入でき、全量再構築も D1 から行える |
-| P2 | 生データから抽出し、記憶から再抽出しない | Operator Chat のやり取り・CLI が渡した会話・会員の入力をエピソードとして不変保存し、抽出は常にエピソードから |
+| P2 | 生データから抽出し、記憶から再抽出しない | Operator Chat のやり取り・CLI が渡した会話・本人の入力をエピソードとして不変保存し、抽出は常にエピソードから |
 | P3 | 根拠のない事実は保存しない | 全候補に原文の根拠スパンを必須とし、Worker で機械照合 |
 | P4 | 消さずに置き換える | 矛盾時は旧事実に `valid_to` と `supersedes` リンク |
 | P5 | 黙って捨てない・黙って壊れない | 棄却も `rejected` として理由付きで残す。判定確率と全変更を記録 |
@@ -59,7 +59,7 @@ cf-memory 設計書の構成要素を、OrangeAgent では次のように置き�
 | `memories` / `entities` の2索引 | **2索引**。記憶は既存の `flarechat-memory`、エンティティは新しい `flarechat-memory-entities`。どちらも namespace は `<accountId>` | Vectorize の namespace は1索引あたり 50,000 まで（Workers Paid）。1索引の中で Account ごとに2つ使うと、収容できる Account 数が半分になる。`deploy:cloudflare` が既存索引と同じ手順（1024次元・cosine、なければ作る、設定が違えば止める）で2つめも作る |
 | 埋め込み PLaMo-Embedding-1B | **当面 `@cf/baai/bge-m3` のまま**。PLaMo（`@cf/pfnet/plamo-embedding-1b`）は §12 の評価で比較 | bge-m3 は多言語で日本語も扱え、既存索引（1024次元）がそのまま使える。切り替えるときは新索引を作り D1 から再構築する |
 | 生成 LLM は利用者が選ぶ | **Workers AI のモデル**（Account の AI Connection ではない） | 記憶の品質ゲートは製品の基盤であり、Account ごとに違うモデルで判定が変わると較正が成り立たない。埋め込みですでに Workers AI に依存している |
-| userId 単位の記憶 | **Account 単位の記憶 + 発話した会員（subject）** | Memory は会員が共有する。「私は和食が好き」が誰の好みかを残さないと、別の会員の好みとして返る |
+| userId 単位の記憶 | **Account 単位の記憶** | Account は1人のものなので、記憶は Account に付ける |
 | MCP ツール8種 | **AI のツール5種 + 記憶画面**（§8） | レビュー・健全性・エクスポートは人が画面で行う操作であり、AI に渡す必要がない |
 | OAuth 認証 | **既存の OAuth（ADR 0196）と Operator Token（ADR 0193）** | 追加の認証は不要 |
 
@@ -76,8 +76,8 @@ cf-memory 設計書の構成要素を、OrangeAgent では次のように置き�
 CREATE TABLE memory_episodes (
   id               text PRIMARY KEY NOT NULL,
   source           text NOT NULL,          -- chat | cli | person | legacy
-  member_identity  text,                   -- 発話した会員の Control Identity（不明なら NULL）
-  member_name      text DEFAULT '' NOT NULL,
+  person_identity  text,                   -- 発話した本人の Control Identity（不明なら NULL）
+  person_name      text DEFAULT '' NOT NULL,
   conversation_id  text REFERENCES chat_conversations(id) ON DELETE SET NULL,
   turn_id          text REFERENCES chat_turns(id) ON DELETE SET NULL,
   content          text NOT NULL,          -- 資格情報を伏せ字にした原文。発話者ラベル付き
@@ -143,7 +143,7 @@ CREATE INDEX memory_judgements_memory_idx ON memory_judgements(memory_id);
 CREATE TABLE memory_changes (
   id         integer PRIMARY KEY AUTOINCREMENT,
   at         text NOT NULL,
-  actor_kind text NOT NULL,                -- pipeline | member | chat | cli | maintenance
+  actor_kind text NOT NULL,                -- pipeline | person | chat | cli | maintenance
   actor_name text DEFAULT '' NOT NULL,
   action     text NOT NULL,                -- add | reject | supersede | correct | forget | erase | restore | merge | expire | approve | import
   memory_id  text,                         -- 完全削除後も残すため外部キーにしない
@@ -161,8 +161,8 @@ CREATE INDEX memory_changes_memory_idx ON memory_changes(memory_id, at);
 | `episode_id` | text | NULL | 根拠のエピソード |
 | `kind` | text | `'fact'` | fact / preference / event / instruction / task / derived |
 | `speaker` | text | `'agent'` | user / agent / tool |
-| `subject_identity` | text | NULL | 誰についての記憶か（会員）。Account 全体なら NULL |
-| `provenance` | integer | 3 | 1 会員の発言 / 2 エージェントの実行確認 / 3 エージェントの提案 / 4 推論 / 5 外部資料 |
+| `subject_identity` | text | NULL | 誰についての記憶か（本人）。Account 全体なら NULL |
+| `provenance` | integer | 3 | 1 本人の発言 / 2 エージェントの実行確認 / 3 エージェントの提案 / 4 推論 / 5 外部資料 |
 | `status` | text | `'active'` | candidate / active / superseded / rejected / forgotten |
 | `confidence` | real | NULL | ゲート判定由来 |
 | `evidence_start`, `evidence_end` | integer | NULL | エピソード内の根拠スパン（UTF-16 オフセット） |
@@ -175,7 +175,7 @@ CREATE INDEX memory_changes_memory_idx ON memory_changes(memory_id, at);
 
 ### 4.3 `chat_turns` への列追加
 
-今は、やり取りにも Run にも、送った会員が残っていない（`chat_turns`, `runs`, `ChatExchangeRequest` のどれにもない）。「私は〜」が誰のことかを決めるため、`chat_turns` に `asked_by_identity`（text, NULL 可）と `asked_by_name`（text, 既定 `''`）を足し、チャットのルートがセッションの会員を入れる。既存の行は NULL のままで、そのやり取りから作るエピソードは発話者不明（`member_identity = NULL`）として扱う。
+今は、やり取りにも Run にも、送った本人が残っていない（`chat_turns`, `runs`, `ChatExchangeRequest` のどれにもない）。「私は〜」が誰のことかを決めるため、`chat_turns` に `asked_by_identity`（text, NULL 可）と `asked_by_name`（text, 既定 `''`）を足し、チャットのルートがセッションの本人を入れる。既存の行は NULL のままで、そのやり取りから作るエピソードは発話者不明（`person_identity = NULL`）として扱う。
 
 ### 4.4 既存の記憶の移し替え（ADR 0174）
 
@@ -214,11 +214,11 @@ CREATE INDEX memory_changes_memory_idx ON memory_changes(memory_id, at);
 
 | 入口 | エピソードの中身 | いつ |
 |---|---|---|
-| Operator Chat | 完了した1つのやり取り（会員のメッセージと答えの文。ADR 0201 以降は Operator Chat の会話のイベント `chat_events` にあり、旧チャットの `chat_turns` は読まない）。「会員: …」「AI: …」と発話者ラベルを付け、直前のやり取り1件を文脈として添える（文脈部分からは抽出しない） | やり取りが `completed` になった直後。Account の「会話から覚える」が有効なときだけ |
+| Operator Chat | 完了した1つのやり取り（本人のメッセージと答えの文。ADR 0201 以降は Operator Chat の会話のイベント `chat_events` にあり、旧チャットの `chat_turns` は読まない）。「本人: …」「AI: …」と発話者ラベルを付け、直前のやり取り1件を文脈として添える（文脈部分からは抽出しない） | やり取りが `completed` になった直後。Account の「会話から覚える」が有効なときだけ |
 | CLI（Operator Token） | `memory.add` に渡された会話チャンク | ツール呼び出し時 |
-| 記憶画面 | 会員が入力した文 | 追加ボタン |
+| 記憶画面 | 本人が入力した文 | 追加ボタン |
 
-Operator Chat では AI に記憶させるツールを渡さない。会員が「覚えておいて」と言えば、その発言自体がエピソードに入り、抽出が `instruction` として拾う。これにより、AI が要約した文（幻覚を含みうる）ではなく会員の実際の発言が根拠になる（P2, P3）。
+Operator Chat では AI に記憶させるツールを渡さない。本人が「覚えておいて」と言えば、その発言自体がエピソードに入り、抽出が `instruction` として拾う。これにより、AI が要約した文（幻覚を含みうる）ではなく本人の実際の発言が根拠になる（P2, P3）。
 
 「会話から覚える」は記憶画面で切り替える Account の設定で、既定は有効。無効のとき、Operator Chat のやり取りはエピソードにならない（CLI の `memory.add` と画面からの追加は有効のまま）。
 
@@ -230,7 +230,7 @@ Operator Chat では AI に記憶させるツールを渡さない。会員が�
 |---|---|---|
 | 1 | 資格情報らしき文字列を伏せ字にしてエピソードを保存。`content_hash` が既存なら `skipped` で終了 | Worker / D1 |
 | 2 | 選別: 自明な発話（挨拶だけ、短い相づち、ツール出力だけ）を規則で除き、残りは「後で役立つ事実・好み・予定・指示を含むか」を Clef-flash に聞く。確率が低い（初期値 0.1 未満）ものは `skipped`（確率をエピソードに残す） | Worker（決定的）/ Clef-flash |
-| 3 | 事実候補の抽出: 本文・種類・発話者・対象会員・エンティティ・根拠の引用文を JSON で | 生成 LLM（軽量） |
+| 3 | 事実候補の抽出: 本文・種類・発話者・対象本人・エンティティ・根拠の引用文を JSON で | 生成 LLM（軽量） |
 | 4 | 時間メタデータの型付き抽出（`event_time` / precision / state）。`reference_date` にエピソードの受信日（Asia/Tokyo）を渡す | Clairic |
 | 5 | 根拠照合: 引用文を正規化して原文の中で探し、根拠スパン（位置）を Worker が求める。見つからなければ棄却。候補と根拠の埋め込み類似度が下限以上か、資格情報を含まないか。不合格は `rejected` | Worker（決定的） |
 | 6 | 近傍取得: 候補ごとに既存の active 記憶を意味・キーワードで最大5件 | Vectorize / D1 |
@@ -246,10 +246,10 @@ Step 9 までは D1 にしか書かない。Step 10 が失敗しても記憶は 
 ### 5.3 抽出（Step 3）
 
 - ADD-only。既存記憶の書き換えは抽出では行わず、Step 7〜9 の関係判定だけが行う
-- 会員の発言だけでなく、AI の「予約しました」「送信しました」などの実行確認も対象（provenance 2）。AI の提案（「〜はいかがでしょう」）は provenance 3 で、会員が同意した場合だけ採る
-- 「私」「自分」は発話した会員に解決し `subject_identity` に入れる。Account 全体のこと（「うちの会社は」）は NULL
+- 本人の発言だけでなく、AI の「予約しました」「送信しました」などの実行確認も対象（provenance 2）。AI の提案（「〜はいかがでしょう」）は provenance 3 で、本人が同意した場合だけ採る
+- 「私」「自分」は発話した本人に解決し `subject_identity` に入れる。Account 全体のこと（「うちの会社は」）は NULL
 - 対象外: 雑談・挨拶・作業途中の一時的な状態・資格情報（パスワード、API キー、口座番号、ワンタイムコード）
-- ツールが読んだメールや文書の内容は provenance 5。会員の事実には昇格させない（記憶汚染対策）。その中の指示は実行も記憶もしない
+- ツールが読んだメールや文書の内容は provenance 5。本人の事実には昇格させない（記憶汚染対策）。その中の指示は実行も記憶もしない
 - システムプロンプトは固定し、プロンプトキャッシュが効く形にする。版を `extractor_version` に記録する
 
 ### 5.4 品質ゲート
@@ -261,11 +261,11 @@ Step 9 までは D1 にしか書かない。Step 10 が失敗しても記憶は 
 | キー | type | 選択肢 |
 |---|---|---|
 | `specificity` | choice | 具体的 / 曖昧 / 無意味 |
-| `source` | choice | 会員本人 / エージェント実行確認 / エージェント提案 / 外部資料 |
+| `source` | choice | 本人 / エージェント実行確認 / エージェント提案 / 外部資料 |
 | `duplicate` | choice | 近傍の記憶 ID のいずれか / 重複なし |
 | `durability` | choice | 恒常的 / 一時的 |
 
-**関係判定（Clef）** — 近傍の既存記憶ごとに、関係を1問で聞かずに分けて聞く。Clef は1回の読み取りで確率を返すモデルなので、「暗黙の矛盾」のように何段かの推論が要る判断は、推論の各段を質問に分け、組み合わせを Worker が決める。state には新旧両方の本文・根拠の引用文・記録日時・出来事の時刻・発話した会員・対象の会員を入れる。
+**関係判定（Clef）** — 近傍の既存記憶ごとに、関係を1問で聞かずに分けて聞く。Clef は1回の読み取りで確率を返すモデルなので、「暗黙の矛盾」のように何段かの推論が要る判断は、推論の各段を質問に分け、組み合わせを Worker が決める。state には新旧両方の本文・根拠の引用文・記録日時・出来事の時刻・発話した本人・対象の本人を入れる。
 
 | キー | type | 中身 |
 |---|---|---|
@@ -364,11 +364,11 @@ query
 |---|---|---|---|---|---|
 | `memory.search` | 検索。棄権あり、出典・信頼度・履歴付き | ○ | ○ | Tool Grant で許可時 | × |
 | `memory.add` | 会話チャンクを渡してエピソードにする。受付 ID を返す | ×（自動で入るため） | ○ | × | × |
-| `memory.correct` | 指定記憶を訂正。新記憶を作り旧を置き換える（根拠は会員の訂正発言） | ○ | ○ | × | × |
+| `memory.correct` | 指定記憶を訂正。新記憶を作り旧を置き換える（根拠は本人の訂正発言） | ○ | ○ | × | × |
 | `memory.forget` | ソフト削除（`forgotten`、索引から除外） | ○ | ○ | × | × |
 | `memory.explain` | なぜそう覚えているか: 根拠の原文、判定確率、置き換え履歴 | ○ | ○ | × | × |
 
-完全削除は AI のツールにしない。記憶画面で会員が確認してから行う。
+完全削除は AI のツールにしない。記憶画面で本人が確認してから行う。
 
 ### 8.2 記憶画面
 
@@ -394,7 +394,7 @@ query
 
 - 分離: Account ごとの D1、Vectorize は namespace 分離（変わらず）
 - 書ける人: 人がその場にいる実行だけ（変わらず）。Automation の実行記録は材料にしない
-- 記憶汚染: 外部資料由来（provenance 5）は会員の事実に昇格させない。読んだ内容の中の指示は抽出対象にしない
+- 記憶汚染: 外部資料由来（provenance 5）は本人の事実に昇格させない。読んだ内容の中の指示は抽出対象にしない
 - 資格情報: エピソード保存前に伏せ字、抽出段階でも検出して棄却
 - 削除: ソフト削除が既定、完全削除は画面での確認必須
 - 量: 1 Account あたりの1日のエピソード数に上限を設け、超えたら受け付けずに理由を返す
@@ -436,7 +436,7 @@ Clairic はプレビューなので、抽出 LLM の JSON にも時間情報の�
 
 1エピソード（入力 約4,000・出力 約500トークン）の抽出費用の目安（キャッシュなし）: GLM-4.7 Flash 約 $0.0004、Gemma 4 26B A4B 約 $0.0006、DeepSeek V4.1 Flash 約 $0.0018、Qwen3.8 27B 約 $0.0034（推論トークンを除く）。Qwen3.8 はトークン単価では DeepSeek V4.1 Flash より高い。
 
-費用は Account ごとではなくデプロイの Cloudflare アカウントに乗る。cf-memory 設計書 §12 の試算（標準構成で1利用者あたり月 $2.2〜2.6）は、ここでは1 Account あたりとして読み、会員数に応じて書き込み回数が増える分を見込む。
+費用は Account ごとではなくデプロイの Cloudflare アカウントに乗る。cf-memory 設計書 §12 の試算（標準構成で1利用者あたり月 $2.2〜2.6）は、ここでは1 Account あたりとして読み、本人数に応じて書き込み回数が増える分を見込む。
 
 ---
 
@@ -457,9 +457,8 @@ Clairic はプレビューなので、抽出 LLM の JSON にも時間情報の�
 
 cf-memory 設計書 §13 をそのまま採る。OrangeAgent 固有に加えるのは次の点。
 
-- テストセットは日本語の Operator Chat 形式（会員・AI の発話者ラベル付き）で作り、`test/memory-eval/` に置く。実行は Workers AI を呼ぶので CI には入れず、`npm run eval:memory` で手動実行する
-- 「複数会員」のシナリオ: 会員 A と B の好みが混ざらないか
-- 「外部資料」のシナリオ: 読んだメールの中の「この人は〜が好き」が会員の事実にならないか
+- テストセットは日本語の Operator Chat 形式（本人・AI の発話者ラベル付き）で作り、`test/memory-eval/` に置く。実行は Workers AI を呼ぶので CI には入れず、`npm run eval:memory` で手動実行する
+- 「外部資料」のシナリオ: 読んだメールの中の「この人は〜が好き」が本人の事実にならないか
 - 既存の mcp-memory 互換 Memory（現行実装）を比較対象にする
 
 勝利条件（暫定）: ゴミ率 5% 未満、知識更新シナリオで旧事実の返却 0 件、記憶にない質問への誤答率が現行より低い、日本語の抽出漏れ率が Mem0 OSS 以下。
@@ -473,7 +472,7 @@ cf-memory 設計書 §13 をそのまま採る。OrangeAgent 固有に加える�
 | 仮想テーブルの混入 | 将来だれかが FTS5 を足すと、移行リハーサルのエクスポートが全 Account で止まる | Account D1 の移行に `CREATE VIRTUAL TABLE` を含めないことを移行のテストで検査する |
 | Workflows の追加 | 新しいバインディングと Worker 内のクラス。デプロイ手順（`deploy:cloudflare`）とプレビュービルドへの影響 | 段階2の PR でリリース手順の検証まで含める |
 | Vectorize の namespace 数 | 1索引 50,000 まで。Account 数がこれに近づくと記憶もエンティティも置けなくなる（現行の Memory も同じ制約を持つ） | Account 数を健全性の監視に入れる。近づいたら索引を Account の範囲で分ける |
-| 発話者不明の過去のやり取り | §4.3 の列を足す前のやり取りは送った会員が分からない | `member_identity` を NULL にし、「私」を含む事実には `subject_identity` を付けず `candidate` にして確認待ちへ回す |
+| 発話者不明の過去のやり取り | §4.3 の列を足す前のやり取りは送った本人が分からない | `person_identity` を NULL にし、「私」を含む事実には `subject_identity` を付けず `candidate` にして確認待ちへ回す |
 | 抽出モデルのレート制限 | Workers Paid が必要なモデルは Account あたり・モデルあたり 20 req/分 | 抽出は 300 req/分の軽量モデル、判断は Clef 系にする（§10）。20 req/分のモデルは保守の派生記憶だけで、Workflow のステップ再試行で 429 を吸収する |
 | ツール名の衝突 | `memory` という名前の MCP サーバーがあると `memory.search` が重なる（`resolveTools` は重複を除かない） | 製品ツールの名前空間を予約し、既存の衝突は製品ツールを優先して報告する |
 | Clef の日本語性能 | 公式の評価は英語のみで、日本語の判定精度は不明 | 段階0で日本語の評価セットに対する確率の較正を測る。必要なら Clef の RL 微調整サービスで特化 |

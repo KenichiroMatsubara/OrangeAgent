@@ -30,7 +30,7 @@ const answer = (content: string): ModelCompletion => ({ model: 'test-model', con
  */
 const seedTimedAutomation = (overrides: { enabled?: boolean; nextRunAt?: string; window?: string; executionMode?: string; tools?: string[] } = {}): void => {
   const account = fixture!.account;
-  const tools = overrides.tools ?? ['query_attendance', 'channel.send'];
+  const tools = overrides.tools ?? ['query_contacts', 'channel.send'];
   seedContact(account, { id: 'contact-1', name: '田中', email: 'tanaka@example.com', lineDestinationId: 'line-user-1' });
   account.execute(
     `INSERT INTO skills (id, account_id, name, description, instructions, revision, created_at, updated_at)
@@ -173,28 +173,7 @@ describe('a Trigger Time', () => {
       .toEqual([{ listId: own?.id, title: '会費を払う', notes: '口座へ振り込む', due: '2026-08-31T00:00:00.000Z' }]);
     expect(providers.ai.requests.at(-1)?.messages.at(-1)?.content).toContain('suppressed');
     // OrangeAgent keeps no copy of a Task.
-    expect(fixture.account.rows('SELECT id FROM tasks')).toEqual([]);
-  });
-
-  it('copies the Tasks the Account kept in OrangeAgent into Google Tasks once its grant reaches them, with no Automation due, and leaves them until then', async () => {
-    fixture = await createAutomationTestApp({ ai: true });
-    fixture.account.execute(
-      `INSERT INTO tasks (id, organization_id, source_message_subject, title, deadline, assignee_name, description, created_at, updated_at)
-       VALUES ('task-1', 'organization-1', '', '会費を払う', '2026-08-31', '田中', '', '2026-07-25', '2026-07-25')`,
-    );
-    const providers = memoryProviders();
-
-    await runDueAutomations(fixture.environment, AT, providers);
-    expect(providers.google.tasks.held).toEqual([]);
-    expect(fixture.account.row('SELECT google_task_id FROM tasks')).toEqual({ google_task_id: null });
-
-    fixture.account.execute('UPDATE google_connections SET granted_scopes = ?', JSON.stringify(['https://www.googleapis.com/auth/tasks']));
-    await runDueAutomations(fixture.environment, AT, providers);
-    await runDueAutomations(fixture.environment, AT, providers);
-
-    expect(providers.google.tasks.held.map(({ title, notes, due }) => ({ title, notes, due })))
-      .toEqual([{ title: '会費を払う', notes: '担当: 田中', due: '2026-08-31T00:00:00.000Z' }]);
-    expect(fixture.account.row('SELECT google_task_id FROM tasks')).toEqual({ google_task_id: providers.google.tasks.held[0]?.id });
+    expect(fixture.account.rows("SELECT name FROM sqlite_master WHERE name = 'tasks'")).toEqual([]);
   });
 
   it('fails a send to a Contact the Account does not hold when it is applied, sending nothing', async () => {
@@ -232,7 +211,7 @@ describe('a Trigger Time', () => {
     seedTimedAutomation();
     const providers = providersAnswering({
       model: 'test-model', content: '', usage,
-      toolCalls: Array.from({ length: 500 }, (_, index) => ({ id: `call-${index}`, name: 'query_attendance', arguments: '{}' })),
+      toolCalls: Array.from({ length: 500 }, (_, index) => ({ id: `call-${index}`, name: 'query_contacts', arguments: '{}' })),
     }, { model: 'test-model', content: 'done', usage, toolCalls: [] });
 
     await runDueAutomations(fixture.environment, AT, providers);

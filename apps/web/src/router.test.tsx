@@ -7,7 +7,7 @@ import type { AppState } from '@mail/domain';
 
 import { ApiError } from './api';
 import { createAppRoutes, accountRoutePaths, resolveApplicationRedirect, routePaths } from './router';
-import { logoutFromRouteError, ContactPageView, scrollKey } from './routes';
+import { logoutFromRouteError, scrollKey } from './routes';
 import { pendingKey } from './pending';
 
 describe('application routes', () => {
@@ -18,8 +18,6 @@ describe('application routes', () => {
       setupProvisioning: '/setup/provisioning',
       setupFailed: '/setup/failed',
       legacyAccount: '/organizations/:accountId/*',
-      portal: '/portal',
-      portalJoin: '/portal/join/:accountId/:token',
       authorize: '/authorize',
     });
     expect(accountRoutePaths).toEqual({
@@ -44,7 +42,6 @@ describe('application routes', () => {
       more: 'more',
       // Retired destinations keep redirecting so existing links still land
       // somewhere sensible.
-      members: 'members',
       rules: 'rules',
       agentRule: 'rules/agent/:ruleId',
       schemaRule: 'rules/schema/:ruleId',
@@ -154,7 +151,7 @@ describe('application routes', () => {
     }
   });
 
-  it('opens the member roster as a durable deep link', async () => {
+  it('opens the contact roster as a durable deep link', async () => {
     const ready = {
       kind: 'ready',
       identity: { email: 'owner@example.com', displayName: 'Owner' },
@@ -261,7 +258,7 @@ describe('application routes', () => {
             code: 'schema_not_ready',
             databaseKind: 'organization',
             currentMigration: '9999_future.sql',
-            expectedMigration: '0017_member_portal.sql',
+            expectedMigration: '0068_contacts_only_reached.sql',
             requestId: 'request-1',
           }, 503),
         },
@@ -272,7 +269,7 @@ describe('application routes', () => {
 
     expect(markup).toContain('再試行');
     expect(markup).toContain('9999_future.sql');
-    expect(markup).toContain('0017_member_portal.sql');
+    expect(markup).toContain('0068_contacts_only_reached.sql');
     expect(markup.indexOf('再試行')).toBeLessThan(markup.indexOf('ログアウト'));
   });
 
@@ -284,78 +281,6 @@ describe('application routes', () => {
 
     expect(logout).toHaveBeenCalledOnce();
     expect(navigate).toHaveBeenCalledWith('/', { replace: true });
-  });
-
-  it('sends a Contact to the Portal and keeps them off the management GUI', () => {
-    const contact = {
-      kind: 'member',
-      identity: { email: 'hanako@example.com', displayName: '山田花子' },
-      account: { accountId: 'org-1', name: 'Example' },
-    } as AppState;
-
-    expect(resolveApplicationRedirect('/portal', contact)).toBeNull();
-    expect(resolveApplicationRedirect('/', contact)).toBe('/portal');
-    expect(resolveApplicationRedirect('/automations', contact)).toBe('/portal');
-    expect(resolveApplicationRedirect('/organizations/org-1/automations', contact)).toBe('/portal');
-  });
-
-  it('keeps a portal invitation reachable in every application state, so signing in returns to it', () => {
-    const signedOut = { kind: 'signed_out' } as AppState;
-    const join = '/portal/join/org-1/token-1';
-
-    expect(resolveApplicationRedirect(join, signedOut)).toBeNull();
-    expect(resolveApplicationRedirect(join, {
-      kind: 'unassigned',
-      identity: { email: 'hanako@example.com', displayName: '山田花子' },
-    } as AppState)).toBeNull();
-  });
-});
-
-describe('Contact Portal progress', () => {
-  const portal = {
-    account: { accountId: 'org-1', name: 'Example' },
-    contact: { contactId: 'member-1', name: '山田' },
-    events: [{
-      eventId: 'event-1', title: '総会', startsAt: '2026-09-01T01:00:00.000Z', endsAt: '2026-09-01T03:00:00.000Z',
-      location: '本部', registrationDeadline: null, status: 'unanswered' as const, comment: '', open: true,
-    }],
-  };
-  const view = (pending: (key: string) => boolean, settled: (key: string) => boolean = () => false, running: string[] = []): string =>
-    renderToStaticMarkup(<ContactPageView
-      page={portal}
-      running={running}
-      pending={pending}
-      settled={settled}
-      error=""
-      onAttendance={vi.fn()}
-      onComment={vi.fn()}
-      onLogout={vi.fn()}
-    />);
-
-  it('reports which attendance answer is being sent', () => {
-    const html = view((key) => key === pendingKey.portalAttendance('event-1', 'attending'));
-
-    expect(html.match(/送信中…/gu)?.length).toBe(1);
-    expect(html).toContain('欠席');
-  });
-
-  it('reports a comment being saved, and that it was saved', () => {
-    const saving = view((key) => key === pendingKey.portalComment('event-1'));
-    const saved = view(() => false, (key) => key === pendingKey.portalComment('event-1'));
-
-    expect(saving).toContain('保存中…');
-    expect(saved).toContain('保存しました');
-  });
-
-  it('reports a Contact leaving the portal', () => {
-    expect(view((key) => key === pendingKey.portalLogout)).toContain('ログアウト中…');
-  });
-
-  it('names the answer being sent outside the control too, where it stays in view', () => {
-    const html = view(() => true, () => false, [pendingKey.portalAttendance('event-1', 'attending')]);
-
-    expect(html).toContain('data-testid="pending-overlay"');
-    expect(html).toContain('出欠を送信しています');
   });
 });
 

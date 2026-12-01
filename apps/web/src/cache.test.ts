@@ -10,7 +10,6 @@ describe('how the Service Worker answers a request', () => {
     expect(answerOf(get('/api/organizations/org-1/chat-threads'), ORIGIN)).toBe('network');
     expect(answerOf(get('/api/bootstrap', 'navigate'), ORIGIN)).toBe('network');
     expect(answerOf(get('/oauth/google/callback?code=1', 'navigate'), ORIGIN)).toBe('network');
-    expect(answerOf(get('/attendance/abc', 'navigate'), ORIGIN)).toBe('network');
     expect(answerOf(get('/.well-known/oauth-authorization-server'), ORIGIN)).toBe('network');
     expect(answerOf(get('/about', 'navigate'), ORIGIN)).toBe('network');
     expect(answerOf(get('/privacy', 'navigate'), ORIGIN)).toBe('network');

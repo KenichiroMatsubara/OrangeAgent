@@ -34,8 +34,8 @@ const accountDatabase = (): TestD1Database => {
   opened.execute("INSERT INTO skills (id, account_id, name, description, instructions, revision, created_at, updated_at) VALUES ('skill-1', 'organization-1', 'メールの取り込み', 'Reading mail.', 'Manage explicit work.', 3, ?, ?)", CREATED_AT, CREATED_AT);
   opened.execute("INSERT INTO skills (id, account_id, name, description, instructions, revision, created_at, updated_at) VALUES ('skill-2', 'organization-1', '会計', 'When fees are asked for.', 'Fees.', 1, ?, ?)", CREATED_AT, CREATED_AT);
   opened.execute("INSERT INTO skill_revisions (skill_id, revision, instructions, created_at) VALUES ('skill-1', 3, 'Manage explicit work.', ?), ('skill-2', 1, 'Fees.', ?)", CREATED_AT, CREATED_AT);
-  opened.execute("INSERT INTO members (id, organization_id, name, email, state, tags, created_at, updated_at) VALUES ('contact-treasurer', 'organization-1', '会計', 'treasurer@example.com', 'active', '[]', ?, ?)", CREATED_AT, CREATED_AT);
-  opened.execute("INSERT INTO members (id, organization_id, name, email, state, tags, created_at, updated_at) VALUES ('contact-stranger', 'organization-1', '他人', 'stranger@example.com', 'active', '[]', ?, ?)", CREATED_AT, CREATED_AT);
+  opened.execute("INSERT INTO contacts (id, organization_id, name, email, state, tags, created_at, updated_at) VALUES ('contact-treasurer', 'organization-1', '会計', 'treasurer@example.com', 'active', '[]', ?, ?)", CREATED_AT, CREATED_AT);
+  opened.execute("INSERT INTO contacts (id, organization_id, name, email, state, tags, created_at, updated_at) VALUES ('contact-stranger', 'organization-1', '他人', 'stranger@example.com', 'active', '[]', ?, ?)", CREATED_AT, CREATED_AT);
   return opened;
 };
 
@@ -155,7 +155,7 @@ describe('what a run is told', () => {
     await planAutomation({ thinking: thinking(model), automation: automation(), work, runId: 'run-1' });
 
     const offered = (model.requests[0]?.tools ?? []).map((tool) => tool.function.name);
-    expect(offered).toEqual(expect.arrayContaining(['query_contacts', 'query_attendance', 'channel.send']));
+    expect(offered).toEqual(expect.arrayContaining(['query_contacts', 'channel.send']));
     expect(offered.filter((name) => /^(mail|calendar|drive|meet|tasks)\./u.test(name) || name.endsWith('_scheduled_event'))).toEqual([]);
   });
 
@@ -257,7 +257,7 @@ describe('the writes an Automation plans', () => {
       { tool: 'tasks.create', arguments: { title: '資料を出す', notes: '17時までに資料を出す\n\n担当: 会計', due: '2026-08-20' } },
     ]);
     // Planning a Task write reaches neither Google Tasks nor the Account's database.
-    expect(database.rows('SELECT id FROM tasks')).toEqual([]);
+    expect(database.rows("SELECT name FROM sqlite_master WHERE name = 'tasks'")).toEqual([]);
   });
 
   it('plans no write of a read-only run, which is not offered one', async () => {

@@ -54,8 +54,7 @@
   - 抽出（残すべき事実・残してはいけない雑談）20件
   - 知識更新（引っ越し・転職・訂正）10件
   - 棄権（記憶にない質問）10件
-  - 複数会員（A と B の好みが混ざらない）10件
-  - 外部資料（読んだメール中の記述を会員の事実にしない）・資格情報 10件
+  - 外部資料（読んだメール中の記述を本人の事実にしない）・資格情報 10件
 - `scripts/memory-spike.ts`: 1件の会話を、抽出（候補モデルを引数で選ぶ）・Clairic・Clef に通し、生の応答・所要時間・トークン数を JSON で出す
 
 **確かめること（結果は PR の説明に書く）**
@@ -106,7 +105,7 @@
 - `memory.reindex` のハンドラ: active な記憶の `memory_terms` を作り、索引に上書きし、`indexed_at` を入れる。1回の上限件数を決め、残りがあれば自分を積み直す
 - ツール: `packages/domain/src/tools.ts` で `searchMCPMemory` → `memory.search`、`addToMCPMemory` → `memory.add`。`apps/worker/src/tools.ts` の説明文を新しいものに。`memory.add` はこの段階ではエピソードを1件作り、渡された文をそのまま1件の記憶として保存する（Operator Chat も CLI も使える）
 - 製品ツールの名前空間（`memory`, `mail`, `calendar`, `drive`, `meet`, `skill`, `web` …）を予約し、`routes/servers.ts` で同名のサーバー登録を拒む。既にある同名サーバーは `resolveTools` で製品ツールを優先し、衝突したツールを `failures` として報告する
-- 答えを依頼した会員を記録する。段階2で使うが、データは今から貯める（旧チャットのルート `routes/chat.ts` は ADR 0201 で消え、今は Operator Chat の会話 `conversation.ts` が送った会員を持つ）
+- 答えを依頼した本人を記録する。段階2で使うが、データは今から貯める（旧チャットのルート `routes/chat.ts` は ADR 0201 で消え、今は Operator Chat の会話 `conversation.ts` が送った本人を持つ）
 - 記憶画面の API: 一覧に `status`・種類・出典を足す。詳細 API（根拠の原文と変更履歴）を足す
 
 **GUI**
@@ -146,7 +145,7 @@
 
 - `memory/ingest.ts`: Workflow クラス。各ステップは下の関数を `step.do` で呼ぶだけ。モデルを呼ぶステップは再試行を `limit: 10, delay: '30 seconds', backoff: 'exponential'` にし、429 を吸収する
 - `memory/episode.ts`: 保存（資格情報の伏せ字、`content_hash` での重複排除）、自明な発話の除外規則と Clef-flash による選別（確率をエピソードに残す）
-- `memory/extract.ts`: 抽出プロンプト（固定、版番号付き）と出力の検証。会員の「私」を `subject_identity` に解決
+- `memory/extract.ts`: 抽出プロンプト（固定、版番号付き）と出力の検証。本人の「私」を `subject_identity` に解決
 - `memory/evidence.ts`: 根拠スパンの照合（位置の実在、埋め込み類似度の下限、資格情報の検出）
 - `memory/time.ts`: Clairic の呼び出し（`reference_date` = 受信日の Asia/Tokyo）。失敗時は抽出結果の時間欄を使う
 - `memory/commit.ts`: `batch()` での一括コミット
@@ -168,7 +167,7 @@
 - 根拠照合: 存在しないスパン、ずれたスパン、全角半角の違い、資格情報
 - 抽出結果の検証: 壊れた JSON、欠けた欄、スパンが原文外
 - 自明な発話の除外と、選別の確率が閾値未満のやり取りが `skipped` になること
-- 会員の解決: `asked_by` あり・なし
+- 本人の解決: `asked_by` あり・なし
 - コミットが途中で失敗したとき D1 に何も残らない
 - 取り残しの再起動と5回での `failed`
 - 設定が無効のとき、Operator Chat のやり取りがエピソードにならない
@@ -191,7 +190,7 @@
 - 全質問の確率を `memory_judgements` に保存する
 - エスカレーション: 一次審査で差が閾値未満の質問は Clef で聞き直す。関係判定の食い違い・閾値付近・置き換えの確信度不足は `candidate` にして確認待ちへ。生成 LLM は呼ばない
 - 判定結果の適用（設計書 §5.4 の表）: 置き換えは旧を `superseded` にして `supersedes` リンクを張り、索引から消す
-- `provenance=5`（外部資料）は会員の事実に昇格させない
+- `provenance=5`（外部資料）は本人の事実に昇格させない
 
 **GUI**: 記憶画面に「確認待ち」（並べて比較し、採用・棄却・どちらが新しいかを選ぶ）。記憶の詳細に判定と確率を出す。
 
@@ -228,7 +227,6 @@
 
 ## 8. 段階6: 評価とモデル確定
 
-- `npm run eval:memory`: 評価セットを本番と同じパイプラインに通し、ゴミ率・抽出漏れ率・知識更新・棄権・複数会員・外部資料の各指標と、1エピソードあたりの呼び出し回数・トークン・所要時間を出す
 - 比較対象: 段階1の状態（AI が渡した文をそのまま保存）、抽出モデルの候補（V4.1 Flash / V4 Pro / GLM-5.3 Flash / Kimi K2.6）、埋め込み（bge-m3 / PLaMo）
 - 結果で `memory/models.ts` の既定と閾値を決め、`CONTEXT.md` に書く
 

@@ -61,7 +61,7 @@ export const gate = async (input: {
   const { tool, mode } = input;
   if (!tool || !acts(tool) || mode === 'unrestricted') return { kind: 'make' };
   if (mode === 'read_only') {
-    return { kind: 'refuse', message: `This conversation is read-only now, so ${tool.name} was not called. Tell the member what you would have done instead.` };
+    return { kind: 'refuse', message: `This conversation is read-only now, so ${tool.name} was not called. Tell the person what you would have done instead.` };
   }
   if (!waits(tool)) return { kind: 'make' };
   if (await input.allowed(tool.name)) return { kind: 'make' };
@@ -73,13 +73,13 @@ export const gate = async (input: {
 /** What a program calling with the Run Token is told of a call that would wait: it cannot, so the model makes it itself. */
 export const programRefusal = (name: string): { isError: true; message: string } => ({
   isError: true,
-  message: `${name} waits for the member's approval in this conversation, which a program's call cannot. Call it yourself instead, not from a program.`,
+  message: `${name} waits for the person's approval in this conversation, which a program's call cannot. Call it yourself instead, not from a program.`,
 });
 
-/** What the model is told of a call the member declined, with what the member said when they said something. */
+/** What the model is told of a call the person declined, with what the person said when they said something. */
 export const declined = (name: string, feedback: string | undefined): { isError: true; message: string } => ({
   isError: true,
-  message: `The member declined this call, so ${name} was not made.${feedback?.trim() ? ` They said: ${feedback.trim()}` : ''} Do not make it again unless they ask for it.`,
+  message: `The person declined this call, so ${name} was not made.${feedback?.trim() ? ` They said: ${feedback.trim()}` : ''} Do not make it again unless they ask for it.`,
 });
 
 /** What the tool does, in the words the screen names it by: a product tool by its label, a server's by the server and the tool. */
@@ -138,8 +138,8 @@ export const chatPreview = (event: (eventId: string) => Promise<PreviewEvent | n
 
 /**
  * Decides every call of one answer: the held call of an answer resumed by the
- * member's answer to it, once; every other call by the conversation's mode
- * as it is at that call. A call held for the member throws `CallHeld`, and a
+ * person's answer to it, once; every other call by the conversation's mode
+ * as it is at that call. A call held for the person throws `CallHeld`, and a
  * program's call that would be held is refused, since a program cannot wait.
  */
 export const chatGuard = (input: {

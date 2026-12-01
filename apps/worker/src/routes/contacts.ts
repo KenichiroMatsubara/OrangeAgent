@@ -2,26 +2,21 @@ import { and, asc, eq, isNull, ne } from 'drizzle-orm';
 import type { Contact, ContactImportPreview, ContactImportResult, LineHandle } from '@mail/domain';
 import { ContactCsvRefusal, displayLineDestinationId, writeContactCsv } from '@mail/domain';
 
-import { expiresIn, now } from '../clock';
-import { randomToken } from '../encoding';
+import { now } from '../clock';
 import { conflict, invalid, notFound } from '../refusal';
 import { resource } from '../response';
 import { previewContactCsv } from '../roster';
 import {
   connections,
   contactLineDestinations,
-  contactLinkTokens,
   contacts,
-  eventRecipients,
   lineDestinations,
-  portalInvitations,
 } from '../storage/account-schema';
 import type { AccountDatabase } from '../storage/database';
 import { accountRoute, created, type Created, type RouteResult } from './account';
 
 export const contactRoutes = resource();
 
-const CONTACT_LINK_WINDOW_MS = 15 * 60 * 1_000;
 export const LINE_DESTINATION_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/u;
 
 type LineKind = 'user' | 'group' | 'room';
@@ -43,10 +38,8 @@ const storedTags = (value: string): string[] => {
   }
 };
 
-const appUrl = (env: { APP_URL: string }): string => env.APP_URL.replace(/\/$/u, '');
-
 /**
- * An email address belongs to at most one Contact (`members_email_unique`).
+ * An email address belongs to at most one Contact (`contacts_email_unique`).
  * Said here, as a refusal the screen can show, rather than left for D1 to say
  * as a constraint failure nobody can read.
  */
@@ -57,7 +50,7 @@ const refuseEmailInUse = async (db: AccountDatabase, email: string, exceptContac
   if (holder) throw conflict(`このメールアドレスは既に「${holder.name}」に登録されています。`);
 };
 
-contactRoutes.get('/organizations/:accountId/members', accountRoute(async ({ db, accountId }): Promise<Contact[]> => {
+contactRoutes.get('/organizations/:accountId/contacts', accountRoute(async ({ db, accountId }): Promise<Contact[]> => {
   const rows = await db.select({
     id: contacts.id,
     name: contacts.name,
@@ -124,14 +117,14 @@ contactRoutes.get('/organizations/:accountId/members', accountRoute(async ({ db,
   return [...roster.values()];
 }));
 
-contactRoutes.get('/organizations/:accountId/members/export', accountRoute(async ({ db }) => {
+contactRoutes.get('/organizations/:accountId/contacts/export', accountRoute(async ({ db }) => {
   const rows = await db.select({ name: contacts.name, email: contacts.email, description: contacts.description, tags: contacts.tags }).from(contacts)
     .where(eq(contacts.state, 'active')).orderBy(asc(contacts.name)).all();
   const csv = writeContactCsv(rows.map((row) => ({ ...row, tags: storedTags(row.tags) })));
   return new Response(csv, { headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="contacts.csv"' } });
 }));
 
-contactRoutes.post('/organizations/:accountId/members', accountRoute<{ name?: string; email?: string; description?: string; tags?: unknown; lineDestinationId?: string }>(async ({ db, accountId, body }): Promise<Created<Contact>> => {
+contactRoutes.post('/organizations/:accountId/contacts', accountRoute<{ name?: string; email?: string; description?: string; tags?: unknown; lineDestinationId?: string }>(async ({ db, accountId, body }): Promise<Created<Contact>> => {
   const name = body.name?.trim();
   const email = body.email?.trim().toLowerCase() ?? '';
   if (!name) throw invalid('Contact name is required.');
@@ -176,7 +169,7 @@ contactRoutes.post('/organizations/:accountId/members', accountRoute<{ name?: st
   });
 }));
 
-contactRoutes.patch('/organizations/:accountId/members/:contactId', accountRoute<{ name?: string; email?: string; description?: string; tags?: unknown; state?: string }>(async ({ db, body, params }) => {
+contactRoutes.patch('/organizations/:accountId/contacts/:contactId', accountRoute<{ name?: string; email?: string; description?: string; tags?: unknown; state?: string }>(async ({ db, body, params }) => {
   const updates: Partial<typeof contacts.$inferInsert> = {};
   if (body.name !== undefined) {
     const name = body.name.trim();
@@ -211,12 +204,11 @@ contactRoutes.patch('/organizations/:accountId/members/:contactId', accountRoute
 }));
 
 /**
- * Removing a Contact. Its handles, tokens, attendance, and list memberships go
- * with it; a LINE
+ * Removing a Contact. Its handles and list entries go with it; a LINE
  * Destination the webhook discovered returns to the pool, and one entered by
  * hand goes, as when it is unlinked.
  */
-contactRoutes.delete('/organizations/:accountId/members/:contactId', accountRoute(async ({ db, params }) => {
+contactRoutes.delete('/organizations/:accountId/contacts/:contactId', accountRoute(async ({ db, params }) => {
   const contactId = params.contactId ?? '';
   const contact = await db.select({ id: contacts.id }).from(contacts).where(eq(contacts.id, contactId)).get();
   if (!contact) throw notFound('Contact was not found.');
@@ -224,52 +216,13 @@ contactRoutes.delete('/organizations/:accountId/members/:contactId', accountRout
     .innerJoin(contactLineDestinations, eq(contactLineDestinations.lineDestinationId, lineDestinations.id))
     .where(and(eq(contactLineDestinations.contactId, contactId), eq(lineDestinations.source, 'manual'))).all();
   await db.batch([
-    db.delete(eventRecipients).where(eq(eventRecipients.contactId, contactId)),
-    ...manualHandles.map((handle) => db.delete(lineDestinations).where(eq(lineDestinations.id, handle.id))),
     db.delete(contacts).where(eq(contacts.id, contactId)),
+    ...manualHandles.map((handle) => db.delete(lineDestinations).where(eq(lineDestinations.id, handle.id))),
   ]);
   return { id: contactId, removed: true };
 }));
 
-contactRoutes.post('/organizations/:accountId/members/:contactId/line-links', accountRoute(async ({ db, env, accountId, params }) => {
-  const contactId = params.contactId ?? '';
-  const token = randomToken(24);
-  const timestamp = now();
-  const expiresAt = expiresIn(CONTACT_LINK_WINDOW_MS);
-  await db.batch([
-    db.update(contactLinkTokens).set({ usedAt: timestamp }).where(and(eq(contactLinkTokens.contactId, contactId), isNull(contactLinkTokens.usedAt))),
-    db.insert(contactLinkTokens).values({ token, contactId, expiresAt, usedAt: null, createdAt: timestamp }),
-  ]);
-  return created({
-    contactId,
-    token,
-    expiresAt,
-    linkUrl: `${appUrl(env)}/api/public/organizations/${encodeURIComponent(accountId)}/line-links/${encodeURIComponent(token)}`,
-  });
-}));
-
-contactRoutes.post('/organizations/:accountId/members/:contactId/portal-invitations', accountRoute(async ({ db, env, accountId, params }) => {
-  const contactId = params.contactId ?? '';
-  // The invitation goes only to the Contact's own LINE Destination, and no
-  // other delivery is offered: a link sent anywhere else acts as this Contact.
-  const reachable = await db.select({ contactId: contactLineDestinations.contactId })
-    .from(contactLineDestinations).where(eq(contactLineDestinations.contactId, contactId)).get();
-  if (!reachable) throw conflict('LINE連携のないメンバーはContact Portalを利用できません。');
-  const token = randomToken(24);
-  const timestamp = now();
-  const expiresAt = expiresIn(CONTACT_LINK_WINDOW_MS);
-  await db.batch([
-    db.update(portalInvitations).set({ usedAt: timestamp }).where(and(eq(portalInvitations.contactId, contactId), isNull(portalInvitations.usedAt))),
-    db.insert(portalInvitations).values({ token, contactId, expiresAt, usedAt: null, createdAt: timestamp }),
-  ]);
-  return created({
-    contactId,
-    expiresAt,
-    portalUrl: `${appUrl(env)}/portal/join/${encodeURIComponent(accountId)}/${encodeURIComponent(token)}`,
-  });
-}));
-
-contactRoutes.put('/organizations/:accountId/members/:contactId/line-destination', accountRoute<{ destinationId?: string; kind?: string; displayName?: string }>(async ({ db, body, params }): Promise<RouteResult<LineHandle>> => {
+contactRoutes.put('/organizations/:accountId/contacts/:contactId/line-destination', accountRoute<{ destinationId?: string; kind?: string; displayName?: string }>(async ({ db, body, params }): Promise<RouteResult<LineHandle>> => {
   const destinationId = body.destinationId?.trim() ?? '';
   if (!LINE_DESTINATION_ID_PATTERN.test(destinationId)) throw invalid('A valid LINE ID is required.');
   const kind = lineKindOf(body.kind);
@@ -288,7 +241,7 @@ contactRoutes.put('/organizations/:accountId/members/:contactId/line-destination
     .leftJoin(contactLineDestinations, eq(contactLineDestinations.lineDestinationId, lineDestinations.id))
     .where(and(eq(lineDestinations.connectionId, connection.id), eq(lineDestinations.destinationId, destinationId)))
     .get();
-  if (existing?.contactId && existing.contactId !== contactId) throw conflict('This LINE ID is already linked to another member.');
+  if (existing?.contactId && existing.contactId !== contactId) throw conflict('This LINE ID is already linked to another Contact.');
   const previousManual = await db.select({ id: lineDestinations.id }).from(lineDestinations)
     .innerJoin(contactLineDestinations, eq(contactLineDestinations.lineDestinationId, lineDestinations.id))
     .where(and(
@@ -322,7 +275,7 @@ contactRoutes.put('/organizations/:accountId/members/:contactId/line-destination
   return existing ? view : created(view);
 }));
 
-contactRoutes.delete('/organizations/:accountId/members/:contactId/line-destination/:lineDestinationId', accountRoute(async ({ db, params }) => {
+contactRoutes.delete('/organizations/:accountId/contacts/:contactId/line-destination/:lineDestinationId', accountRoute(async ({ db, params }) => {
   const contactId = params.contactId ?? '';
   const lineDestinationId = params.lineDestinationId ?? '';
   const link = await db.select({
@@ -355,9 +308,9 @@ const importPreview = async (db: AccountDatabase, csv: unknown): Promise<Contact
   }
 };
 
-contactRoutes.post('/organizations/:accountId/members/import/preview', accountRoute<{ csv?: string }>(async ({ db, body }): Promise<ContactImportPreview> => importPreview(db, body.csv)));
+contactRoutes.post('/organizations/:accountId/contacts/import/preview', accountRoute<{ csv?: string }>(async ({ db, body }): Promise<ContactImportPreview> => importPreview(db, body.csv)));
 
-contactRoutes.post('/organizations/:accountId/members/import', accountRoute<{ csv?: string }>(async ({ db, accountId, body }): Promise<Created<ContactImportResult>> => {
+contactRoutes.post('/organizations/:accountId/contacts/import', accountRoute<{ csv?: string }>(async ({ db, accountId, body }): Promise<Created<ContactImportResult>> => {
   const preview = await importPreview(db, body.csv);
   const timestamp = now();
   const writes = await Promise.all(preview.accepted.map((contact) => db.insert(contacts).values({

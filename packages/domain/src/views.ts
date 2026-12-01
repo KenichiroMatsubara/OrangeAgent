@@ -34,10 +34,9 @@ export interface ApiFailure {
 export type ExecutionMode = 'read_only' | 'approval' | 'unattended';
 /** How long a repeat of the same write from the same Automation is withheld. */
 export type SuppressionWindow = 'none' | 'hour' | 'day' | 'week' | 'forever';
-export type AttendanceStatus = 'unanswered' | 'attending' | 'not_attending';
 export type LineHandleKind = 'user' | 'group' | 'room';
 
-export interface AccountMembership {
+export interface AccountAccess {
   accountId: string;
   name: string;
   status: string;
@@ -94,20 +93,17 @@ export interface Attention {
   detail: string;
 }
 
-/** A Scheduled Event still ahead, with how its Eligible Recipients have answered. */
+/** A Scheduled Event still ahead. */
 export interface UpcomingEvent {
   id: string;
   title: string;
   startsAt: string;
   endsAt: string;
   location: string;
-  attending: number;
-  notAttending: number;
-  unanswered: number;
   responseDeadline: string | null;
 }
 
-/** A Scheduled Event as the 予定 tab lists it: when, where, and how it was answered. */
+/** A Scheduled Event as the 予定 tab lists it: when, where, and how many guests said they come. */
 export interface EventOverview {
   id: string;
   title: string;
@@ -116,28 +112,15 @@ export interface EventOverview {
   location: string;
   status: 'scheduled' | 'cancelled';
   responseDeadline: string | null;
-  attending: number;
-  notAttending: number;
-  unanswered: number;
-  /** Guest Registrations attending, counted apart from the Account's own Contacts. */
+  /** Guest Registrations attending, as the mails that answered the organizer recorded them. */
   guestsAttending: number;
   /** The Source Message it came from, by subject, when it came from one. */
   sourceSubject: string | null;
 }
 
-/** One Eligible Recipient's Attendance Registration. */
-export interface RegistrationView {
-  contactId: string;
-  name: string;
-  status: AttendanceStatus;
-  comment: string;
-  updatedAt: string;
-}
-
-/** One Scheduled Event in full: each registration, its guests, and the Source Message it came from. */
+/** One Scheduled Event in full: its guests and the Source Message it came from. */
 export interface EventDetail extends EventOverview {
   description: string;
-  registrations: RegistrationView[];
   guests: Array<{ name: string; affiliation: string; attending: boolean }>;
   source: { subject: string; sender: string; receivedAt: string } | null;
 }
@@ -597,10 +580,10 @@ export interface IssuedAccessToken {
   url: string;
 }
 
-/** A member's CLI or OAuth client signed in with an Operator Token, as the 接続 screen lists it. */
+/** The person's CLI or OAuth client signed in with an Operator Token, as the 接続 screen lists it. */
 export interface OperatorToken {
   id: string;
-  /** The Google account of the member who was shown its Login Code or approved its client. */
+  /** The Google account of the person who was shown its Login Code or approved its client. */
   email: string;
   /** The name an OAuth client registered under, such as Claude, or null for a CLI signed in with a Login Code. */
   client: string | null;
@@ -609,7 +592,7 @@ export interface OperatorToken {
   lastUsedAt: string | null;
 }
 
-/** A Login Code, shown once to the signed-in member who asked for it. */
+/** A Login Code, shown once to the signed-in person who asked for it. */
 export interface IssuedLoginCode {
   code: string;
   expiresAt: string;
@@ -624,7 +607,7 @@ export interface McpEndpoint {
   url: string;
 }
 
-/** One Account a member may let an OAuth client act on, with the Google account signed in on this browser that owns it. */
+/** One Account the person may let an OAuth client act on, with the Google account signed in on this browser that owns it. */
 export interface AuthorizationAccount {
   accountId: string;
   name: string;
@@ -633,7 +616,7 @@ export interface AuthorizationAccount {
 
 /**
  * What the authorization screen shows for a client's request: what to ask the
- * signed-in member, or where to send the browser back to the client, or why
+ * signed-in person, or where to send the browser back to the client, or why
  * the request cannot go anywhere.
  */
 export type AuthorizationPreview =
@@ -641,7 +624,7 @@ export type AuthorizationPreview =
     kind: 'ask';
     /** The name the client registered under. */
     client: string;
-    /** Where the client receives the answer, so the member can see who is asking. */
+    /** Where the client receives the answer, so the person can see who is asking. */
     redirectHost: string;
     /** Every Account a person signed in here may choose; one when the client named its MCP Server. */
     accounts: AuthorizationAccount[];
@@ -653,7 +636,7 @@ export type AuthorizationPreview =
   | { kind: 'refused'; location: string }
   | { kind: 'unsafe'; message: string };
 
-/** Where the browser goes once the member has approved or declined. */
+/** Where the browser goes once the person has approved or declined. */
 export interface AuthorizationDecision {
   location: string;
 }
@@ -685,7 +668,7 @@ export interface ChatThread {
 export type ChatDelivery = 'steer' | 'queue';
 
 /**
- * A message a member sends to a conversation of Operator Chat, as the
+ * A message the person sends to a conversation of Operator Chat, as the
  * fields of its form (`CHAT_THREAD_FORM`), each file it carries a part of its own.
  */
 export interface ChatThreadMessage {
@@ -698,7 +681,7 @@ export interface ChatThreadMessage {
   delivery?: ChatDelivery;
 }
 
-/** What a member does to a queued message of Operator Chat: send it now, remove it, rewrite it, or move it before another (or last). */
+/** What the person does to a queued message of Operator Chat: send it now, remove it, rewrite it, or move it before another (or last). */
 export type ChatThreadQueue =
   | { action: 'send'; runId: string }
   | { action: 'remove'; runId: string }
@@ -722,19 +705,19 @@ export interface ChatThreadModes {
   modes: ChatMode[];
 }
 
-/** A new conversation as the box it starts from creates it: in the approval mode chosen there, or, left out, in the mode its member's conversations start in. */
+/** A new conversation as the box it starts from creates it: in the approval mode chosen there, or, left out, in the mode its person's conversations start in. */
 export interface ChatThreadCreate {
   mode?: ChatMode;
 }
 
-/** What the box a conversation starts from offers of approval modes, read-only first, and the mode the member's new conversation starts in. */
+/** What the box a conversation starts from offers of approval modes, read-only first, and the mode the person's new conversation starts in. */
 export interface ChatStartModes {
   modes: ChatMode[];
   mode: ChatMode;
 }
 
 /**
- * What the member is likely to write next, greyed in the empty composer until they type: predicted
+ * What the person is likely to write next, greyed in the empty composer until they type: predicted
  * for the conversation's latest answer `runId` once it completed, or null with no answer to follow.
  */
 export interface ChatThreadSuggestion {
@@ -742,13 +725,13 @@ export interface ChatThreadSuggestion {
   text: string | null;
 }
 
-/** A conversation's new name, as a member gives it on its screen or in the list of conversations. */
+/** A conversation's new name, as the person gives it on its screen or in the list of conversations. */
 export interface ChatThreadRename {
   title: string;
 }
 
 /**
- * Rewinding a conversation to an earlier message of a member's and asking it
+ * Rewinding a conversation to an earlier message of the person's and asking it
  * again as `text` says: the answer it began and every answer after it are
  * taken back. The files it was sent with go with it again but those `drop`
  * names, and any file sent with the rewrite is added after them.
@@ -778,13 +761,13 @@ export interface ChatThreadDeleted {
 }
 
 /**
- * What Operator Chat offers a member beyond writing: the models a message may
+ * What Operator Chat offers the person beyond writing: the models a message may
  * be answered by, the AI Connection's default first (empty with no AI
  * Connection), the levels of effort each takes, the lightest first, and the
  * one it thinks at when none is named (a model left out takes no choice of
  * effort), and whether Google Picker is
  * configured, so a file can be attached from Drive and saved in a Drive folder
- * the member chooses.
+ * the person chooses.
  */
 export interface ChatCapabilities {
   models: string[];
@@ -796,7 +779,7 @@ export interface ChatCapabilities {
  * What the screen needs to open Google Picker: the deployment's API key and
  * app id, and a short-lived token of the Automation Inbox narrowed to
  * `drive.file`, which reaches only the files this application made or a
- * member picked, and nothing else.
+ * person picked, and nothing else.
  */
 export interface ChatDrivePicker {
   apiKey: string;
@@ -925,32 +908,13 @@ export interface MinutesInput {
   instructions?: string;
 }
 
-export interface ContactPageEvent {
-  eventId: string;
-  title: string;
-  startsAt: string;
-  endsAt: string;
-  location: string;
-  registrationDeadline: string | null;
-  status: AttendanceStatus;
-  comment: string;
-  open: boolean;
-}
 
-
-/** The one page a Contact has: its attendance and its comments. */
-export interface ContactPage {
-  account: { accountId: string; name: string };
-  contact: { contactId: string; name: string };
-  events: ContactPageEvent[];
-}
-
-/** Who wrote a memory: Operator Chat's AI, the AI of a member's own CLI, or a member on the 記憶 screen. */
+/** Who wrote a memory: Operator Chat's AI, the AI of the person's own CLI, or the person on the 記憶 screen. */
 export type MemoryAuthorKind = 'chat' | 'cli' | 'person';
 
 /**
  * Whether a memory is found: only an `active` one is. A `candidate` waits on
- * 記憶 for a member, a `superseded` one was replaced by a newer fact, a
+ * 記憶 for the person, a `superseded` one was replaced by a newer fact, a
  * `rejected` one failed its checks, and a `forgotten` one was put away.
  */
 export type MemoryStatus = 'candidate' | 'active' | 'superseded' | 'rejected' | 'forgotten';
@@ -959,18 +923,18 @@ export type MemoryStatus = 'candidate' | 'active' | 'superseded' | 'rejected' | 
 export type MemoryKind = 'fact' | 'preference' | 'event' | 'instruction' | 'task' | 'derived';
 
 /**
- * How far a memory can be trusted, by who said what it rests on: a member,
+ * How far a memory can be trusted, by who said what it rests on: the person,
  * an AI confirming it by acting, an AI proposing it, an inference, or
  * something read in outside material such as a mail.
  */
-export type MemoryProvenance = 'member' | 'confirmed' | 'proposed' | 'inferred' | 'external';
+export type MemoryProvenance = 'person' | 'confirmed' | 'proposed' | 'inferred' | 'external';
 
-/** Where the words a memory rests on came from: Operator Chat, a member's CLI, a member on 記憶, or a memory kept before Episodes. */
+/** Where the words a memory rests on came from: Operator Chat, the person's CLI, the person on 記憶, or a memory kept before Episodes. */
 export type MemoryEpisodeSource = 'chat' | 'cli' | 'person' | 'legacy';
 
 /**
  * One thing the Account keeps in its Memory: its words, who wrote it, and
- * where. Every memory is on the 記憶 screen, where a member reads, corrects,
+ * where. Every memory is on the 記憶 screen, where the person reads, corrects,
  * and deletes it, whoever wrote it.
  */
 export interface Memory {
@@ -978,12 +942,12 @@ export interface Memory {
   content: string;
   author: {
     kind: MemoryAuthorKind;
-    /** The member who wrote it, or whose CLI did, by name or Google account; empty for Operator Chat's AI. */
+    /** The person who wrote it, or whose CLI did, by name or Google account; empty for Operator Chat's AI. */
     name: string;
     /** The Operator Chat conversation it was kept in, when it was. */
     conversationId: string | null;
   };
-  /** The member who last changed its words on the 記憶 screen, or null when nobody has. */
+  /** The person who last changed its words on the 記憶 screen, or null when nobody has. */
   editedBy: string | null;
   status: MemoryStatus;
   kind: MemoryKind;
@@ -1017,8 +981,8 @@ export interface MemorySearch {
 /** One change to a memory, as its history shows it. */
 export interface MemoryChange {
   at: string;
-  /** Who made it: a member on 記憶, Operator Chat's AI, a member's CLI, or the Memory's own upkeep. */
-  actor: { kind: 'pipeline' | 'member' | 'chat' | 'cli' | 'maintenance'; name: string };
+  /** Who made it: the person on 記憶, Operator Chat's AI, the person's CLI, or the Memory's own upkeep. */
+  actor: { kind: 'pipeline' | 'person' | 'chat' | 'cli' | 'maintenance'; name: string };
   action: string;
 }
 
@@ -1028,8 +992,6 @@ export interface MemoryDetail {
   /** What it was kept from, or null when that was removed. */
   episode: {
     source: MemoryEpisodeSource;
-    /** The member who said it, or whose CLI passed it, when known. */
-    memberName: string;
     content: string;
     /** Where in `content`, in UTF-16 offsets, the words it rests on are. */
     evidence: { start: number; end: number } | null;

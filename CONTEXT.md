@@ -54,7 +54,7 @@ Automation Inbox がつながっているときだけ使えます。
 - **サブエージェント**：`agent.run`。
 - **外部の MCP サーバーのツール**。
 
-メールの添付ファイル、Drive のファイル、Web の PDF や画像は、テキストに変換せずファイルのままエージェントに渡します。画像とテキスト系のファイル（テキスト、CSV、JSON、XML）は中身をそのまま渡します。PDF・Word・Excel などは名前だけを伝え、エージェントは `code.run` でそのファイルを開きます。名前は `[OrangeAgent: …]` の括弧書きで伝えます。括弧なしの英語の命令がメンバーのメッセージの最後に付くと、Haiku はそれに英語で答えるからです。
+メールの添付ファイル、Drive のファイル、Web の PDF や画像は、テキストに変換せずファイルのままエージェントに渡します。画像とテキスト系のファイル（テキスト、CSV、JSON、XML）は中身をそのまま渡します。PDF・Word・Excel などは名前だけを伝え、エージェントは `code.run` でそのファイルを開きます。名前は `[OrangeAgent: …]` の括弧書きで伝えます。括弧なしの英語の命令が本人のメッセージの最後に付くと、Haiku はそれに英語で答えるからです。
 
 ## 書き込みの扱い
 
@@ -157,7 +157,7 @@ Account が「ブラウザ」画面でオンにすると、チャットと定期
 
 ### Automation Inbox
 
-「接続」画面から、Account のメンバーが Google アカウントを1つつなぎます。求める権限は `gmail.readonly`、`gmail.send`、`https://mail.google.com/`、`calendar.events.owned`、`drive.file`、`drive`、`meetings.space.readonly`、`meetings.space.settings`、`tasks` です。一部だけの許可ではつながりません。つないだあとに付け直せるのは、同じ Google アカウントだけです。つないでいない Account のエージェントには、Google のツールを渡しません。
+「接続」画面から、Account を持つ人が Google アカウントを1つつなぎます。求める権限は `gmail.readonly`、`gmail.send`、`https://mail.google.com/`、`calendar.events.owned`、`drive.file`、`drive`、`meetings.space.readonly`、`meetings.space.settings`、`tasks` です。一部だけの許可ではつながりません。つないだあとに付け直せるのは、同じ Google アカウントだけです。つないでいない Account のエージェントには、Google のツールを渡しません。
 
 つないだアカウントの許可は、Automation の実行前に更新します。Google が `invalid_grant` を返したときだけ停止し、メールで知らせます。
 
@@ -193,11 +193,10 @@ Automation Inbox が開いた会議と参加した会議の、文字起こしを
 
 ## 連絡先と届け先
 
-- **Contact**：名前、タグ、届け先を持ちます。届け先はメールアドレス、LINE・Discord のユーザー・グループ・ルーム・チャンネルです。Contact はログインしません。
+- **Contact**：Account が連絡する相手です。名前、タグ、届け先を持ちます。届け先はメールアドレス、LINE・Discord のユーザー・グループ・ルーム・チャンネルです。Contact は Account からメッセージを受け取り、予定に招待されるだけです。ログインせず、OrangeAgent の中で何かをすることはありません。Contact が開くページやリンクもありません（ADR 0206）。
 - **CSV**：「連絡先」画面から CSV で入出力できます。列は `name`（必須）、`email`、`description`、`tags` です。取り込みは追加だけで、同じメールアドレスか同じ名前の行は飛ばします。Shift_JIS も読めます。
 - **エージェントが Contact を変えるとき**：作ることと、空の項目や自分が書いた項目を埋めることはできます。人が触った項目は変えられません。Contact の統合はできず、人が行います。
 - **Channel**：LINE と Discord で送り、答えを受け取ります。Discord は Interactions endpoint で受けるので、届くのはコマンドとボタンの操作だけです。メールは送るだけです。
-- **Contact Page**：Contact が出欠とコメントを書くページです。1回だけ使える、期限付きのリンクで開きます。グループにしか届かない Contact には、ページを作りません。
 
 ## 記憶（Memory）
 
@@ -215,9 +214,12 @@ Automation Inbox が開いた会議と参加した会議の、文字起こしを
 
 OrangeAgent は MCP サーバーとして呼べます。
 
-- **Operator Token**：メンバー本人の CLI（Claude Code など）やアプリ（Claude など）が、そのメンバーとして使う鍵です。90日もちます。CLI はログインコードで、アプリは OAuth で受け取ります。チャットと同じことができます。
-- **Access Token**：外部のエージェントに渡す鍵です。Operator Token と同じツール（Google のメール・カレンダー・Drive・Meet・ToDo、Skill、記憶、ウェブ、ブラウザ）を使えます。発行する画面で決めるのは、名前と使えるツール（Tool Grant）だけです。ツールはメール・予定と出欠・連絡先とメッセージなど扱うものごとに分けて並び、それぞれに「読むだけです」「相手に届きます」「中身を変えます」「サイトをその場で操作します」のどれかを添えます。発行するときは全部に印が付いています。送る相手はチャットと同じく絞らず、同じ送信を止めることもしません。
-- どちらの鍵にも、チャットと同じ説明を渡します。チャットにあってどちらの鍵にもないのは、チャットで作ったファイル（`file.hand`、`drive.save_file`、`drive.make_pdf`、`skill.save_file`）、Run Token、`code.run` です。どれも OrangeAgent が自分で動かす Run の中にしかないものです。チャットにツールを足すと、この3つの種類でなければ、どちらの鍵にも届きます。
+- **Operator Token**：Account を持つ人が、自分の CLI（Claude Code など）やアプリ（Claude など）から本人として使う鍵です。90日もちます。CLI はログインコードで、アプリは OAuth で受け取ります。チャットと同じことができます。
+- **Access Token**：外部のエージェントに渡す鍵です。Operator Token と同じツール（Google のメール・カレンダー・Drive・Meet・ToDo、Skill、記憶、ウェブ、ブラウザ）を使えます。発行する画面で決めるのは、名前と使えるツール（Tool Grant）だけです。ツールはメール・予定・連絡先とメッセージなど扱うものごとに分けて並び、それぞれに「読むだけです」「相手に届きます」「中身を変えます」「サイトをその場で操作します」のどれかを添えます。発行するときは全部に印が付いています。送る相手はチャットと同じく絞らず、同じ送信を止めることもしません。
+- MCP の `initialize` で渡す説明は、チャットとは別に作ります。中身は、その鍵に渡すツールの名前（`tools/list` と同じ名前）、Account が誰のものか、記憶の使い方、渡すツールに関わる決まり、Skill の名前と説明、それに記憶のうち種類が「好み」と「指示」で効力のあるもの（新しい順に20件まで）です。記憶は、その鍵が `memory.search` を使えるときだけ載せます。渡さないツールの名前は書きません。考える言語や、記憶する前に聞くかどうかは、接続先のクライアントに任せます。
+- `tools/list` では、ツール名のドットをアンダースコアに変えて出します（`memory.add` は `memory_add`）。Claude などのクライアントが表示する名前と、説明に書く名前をそろえるためです。呼ぶときはどちらの名前でも受け付けます。Run Token の呼び出しは、Skill のスクリプトが使うドット区切りの名前のままです。
+- チャットの説明も、その答えに渡すツールから作ります。メールボックスをつないでいない Account のチャットには、Gmail・Drive・Tasks のことを書きません。
+- チャットにあってどちらの鍵にもないのは、チャットで作ったファイル（`file.hand`、`drive.save_file`、`drive.make_pdf`、`skill.save_file`）、Run Token、`code.run` です。どれも OrangeAgent が自分で動かす Run の中にしかないものです。チャットにツールを足すと、この3つの種類でなければ、どちらの鍵にも届きます。
 
 ## 改名
 
@@ -233,6 +235,7 @@ OrangeAgent は MCP サーバーとして呼べます。
 - Drive のファイル：改名前に捨てたファイルには `flarechatPutAwayFrom`、いまは `orangeagentPutAwayFrom` を付けます。どちらも記録のためで、読むところはありません。
 - Google Cloud のプロジェクト ID（`flarechat-…`）：変えられません。プロジェクトの表示名、OAuth 同意画面のアプリ名、Microsoft Entra のアプリ登録名は「OrangeAgent」に変えました。同意画面には、公開ページ（`/about` と `/privacy`）をホームページとプライバシーポリシーとして載せています。
 - Google Cloud と Microsoft Entra の旧リダイレクト URI（`flarechat.<subdomain>.workers.dev/...`）：転送用の Worker をやめるときに一緒に消します。
+- 適用済みのマイグレーションのファイル名：本番の `d1_migrations` に名前とチェックサムが載っているので、昔の呼び名を含むものも変えません。テーブル、列、索引、制約は、Account の D1 では 0068、Control D1 では 0007 で、Contact が自分で使っていたもの（出欠、宛先の控え、招待リンク、LINE 連携リンク、Google でのログイン）と、Google Tasks へ写し終えた旧 `tasks` テーブルを消し（写していない行が残っていれば 0068 は失敗します）、残りを `contacts`、`contact_line_destinations`、`contact_list_entries` の名前に改めました。
 
 ## 公開ページ
 

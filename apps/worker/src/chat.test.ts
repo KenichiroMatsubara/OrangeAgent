@@ -21,8 +21,8 @@ const listing = (tools: Array<{ name: string; description?: string }>): McpFetch
   }), { headers: { 'Content-Type': 'application/json' } });
 };
 
-const internalNames = ['query_scheduled_events', 'query_contacts', 'query_attendance', 'channel.send', 'reminder.schedule'];
-const readNames = ['query_scheduled_events', 'query_contacts', 'query_attendance'];
+const internalNames = ['query_scheduled_events', 'query_contacts', 'channel.send', 'reminder.schedule'];
+const readNames = ['query_scheduled_events', 'query_contacts'];
 
 describe('tool resolution', () => {
   it('binds no external tool to a run held for approval, whose approval would come after the call', async () => {
@@ -138,7 +138,7 @@ describe('Operator Chat turn', () => {
     expect(result.toolCallCount).toBe(0);
   });
 
-  it('writes what OrangeAgent says after the member\'s words into their message, leaving the instructions as they are', async () => {
+  it('writes what OrangeAgent says after the person\'s words into their message, leaving the instructions as they are', async () => {
     const asked: TurnMessage[][] = [];
     const recording: ModelPort = { complete: async (request) => {
       asked.push(request.messages);

@@ -53,7 +53,7 @@ import { addMemory, searchMemory } from './memory/answer';
 import type { MemoryAuthor, MemoryStore } from './memory/store';
 import { activateSkill, performSkillWrite, readSkillResource, skillWriteCall, type SkillStore } from './skills';
 import { accountDatabase as drizzleAccountDatabase } from './storage/database';
-import { attendance, contacts } from './storage/account-schema';
+import { contacts } from './storage/account-schema';
 import { TASK_CREATE_TOOL, TASK_SEARCH_TOOL, TASK_UPDATE_TOOL, createTask, searchTasks, taskWriteCall, tasksRefusal, updateTask } from './tasks';
 import type { ToolHandler, ToolHandlers } from './turns';
 import { WEB_PAGE_CHARACTERS, readWebPage } from './web';
@@ -245,7 +245,6 @@ export const TOOL_DESCRIPTIONS: Readonly<Record<ToolName, ToolDescription>> = {
     },
   },
   query_contacts: { description: 'List this Account’s Contacts and their Channel Handles.', parameters: { type: 'object', properties: {}, additionalProperties: false } },
-  query_attendance: { description: 'List this Account’s Attendance Registrations.', parameters: { type: 'object', properties: {}, additionalProperties: false } },
   'tasks.create': TASK_CREATE_TOOL,
   'tasks.update': TASK_UPDATE_TOOL,
   'channel.send': {
@@ -293,7 +292,7 @@ export const TOOL_DESCRIPTIONS: Readonly<Record<ToolName, ToolDescription>> = {
         startsAt: { type: 'string' },
         endsAt: { type: 'string' },
         location: { type: 'string' },
-        description: { type: 'string', description: 'The Event Summary, for members deciding on their phone whether to come. In the mail’s language, warm and plain, as an invitation: what the meeting is and why it is worth coming (theme, speaker, what one gains), then what they need on the day (reception time, fee, what to bring), then ask them to register attendance in the app, and close by saying they are looked forward to. Leave out the host’s reply form, address, requested details, and deadline: replying is the Account’s work. One short sentence per line. Copy times, places, and amounts exactly; add nothing the mail does not state. Do not repeat the date and time or write anything meant for the Account.' },
+        description: { type: 'string', description: 'The Event Summary, for people deciding on their phone whether to come. In the mail’s language, warm and plain, as an invitation: what the meeting is and why it is worth coming (theme, speaker, what one gains), then what they need on the day (reception time, fee, what to bring), then ask them to register attendance in the app, and close by saying they are looked forward to. Leave out the host’s reply form, address, requested details, and deadline: replying is the Account’s work. One short sentence per line. Copy times, places, and amounts exactly; add nothing the mail does not state. Do not repeat the date and time or write anything meant for the Account.' },
         inviteRoster: { type: 'boolean', description: 'Add every active Contact with an email address as an attendee, without an invitation mail.' },
         attendees: { type: 'array', items: { type: 'string' }, description: 'Email addresses to add, without an invitation mail.' },
         messageId: { type: 'string', description: 'The Gmail message id of the mail it came from, if any.' },
@@ -364,9 +363,9 @@ export const TOOL_DESCRIPTIONS: Readonly<Record<ToolName, ToolDescription>> = {
       additionalProperties: false,
     },
   },
-  // The one way a file the answer holds reaches the member: whatever handed it over, it is kept beside the files the run wrote.
+  // The one way a file the answer holds reaches the person: whatever handed it over, it is kept beside the files the run wrote.
   'file.hand': {
-    description: 'Offer the member one file a tool handed you (a mail attachment, a Drive or web file, a Skill file) or one they sent, below your answer, as a file you wrote is. Call it whenever they ask to see, be sent, or keep one. A browser.read picture is already shown. Once handed, drive.save_file, mail.send, mail.draft, and skill.save_file take it by that name.',
+    description: 'Offer the person one file a tool handed you (a mail attachment, a Drive or web file, a Skill file) or one they sent, below your answer, as a file you wrote is. Call it whenever they ask to see, be sent, or keep one. A browser.read picture is already shown. Once handed, drive.save_file, mail.send, mail.draft, and skill.save_file take it by that name.',
     parameters: {
       type: 'object',
       properties: {
@@ -522,7 +521,7 @@ export const TOOL_DESCRIPTIONS: Readonly<Record<ToolName, ToolDescription>> = {
     },
   },
   'memory.search': {
-    description: 'Search the Account’s Memory of what members said to remember and their lasting facts, preferences, and decisions, when a request depends on one. Answers only certain memories, with when and from whom; with none, do not guess: say so or ask.',
+    description: 'Search the Account’s Memory of what the person asked to remember and their lasting facts, preferences, and decisions, when a request depends on one. Answers only certain memories, with when and from whom; with none, do not guess: say so or ask.',
     parameters: {
       type: 'object',
       properties: { query: { type: 'string', description: 'A few words or a question, in the language it was said in.' } },
@@ -535,7 +534,7 @@ export const TOOL_DESCRIPTIONS: Readonly<Record<ToolName, ToolDescription>> = {
     parameters: { type: 'object', properties: {}, additionalProperties: false },
   },
   'memory.add': {
-    description: 'Keep in the Account’s Memory what a member asks you to remember or a lasting fact, preference, or decision others will need, one per call, in their own words. Never keep secrets or passing remarks. Members see and edit it on 記憶.',
+    description: 'Keep in the Account’s Memory what the person asks you to remember or a lasting fact, preference, or decision later conversations will need, one per call, in their own words. Never keep secrets or passing remarks. People see and edit it on 記憶.',
     parameters: {
       type: 'object',
       properties: { content: { type: 'string' } },
@@ -613,16 +612,11 @@ export const accountReadHandlers = (database: D1Database): ToolHandlers => {
       }).from(contacts).orderBy(asc(contacts.name)).all();
       return Promise.all(rows.map(async (row) => ({ ...row, channels: await contactChannels({ database, contactId: row.id }) })));
     },
-    query_attendance: async () => {
-      return db.select({
-        eventId: attendance.eventId, contact: contacts.name, status: attendance.status, comment: attendance.comment,
-      }).from(attendance).innerJoin(contacts, eq(contacts.id, attendance.contactId)).all();
-    },
   };
 };
 
 /** Every tool that writes: what a Planned Write can freeze. */
-export type WriteToolName = Exclude<ToolName, 'mail.search' | 'mail.read' | 'calendar.search' | 'drive.search' | 'drive.read' | 'meet.search' | 'meet.read' | 'tasks.search' | 'query_scheduled_events' | 'query_contacts' | 'query_attendance' | 'activate_skill' | 'read_skill_resource' | 'web.search' | 'memory.search' | 'run.token' | 'file.hand' | 'code.run' | 'agent.run' | 'browser.open' | 'browser.read' | 'browser.click' | 'browser.type' | 'browser.select' | 'browser.press'>;
+export type WriteToolName = Exclude<ToolName, 'mail.search' | 'mail.read' | 'calendar.search' | 'drive.search' | 'drive.read' | 'meet.search' | 'meet.read' | 'tasks.search' | 'query_scheduled_events' | 'query_contacts' | 'activate_skill' | 'read_skill_resource' | 'web.search' | 'memory.search' | 'run.token' | 'file.hand' | 'code.run' | 'agent.run' | 'browser.open' | 'browser.read' | 'browser.click' | 'browser.type' | 'browser.select' | 'browser.press'>;
 
 export const isWriteTool = (name: string): name is WriteToolName => Boolean(toolNamed(name)?.writes);
 
@@ -719,7 +713,7 @@ export interface ToolContext {
     read: (filename: string) => Promise<MailFile | null>;
     /** Renders the latest Word, Excel, or PowerPoint file the run wrote under this name as a PDF it wrote too. */
     makePdf(filename: string): Promise<unknown>;
-    /** Hands the member the latest file the answer holds under this name, kept beside those the run wrote, under `name` when one is given. */
+    /** Hands the person the latest file the answer holds under this name, kept beside those the run wrote, under `name` when one is given. */
     hand(filename: string, name?: string): Promise<unknown>;
   };
   /** The Account's Skills, for a run the Account starts; absent for an Access Token's. */
@@ -943,7 +937,7 @@ export const readHandlers = (context: Pick<ToolContext, 'database' | 'mail' | 'g
 
 /**
  * The handlers of a run that performs its writes when they are called:
- * Operator Chat, a member's CLI, and an outside agent's key. Each read is the
+ * Operator Chat, the person's CLI, and an outside agent's key. Each read is the
  * one read every run makes; each write is read by `writeCall` and performed by
  * `performWrite`.
  */

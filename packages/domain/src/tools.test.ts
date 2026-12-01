@@ -64,7 +64,7 @@ describe('the one list of tools', () => {
     expect(names({ ...ACCESS_TOKEN_RUN, grant: [] })).toEqual(['activate_skill', 'read_skill_resource']);
   });
 
-  it('lets every run that thinks in OrangeAgent issue a Run Token whatever its grant, and neither an outside agent nor a member’s CLI', () => {
+  it('lets every run that thinks in OrangeAgent issue a Run Token whatever its grant, and neither an outside agent nor the person’s CLI', () => {
     for (const run of [chat, timed, automationRun('read_only'), automationRun('approval')]) expect(names(run)).toContain('run.token');
     expect(names({ ...timed, grant: [] })).toContain('run.token');
     expect(AUTOMATION_TOOLS.map((tool) => tool.name)).not.toContain('run.token');
@@ -84,7 +84,7 @@ describe('the one list of tools', () => {
     expect(names({ ...chat, executionMode: 'read_only' })).toContain('memory.search');
   });
 
-  it('offers an Access Token whatever a member’s own CLI is offered, so a tool added for Operator Chat reaches it too', () => {
+  it('offers an Access Token whatever the person’s own CLI is offered, so a tool added for Operator Chat reaches it too', () => {
     expect(ACCESS_TOKEN_TOOLS.map((tool) => tool.name)).toEqual(names(OPERATOR_TOKEN_RUN).filter((name) => toolNamed(name)?.ungranted !== true));
     expect(ACCESS_TOKEN_TOOLS.map((tool) => tool.name)).toEqual(expect.arrayContaining([
       'query_contacts', 'channel.send', 'mail.search', 'mail.send', 'calendar.search', 'drive.read', 'tasks.create', 'skill.write', 'memory.add', 'web.search',
@@ -118,14 +118,14 @@ describe('the one list of tools', () => {
     expect(browserIn(withoutBrowser(chat))).toEqual([]);
     expect(browserIn(withoutBrowser(timed))).toEqual([]);
     expect(browserIn({ ...timed, grant: ['browser.open', 'browser.read'] })).toEqual(['browser.open', 'browser.read']);
-    // An outside agent and a member's own CLI operate the Account's browser too, kept open between their calls.
+    // An outside agent and the person's own CLI operate the Account's browser too, kept open between their calls.
     expect(ACCESS_TOKEN_TOOLS.map((tool) => tool.name).filter((name) => name.startsWith('browser.'))).toEqual(BROWSER_TOOLS);
     expect(browserIn(OPERATOR_TOKEN_RUN)).toEqual(BROWSER_TOOLS);
     expect(browserIn(withoutBrowser(OPERATOR_TOKEN_RUN))).toEqual([]);
     expect(TOOLS.filter((tool) => tool.acts).every((tool) => !tool.writes)).toBe(true);
   });
 
-  it('hands the member a file, saves one to Drive, makes a PDF of it, or puts it into a Skill, only in a conversation that holds its files', () => {
+  it('hands the person a file, saves one to Drive, makes a PDF of it, or puts it into a Skill, only in a conversation that holds its files', () => {
     const own = (name: string): boolean => name === 'file.hand' || name === 'drive.save_file' || name === 'drive.make_pdf' || name === 'skill.save_file';
     expect(names(chat)).toEqual(expect.arrayContaining(['file.hand', 'drive.save_file', 'drive.make_pdf', 'skill.save_file']));
     expect(names(OPERATOR_TOKEN_RUN).filter(own)).toEqual([]);

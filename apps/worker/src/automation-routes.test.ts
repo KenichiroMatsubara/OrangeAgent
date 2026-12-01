@@ -42,7 +42,7 @@ const timed = {
   executionMode: 'unattended',
   suppressionWindow: 'day',
   enabled: true,
-  tools: ['query_attendance', 'channel.send'],
+  tools: ['query_contacts', 'channel.send'],
 };
 
 const added = async (input: Record<string, unknown> = {}): Promise<string> => {
@@ -98,7 +98,7 @@ describe('an Automation', () => {
     // TEST_NOW is 09:00 on 1 August in Tokyo, so the next 09:00 is the next day's.
     await expect(active.json()).resolves.toMatchObject({ data: {
       name: '朝の確認', schedule: 'daily 09:00', nextRunAt: '2026-08-02T00:00:00.000Z', suppressionWindow: 'day',
-      tools: ['query_attendance', 'channel.send'], skillIds: ['reminding'], revision: 1, lastRun: null,
+      tools: ['query_contacts', 'channel.send'], skillIds: ['reminding'], revision: 1, lastRun: null,
     } });
     await expect(draft.json()).resolves.toMatchObject({ data: { nextRunAt: null } });
     expect(fixture.account.rows("SELECT trigger, contact_list_id FROM automations WHERE name = '朝の確認'")).toEqual([{ trigger: 'schedule', contact_list_id: null }]);

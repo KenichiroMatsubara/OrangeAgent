@@ -52,22 +52,22 @@ describe('Delivery Records', () => {
 
   it('invites every active Contact that carries a usable address, once', async () => {
     const database = deliveryDatabase();
-    seedContact(database, { id: 'member-1', name: '一郎', email: 'first@example.com' });
-    seedContact(database, { id: 'member-2', name: '二郎', email: 'FIRST@example.com' });
-    seedContact(database, { id: 'member-3', name: '三郎', email: '' });
-    seedContact(database, { id: 'member-4', name: '四郎', email: 'not-an-address' });
-    seedContact(database, { id: 'member-5', name: '五郎', email: 'fifth@example.com' });
-    database.execute("UPDATE members SET state = 'inactive' WHERE id = 'member-5'");
+    seedContact(database, { id: 'contact-1', name: '一郎', email: 'first@example.com' });
+    seedContact(database, { id: 'contact-2', name: '二郎', email: 'FIRST@example.com' });
+    seedContact(database, { id: 'contact-3', name: '三郎', email: '' });
+    seedContact(database, { id: 'contact-4', name: '四郎', email: 'not-an-address' });
+    seedContact(database, { id: 'contact-5', name: '五郎', email: 'fifth@example.com' });
+    database.execute("UPDATE contacts SET state = 'inactive' WHERE id = 'contact-5'");
 
     await expect(activeContactInvitees(database.binding)).resolves.toEqual([
-      { contactId: 'member-1', name: '一郎', email: 'first@example.com' },
+      { contactId: 'contact-1', name: '一郎', email: 'first@example.com' },
     ]);
   });
 
-  it('snapshots each invited Contact and records one Delivery Record per invitation', async () => {
+  it('records one Delivery Record per invitation', async () => {
     const database = deliveryDatabase();
-    seedContact(database, { id: 'member-1', name: '一郎', email: 'first@example.com' });
-    seedContact(database, { id: 'member-2', name: '二郎', email: 'second@example.com' });
+    seedContact(database, { id: 'contact-1', name: '一郎', email: 'first@example.com' });
+    seedContact(database, { id: 'contact-2', name: '二郎', email: 'second@example.com' });
 
     const results = await recordEventInvitations({
       database: database.binding,
@@ -81,15 +81,11 @@ describe('Delivery Records', () => {
       { destination: 'first@example.com', outcome: 'succeeded', externalId: 'calendar-event-1' },
       { destination: 'second@example.com', outcome: 'succeeded', externalId: 'calendar-event-1' },
     ]);
-    expect(database.rows('SELECT member_id, name_snapshot, email_snapshot FROM event_recipients ORDER BY member_id')).toEqual([
-      { member_id: 'member-1', name_snapshot: '一郎', email_snapshot: 'first@example.com' },
-      { member_id: 'member-2', name_snapshot: '二郎', email_snapshot: 'second@example.com' },
-    ]);
   });
 
   it('records a withheld invitation as pending work rather than a delivered one', async () => {
     const database = deliveryDatabase();
-    seedContact(database, { id: 'member-1', name: '一郎', email: 'first@example.com' });
+    seedContact(database, { id: 'contact-1', name: '一郎', email: 'first@example.com' });
 
     const results = await recordEventInvitations({
       database: database.binding,
@@ -100,6 +96,5 @@ describe('Delivery Records', () => {
     });
 
     expect(results).toMatchObject([{ destination: 'first@example.com', outcome: 'pending', externalId: null }]);
-    expect(database.rows('SELECT member_id FROM event_recipients')).toEqual([{ member_id: 'member-1' }]);
   });
 });
