@@ -131,7 +131,7 @@ const MemoryExplanation = ({ memory, onClose }: { memory: Memory; onClose: () =>
     {detail
       ? <Deferred value={detail} fallback={<SkeletonRows />}>{(found) => <>
         <Section title="もとのことば" lead={found.episode
-          ? `${memoryEpisodeSource[found.episode.source]}${found.episode.personName ? `（${found.episode.personName}）` : ''} ・ ${momentLabel(found.episode.receivedAt)}。${memoryProvenance[found.memory.provenance]}として覚えています。`
+          ? `${memoryEpisodeSource[found.episode.source]}${found.memory.author.name ? `（${found.memory.author.name}）` : ''} ・ ${momentLabel(found.episode.receivedAt)}。${memoryProvenance[found.memory.provenance]}として覚えています。`
           : 'もとのことばは残っていません。'}>
           {found.episode && <Evidence episode={found.episode} />}
         </Section>

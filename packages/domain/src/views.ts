@@ -34,7 +34,6 @@ export interface ApiFailure {
 export type ExecutionMode = 'read_only' | 'approval' | 'unattended';
 /** How long a repeat of the same write from the same Automation is withheld. */
 export type SuppressionWindow = 'none' | 'hour' | 'day' | 'week' | 'forever';
-export type AttendanceStatus = 'unanswered' | 'attending' | 'not_attending';
 export type LineHandleKind = 'user' | 'group' | 'room';
 
 export interface AccountAccess {
@@ -94,20 +93,17 @@ export interface Attention {
   detail: string;
 }
 
-/** A Scheduled Event still ahead, with how its Eligible Recipients have answered. */
+/** A Scheduled Event still ahead. */
 export interface UpcomingEvent {
   id: string;
   title: string;
   startsAt: string;
   endsAt: string;
   location: string;
-  attending: number;
-  notAttending: number;
-  unanswered: number;
   responseDeadline: string | null;
 }
 
-/** A Scheduled Event as the 予定 tab lists it: when, where, and how it was answered. */
+/** A Scheduled Event as the 予定 tab lists it: when, where, and how many guests said they come. */
 export interface EventOverview {
   id: string;
   title: string;
@@ -116,28 +112,15 @@ export interface EventOverview {
   location: string;
   status: 'scheduled' | 'cancelled';
   responseDeadline: string | null;
-  attending: number;
-  notAttending: number;
-  unanswered: number;
-  /** Guest Registrations attending, counted apart from the Account's own Contacts. */
+  /** Guest Registrations attending, as the mails that answered the organizer recorded them. */
   guestsAttending: number;
   /** The Source Message it came from, by subject, when it came from one. */
   sourceSubject: string | null;
 }
 
-/** One Eligible Recipient's Attendance Registration. */
-export interface RegistrationView {
-  contactId: string;
-  name: string;
-  status: AttendanceStatus;
-  comment: string;
-  updatedAt: string;
-}
-
-/** One Scheduled Event in full: each registration, its guests, and the Source Message it came from. */
+/** One Scheduled Event in full: its guests and the Source Message it came from. */
 export interface EventDetail extends EventOverview {
   description: string;
-  registrations: RegistrationView[];
   guests: Array<{ name: string; affiliation: string; attending: boolean }>;
   source: { subject: string; sender: string; receivedAt: string } | null;
 }
@@ -925,25 +908,6 @@ export interface MinutesInput {
   instructions?: string;
 }
 
-export interface ContactPageEvent {
-  eventId: string;
-  title: string;
-  startsAt: string;
-  endsAt: string;
-  location: string;
-  registrationDeadline: string | null;
-  status: AttendanceStatus;
-  comment: string;
-  open: boolean;
-}
-
-
-/** The one page a Contact has: its attendance and its comments. */
-export interface ContactPage {
-  account: { accountId: string; name: string };
-  contact: { contactId: string; name: string };
-  events: ContactPageEvent[];
-}
 
 /** Who wrote a memory: Operator Chat's AI, the AI of the person's own CLI, or the person on the 記憶 screen. */
 export type MemoryAuthorKind = 'chat' | 'cli' | 'person';
@@ -1028,8 +992,6 @@ export interface MemoryDetail {
   /** What it was kept from, or null when that was removed. */
   episode: {
     source: MemoryEpisodeSource;
-    /** The person who said it, or whose CLI passed it, when known. */
-    personName: string;
     content: string;
     /** Where in `content`, in UTF-16 offsets, the words it rests on are. */
     evidence: { start: number; end: number } | null;

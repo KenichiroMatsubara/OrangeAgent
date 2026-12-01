@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { app } from '../app';
 import { createTestApp, type TestApp } from '../../test/app';
 import { createMigratedTestD1, type TestD1Database } from '../../test/d1';
-import { seedAccountContact, seedAccountRoute } from '../../test/seed';
+import { seedAccountPerson, seedAccountRoute } from '../../test/seed';
 import type { Bindings } from '../types';
 import { createRequestContext } from './request-context';
 
@@ -34,7 +34,7 @@ describe('Request Context database access', () => {
       bindingName: 'ORG_ONE',
       databaseId: 'database-one',
     });
-    seedAccountContact(control, {
+    seedAccountPerson(control, {
       accountId: 'organization-1',
       identityId: 'identity-1',
       email: 'owner@example.com',

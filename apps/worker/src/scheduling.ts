@@ -343,7 +343,7 @@ const createCalendarEvent = async (google: GoogleProvider, accessToken: string, 
 
 /**
  * Creates one Scheduled Event in the Automation Inbox's calendar and records it
- * with its Recipient Snapshot and one Delivery Record per invitation. When a
+ * with one Delivery Record per invitation. When a
  * file it was to carry could not be published, the event is created as a draft
  * with its invitations pending, because the intended effect is what a retry has
  * to find.

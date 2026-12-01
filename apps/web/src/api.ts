@@ -14,7 +14,6 @@ import type {
   ApiFailure,
   ApiResult,
   AppState,
-  AttendanceStatus,
   Automation,
   AutomationException,
   AutomationInput,
@@ -48,7 +47,6 @@ import type {
   ContactInput,
   ContactList,
   ContactListInput,
-  ContactPage,
   ContactUpdate,
   Dashboard,
   DeliveryRecord,
@@ -210,10 +208,6 @@ export const api = {
   startAccount: (): Promise<{ accepted: boolean }> => post('/api/onboarding/start', {}),
   retryOnboarding: (): Promise<{ accepted: boolean }> => post('/api/onboarding/retry'),
   cancelOnboarding: (): Promise<{ cancelled: boolean }> => remove('/api/onboarding'),
-
-  joinContactPage: (accountId: string, token: string): Promise<{ contactId: string; name: string }> => post(`/api/contact-links/${segment(accountId)}/${segment(token)}`, {}),
-  contactPage: (): Promise<ContactPage> => request('/api/portal'),
-  registerContactAttendance: (eventId: string, input: { status: AttendanceStatus; comment: string }): Promise<{ eventId: string }> => put(`/api/portal/events/${segment(eventId)}/attendance`, input),
 
   currentAutomation: (accountId: string): Promise<AutomationStatus | null> => request(account(accountId, '/automation')),
   reauthorizeAutomationInbox: (accountId: string): Promise<{ authorizationUrl: string }> => post(account(accountId, '/automation/reauthorize')),

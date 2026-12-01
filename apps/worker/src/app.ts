@@ -20,7 +20,6 @@ import { eventRoutes } from './routes/events';
 import { inboxRoutes } from './routes/inbox';
 import { lineRoutes } from './routes/line';
 import { operationRoutes } from './routes/operations';
-import { portalRoutes } from './routes/portal';
 import { presetRoutes } from './routes/presets';
 import { memoryRoutes } from './routes/memories';
 import { skillRoutes } from './routes/skills';
@@ -58,7 +57,6 @@ export const createApp = (providers: Providers) => {
 
   app.route('/api', entryRoutes);
   app.route('/api', inboxRoutes(providers));
-  app.route('/api', portalRoutes);
   app.route('/', oauthRoutes);
   app.route('/', wellKnownRoutes);
   app.route('/', siteRoutes);

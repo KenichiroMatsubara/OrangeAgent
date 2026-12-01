@@ -71,7 +71,7 @@ describe('reading a create_scheduled_event call', () => {
 });
 
 describe('creating a Scheduled Event when the call is performed', () => {
-  it('records the event, its Contact in the Recipient Snapshot, and every invitation', async () => {
+  it('records the event and every invitation', async () => {
     const database = accountDatabase();
     const google = memoryGoogle();
     const handlers = chatHandlers(google, database.binding);
@@ -90,7 +90,6 @@ describe('creating a Scheduled Event when the call is performed', () => {
     }]);
     expect(database.rows('SELECT title, status, automation_id, source_message_id, calendar_description FROM events'))
       .toEqual([{ title: '例会', status: 'scheduled', automation_id: null, source_message_id: null, calendar_description: '持ち物なし' }]);
-    expect(database.rows('SELECT contact_id, email_snapshot FROM event_recipients')).toEqual([{ contact_id: 'contact-1', email_snapshot: 'tanaka@example.com' }]);
     expect(database.rows('SELECT destination, channel, outcome FROM deliveries ORDER BY destination')).toEqual([
       { destination: 'guest@example.com', channel: 'calendar', outcome: 'succeeded' },
       { destination: 'tanaka@example.com', channel: 'calendar', outcome: 'succeeded' },
@@ -324,7 +323,6 @@ describe('creating a Scheduled Event an Automation planned', () => {
     expect(database.rows('SELECT gmail_message_id, subject, state FROM source_messages')).toEqual([{ gmail_message_id: 'gmail-1', subject: '例会のご案内', state: 'processed' }]);
     expect(database.rows('SELECT e.automation_id, s.gmail_message_id, e.status FROM events e JOIN source_messages s ON s.id = e.source_message_id'))
       .toEqual([{ automation_id: 'automation-1', gmail_message_id: 'gmail-1', status: 'scheduled' }]);
-    expect(database.rows('SELECT contact_id FROM event_recipients')).toEqual([{ contact_id: 'contact-1' }]);
   });
 
   it('attaches a file Gmail names in decomposed Unicode when the call names it composed', async () => {

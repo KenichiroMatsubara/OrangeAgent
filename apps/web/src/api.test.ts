@@ -11,7 +11,6 @@ import type {
   TranscriptSummary,
   ChatThread,
   ContactImportPreview,
-  ContactPage,
   GuestRegistrationRoster,
   IssuedAccessToken,
   IssuedLoginCode,
@@ -135,7 +134,7 @@ const memory: Memory = {
 };
 const memoryDetail: MemoryDetail = {
   memory,
-  episode: { source: 'person', personName: 'Owner', content: '総会は毎年9月に開く', evidence: { start: 0, end: 2 }, conversationId: null, receivedAt: AT },
+  episode: { source: 'person', content: '総会は毎年9月に開く', evidence: { start: 0, end: 2 }, conversationId: null, receivedAt: AT },
   changes: [{ at: AT, actor: { kind: 'person', name: 'Owner' }, action: 'saved' }],
 };
 const roster: GuestRegistrationRoster = {
@@ -175,14 +174,6 @@ const loginCode: IssuedLoginCode = {
 const askPreview: AuthorizationPreview = {
   kind: 'ask', client: 'Claude', redirectHost: 'claude.ai', accounts: [{ accountId: A, name: 'Example', email: 'owner@example.com' }], expiresAt: AT,
 };
-const contactPage: ContactPage = {
-  account: { accountId: A, name: 'Example' },
-  contact: { contactId: 'contact-1', name: '山田 太郎' },
-  events: [{
-    eventId: 'event-1', title: '秋季総会', startsAt: AT, endsAt: AT, location: '市民会館', registrationDeadline: null, status: 'attending', comment: '', open: true,
-  }],
-};
-
 /** Every exported client method, keyed by name; the type makes a missing or stray method a compile error. */
 const table: { [K in Method]: Row<K> } = {
   bootstrap: {
@@ -233,24 +224,6 @@ const table: { [K in Method]: Row<K> } = {
   cancelOnboarding: {
     kind: 'json', route: 'DELETE /api/onboarding', call: (c) => c.cancelOnboarding(),
     sends: { method: 'DELETE', path: '/api/onboarding' }, data: { cancelled: true },
-  },
-
-  // Reads no body; answers 201.
-  joinContactPage: {
-    kind: 'json', route: 'POST /api/contact-links/:accountId/:token', call: (c) => c.joinContactPage(A, 'tok/en'),
-    sends: { method: 'POST', path: '/api/contact-links/org-1/tok%2Fen', body: { json: {} } },
-    status: 201, data: { contactId: 'contact-1', name: '山田 太郎' },
-  },
-  contactPage: {
-    kind: 'json', route: 'GET /api/portal', call: (c) => c.contactPage(),
-    sends: { method: 'GET', path: '/api/portal' }, data: contactPage,
-  },
-  // Reads `status` and `comment`.
-  registerContactAttendance: {
-    kind: 'json', route: 'PUT /api/portal/events/:eventId/attendance',
-    call: (c) => c.registerContactAttendance('event 1', { status: 'not_attending', comment: '出張のため' }),
-    sends: { method: 'PUT', path: '/api/portal/events/event%201/attendance', body: { json: { status: 'not_attending', comment: '出張のため' } } },
-    data: { eventId: 'event 1' },
   },
 
   currentAutomation: {
@@ -1099,7 +1072,7 @@ describe('a refusal', () => {
         databaseId: 'database-1',
         bindingName: 'ORG_ORGANIZATION1',
         currentMigration: '9999_future.sql',
-        expectedMigration: '0017_member_portal.sql',
+        expectedMigration: '0068_contacts_only_reached.sql',
         requestId: 'request-1',
       },
     }), { status: 503 }));
@@ -1115,9 +1088,9 @@ describe('a refusal', () => {
       databaseId: 'database-1',
       bindingName: 'ORG_ORGANIZATION1',
       currentMigration: '9999_future.sql',
-      expectedMigration: '0017_member_portal.sql',
+      expectedMigration: '0068_contacts_only_reached.sql',
       requestId: 'request-1',
-      message: 'データベースのマイグレーション状態が不正です（organization: 現在 9999_future.sql / 期待 0017_member_portal.sql、request ID: request-1）。',
+      message: 'データベースのマイグレーション状態が不正です（organization: 現在 9999_future.sql / 期待 0068_contacts_only_reached.sql、request ID: request-1）。',
     });
   });
 });

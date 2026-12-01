@@ -30,7 +30,7 @@ const answer = (content: string): ModelCompletion => ({ model: 'test-model', con
  */
 const seedTimedAutomation = (overrides: { enabled?: boolean; nextRunAt?: string; window?: string; executionMode?: string; tools?: string[] } = {}): void => {
   const account = fixture!.account;
-  const tools = overrides.tools ?? ['query_attendance', 'channel.send'];
+  const tools = overrides.tools ?? ['query_contacts', 'channel.send'];
   seedContact(account, { id: 'contact-1', name: '田中', email: 'tanaka@example.com', lineDestinationId: 'line-user-1' });
   account.execute(
     `INSERT INTO skills (id, account_id, name, description, instructions, revision, created_at, updated_at)
@@ -232,7 +232,7 @@ describe('a Trigger Time', () => {
     seedTimedAutomation();
     const providers = providersAnswering({
       model: 'test-model', content: '', usage,
-      toolCalls: Array.from({ length: 500 }, (_, index) => ({ id: `call-${index}`, name: 'query_attendance', arguments: '{}' })),
+      toolCalls: Array.from({ length: 500 }, (_, index) => ({ id: `call-${index}`, name: 'query_contacts', arguments: '{}' })),
     }, { model: 'test-model', content: 'done', usage, toolCalls: [] });
 
     await runDueAutomations(fixture.environment, AT, providers);

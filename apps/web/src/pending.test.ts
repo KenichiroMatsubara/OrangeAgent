@@ -15,7 +15,6 @@ describe('operation keys', () => {
 
   it('separates two rows of the same kind of work', () => {
     expect(pendingKey.skillUpdate('skill-1')).not.toBe(pendingKey.skillDelete('skill-1'));
-    expect(pendingKey.portalAttendance('event-1', 'attending')).not.toBe(pendingKey.portalAttendance('event-1', 'not_attending'));
     expect(pendingKey.presetApply('association')).not.toBe(pendingKey.presetApply('other'));
   });
 });

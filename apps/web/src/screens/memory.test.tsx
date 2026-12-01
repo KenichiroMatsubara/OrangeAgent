@@ -70,7 +70,7 @@ describe('記憶 screen', () => {
     vi.mocked(api.memory).mockResolvedValue({
       memory: memory(),
       episode: {
-        source: 'chat', personName: '', content: 'あなた: 連絡は？\nAI: 田中さんへの連絡は LINE で送る', evidence: { start: 14, end: 32 },
+        source: 'chat', content: 'あなた: 連絡は？\nAI: 田中さんへの連絡は LINE で送る', evidence: { start: 14, end: 32 },
         conversationId: 'conversation-1', receivedAt: '2026-10-28T01:10:00.000Z',
       },
       changes: [

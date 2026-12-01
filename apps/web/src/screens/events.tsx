@@ -21,11 +21,10 @@ export interface EventsData {
 /** Returns at once; the events still ahead fill in as they are read. */
 export const loader = async (): Promise<EventsData> => ({ upcoming: later(api.events(await accountIdOf())) });
 
-/** How a Scheduled Event was answered, in chips: who has not answered stands out. */
+/** Whether a Scheduled Event was cancelled, and how many guests registered, in chips. */
 export const answerChips = (event: EventOverview): ReactNode => <Chips>
   {event.status === 'cancelled' && <Chip tone="muted">中止</Chip>}
-  {event.unanswered > 0 && <Chip tone="warn">未回答 {event.unanswered}</Chip>}
-  {event.attending + event.guestsAttending > 0 && <Chip tone="brand">出席 {event.attending + event.guestsAttending}</Chip>}
+  {event.guestsAttending > 0 && <Chip tone="brand">参加登録 {event.guestsAttending}</Chip>}
 </Chips>;
 
 const byMonth = (events: readonly EventOverview[]): Array<{ month: string; events: EventOverview[] }> => {

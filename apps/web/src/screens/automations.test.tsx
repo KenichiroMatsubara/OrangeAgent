@@ -119,7 +119,7 @@ describe('Automations screen', () => {
 
     await waitFor(() => expect(api.createAutomation).toHaveBeenCalledWith(ACCOUNT_ID, {
       name: '週次の確認', enabled: false, schedule: 'weekly fri 09:00', executionMode: 'unattended', skillIds: ['prompt-1'], suppressionWindow: 'day', model: null,
-      tools: ['query_scheduled_events', 'query_contacts', 'query_attendance', 'mail.search', 'mail.read', 'calendar.search', 'drive.search', 'drive.read', 'meet.search', 'meet.read', 'tasks.search', 'web.search', 'memory.search', 'channel.send', 'mail.send'],
+      tools: ['query_scheduled_events', 'query_contacts', 'mail.search', 'mail.read', 'calendar.search', 'drive.search', 'drive.read', 'meet.search', 'meet.read', 'tasks.search', 'web.search', 'memory.search', 'channel.send', 'mail.send'],
     }));
     expect(await screen.findByText('別の画面')).toBeTruthy();
   });

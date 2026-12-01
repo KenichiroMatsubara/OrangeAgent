@@ -2,7 +2,7 @@
 
 > Superseded in part by ADR 0190: an Automation names no Contact List; only an Access Token is bounded by one.
 
-Calendar Recipient List and LINE Destination List both became named sets of Channel Handles once ADR 0139 dissolved Person Address and LINE Destination into one term. They merge into a Contact List, a named set of Contacts, and delivery resolves the handle from the Channel the Automation is sending on.
+Calendar Recipient List and LINE Destination List both became named sets of Channel Handles once ADR 0139 dissolved the roster's address and LINE Destination into one term. They merge into a Contact List, a named set of Contacts, and delivery resolves the handle from the Channel the Automation is sending on.
 
 Naming handles instead would break on the first Contact who gains a Channel. Adding Discord to one person would mean editing every list that person appears on, so the moment the platform delivers on more than one Channel the rosters stop following the people they describe. Addressing a specific group or room is unaffected, because ADR 0139 already lets a Contact be a group, a room, or a channel.
 

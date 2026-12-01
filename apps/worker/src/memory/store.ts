@@ -127,7 +127,6 @@ const episodeFor = async (store: MemoryStore, content: string, author: MemoryAut
   await store.db.insert(memoryEpisodes).values({
     id,
     source: author.kind,
-    personName: nameOf(author),
     conversationId: null,
     turnId: null,
     content,
@@ -300,7 +299,6 @@ export const memoryDetail = async (store: MemoryStore, id: string): Promise<Memo
     episode: episode
       ? {
         source: episode.source,
-        personName: episode.personName,
         content: episode.content,
         evidence: row.evidenceStart !== null && row.evidenceEnd !== null ? { start: row.evidenceStart, end: row.evidenceEnd } : null,
         conversationId: episode.conversationId,

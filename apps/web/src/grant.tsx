@@ -8,7 +8,7 @@ export const toolEffect = (entry: Tool): string =>
   entry.acts ? 'サイトをその場で操作します' : entry.reachesContacts ? '相手に届きます' : entry.writes ? '中身を変えます' : '読むだけです';
 
 /**
- * The tools a grant may hold, under what each works on (メール, 予定と出欠, …),
+ * The tools a grant may hold, under what each works on (メール, 予定, …),
  * each with what a call of it does. A tool added to the list appears here as
  * it is, under its area or under その他.
  */

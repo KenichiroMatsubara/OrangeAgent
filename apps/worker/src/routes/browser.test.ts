@@ -5,7 +5,7 @@ import { randomToken } from '../encoding';
 import { GOOGLE_IDENTITY_SCOPES } from '../google';
 import { createTestApp, type TestApp } from '../../test/app';
 import { createMigratedTestD1, type TestD1Database } from '../../test/d1';
-import { seedAccountContact, seedAccountRoute } from '../../test/seed';
+import { seedAccountPerson, seedAccountRoute } from '../../test/seed';
 
 let fixture: TestApp | undefined;
 let second: TestD1Database | undefined;
@@ -23,7 +23,7 @@ const twoPeople = (): TestApp => {
   const created = createTestApp();
   second = createMigratedTestD1('organization');
   seedAccountRoute(created.control, { id: 'organization-2', bindingName: 'ORG_TWO', name: 'Account Two' });
-  seedAccountContact(created.control, { accountId: 'organization-2', identityId: 'identity-2', email: 'second@example.com', sessionId: 'session-2' });
+  seedAccountPerson(created.control, { accountId: 'organization-2', identityId: 'identity-2', email: 'second@example.com', sessionId: 'session-2' });
   (created.environment as unknown as Record<string, unknown>).ORG_TWO = second.binding;
   created.environment.CREDENTIAL_MASTER_KEY = randomToken(32);
   created.environment.CREDENTIAL_MASTER_KEY_VERSION = 'test-v1';
@@ -75,7 +75,7 @@ describe('a browser signed in to several Google accounts', () => {
   it('serves each Account to whichever person signed in here owns it, and no Account of anyone else', async () => {
     fixture = twoPeople();
     seedAccountRoute(fixture.control, { id: 'organization-3', bindingName: 'ORG_THREE' });
-    seedAccountContact(fixture.control, { accountId: 'organization-3', identityId: 'identity-3', email: 'third@example.com', sessionId: 'session-3' });
+    seedAccountPerson(fixture.control, { accountId: 'organization-3', identityId: 'identity-3', email: 'third@example.com', sessionId: 'session-3' });
 
     const own = await app.fetch(asBrowser('session-2.session-1', '/api/organizations/organization-1/contacts'), fixture.environment);
     const current = await app.fetch(asBrowser('session-2.session-1', '/api/organizations/organization-2/contacts'), fixture.environment);
@@ -146,7 +146,7 @@ describe('a browser signed in to several Google accounts', () => {
     fixture.environment.CREDENTIAL_MASTER_KEY_VERSION = 'test-v1';
     const sessions = ['session-1'];
     for (let index = 2; index <= 10; index += 1) {
-      seedAccountContact(fixture.control, { accountId: 'organization-1', identityId: `identity-${index}`, email: `person-${index}@example.com`, sessionId: `session-${index}` });
+      seedAccountPerson(fixture.control, { accountId: 'organization-1', identityId: `identity-${index}`, email: `person-${index}@example.com`, sessionId: `session-${index}` });
       sessions.push(`session-${index}`);
     }
 

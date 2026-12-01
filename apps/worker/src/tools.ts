@@ -53,7 +53,7 @@ import { addMemory, searchMemory } from './memory/answer';
 import type { MemoryAuthor, MemoryStore } from './memory/store';
 import { activateSkill, performSkillWrite, readSkillResource, skillWriteCall, type SkillStore } from './skills';
 import { accountDatabase as drizzleAccountDatabase } from './storage/database';
-import { attendance, contacts } from './storage/account-schema';
+import { contacts } from './storage/account-schema';
 import { TASK_CREATE_TOOL, TASK_SEARCH_TOOL, TASK_UPDATE_TOOL, createTask, searchTasks, taskWriteCall, tasksRefusal, updateTask } from './tasks';
 import type { ToolHandler, ToolHandlers } from './turns';
 import { WEB_PAGE_CHARACTERS, readWebPage } from './web';
@@ -245,7 +245,6 @@ export const TOOL_DESCRIPTIONS: Readonly<Record<ToolName, ToolDescription>> = {
     },
   },
   query_contacts: { description: 'List this Account’s Contacts and their Channel Handles.', parameters: { type: 'object', properties: {}, additionalProperties: false } },
-  query_attendance: { description: 'List this Account’s Attendance Registrations.', parameters: { type: 'object', properties: {}, additionalProperties: false } },
   'tasks.create': TASK_CREATE_TOOL,
   'tasks.update': TASK_UPDATE_TOOL,
   'channel.send': {
@@ -613,16 +612,11 @@ export const accountReadHandlers = (database: D1Database): ToolHandlers => {
       }).from(contacts).orderBy(asc(contacts.name)).all();
       return Promise.all(rows.map(async (row) => ({ ...row, channels: await contactChannels({ database, contactId: row.id }) })));
     },
-    query_attendance: async () => {
-      return db.select({
-        eventId: attendance.eventId, contact: contacts.name, status: attendance.status, comment: attendance.comment,
-      }).from(attendance).innerJoin(contacts, eq(contacts.id, attendance.contactId)).all();
-    },
   };
 };
 
 /** Every tool that writes: what a Planned Write can freeze. */
-export type WriteToolName = Exclude<ToolName, 'mail.search' | 'mail.read' | 'calendar.search' | 'drive.search' | 'drive.read' | 'meet.search' | 'meet.read' | 'tasks.search' | 'query_scheduled_events' | 'query_contacts' | 'query_attendance' | 'activate_skill' | 'read_skill_resource' | 'web.search' | 'memory.search' | 'run.token' | 'file.hand' | 'code.run' | 'agent.run' | 'browser.open' | 'browser.read' | 'browser.click' | 'browser.type' | 'browser.select' | 'browser.press'>;
+export type WriteToolName = Exclude<ToolName, 'mail.search' | 'mail.read' | 'calendar.search' | 'drive.search' | 'drive.read' | 'meet.search' | 'meet.read' | 'tasks.search' | 'query_scheduled_events' | 'query_contacts' | 'activate_skill' | 'read_skill_resource' | 'web.search' | 'memory.search' | 'run.token' | 'file.hand' | 'code.run' | 'agent.run' | 'browser.open' | 'browser.read' | 'browser.click' | 'browser.type' | 'browser.select' | 'browser.press'>;
 
 export const isWriteTool = (name: string): name is WriteToolName => Boolean(toolNamed(name)?.writes);
 
