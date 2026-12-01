@@ -7,7 +7,7 @@
  * snapshot when it cannot.
  *
  * The page tells the object over the socket whether the conversation is in
- * view, as the socket opens and whenever that changes, so the member is not
+ * view, as the socket opens and whenever that changes, so the person is not
  * notified of what its answers do while they are looking at it (the Worker's
  * notices.ts). A socket the object closes because the conversation was
  * deleted is not opened again.

@@ -77,9 +77,9 @@ describe('a browser signed in to several Google accounts', () => {
     seedAccountRoute(fixture.control, { id: 'organization-3', bindingName: 'ORG_THREE' });
     seedAccountContact(fixture.control, { accountId: 'organization-3', identityId: 'identity-3', email: 'third@example.com', sessionId: 'session-3' });
 
-    const own = await app.fetch(asBrowser('session-2.session-1', '/api/organizations/organization-1/members'), fixture.environment);
-    const current = await app.fetch(asBrowser('session-2.session-1', '/api/organizations/organization-2/members'), fixture.environment);
-    const stranger = await app.fetch(asBrowser('session-2.session-1', '/api/organizations/organization-3/members'), fixture.environment);
+    const own = await app.fetch(asBrowser('session-2.session-1', '/api/organizations/organization-1/contacts'), fixture.environment);
+    const current = await app.fetch(asBrowser('session-2.session-1', '/api/organizations/organization-2/contacts'), fixture.environment);
+    const stranger = await app.fetch(asBrowser('session-2.session-1', '/api/organizations/organization-3/contacts'), fixture.environment);
 
     expect(own.status).toBe(200);
     expect(current.status).toBe(200);

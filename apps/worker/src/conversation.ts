@@ -97,7 +97,7 @@ export interface ConversationStore {
   /** Keeps events and, given, a new title; `keepsPlace` leaves when the conversation last changed as it was, as a rename does. */
   appendEvents(events: readonly StoredEvent[], title?: string, keepsPlace?: boolean): Promise<void>;
   saveProjection(projection: string, sequence: number): Promise<void>;
-  /** Keeps the approval mode a member chose. */
+  /** Keeps the approval mode the person chose. */
   saveMode(mode: ChatMode, by: ThreadActor): Promise<void>;
   /** Keeps an answer waiting for approval, with everything it did, replacing any the conversation still kept. */
   savePause(pause: Pause): Promise<void>;
@@ -113,9 +113,9 @@ export interface ConversationStore {
   readProgress(runId: string): Promise<Progress | null>;
   /** Forgets how far an answer had got. */
   dropProgress(runId: string): Promise<void>;
-  /** Names the Run of the answer each file a member sent was sent to; the files' bytes are kept already. */
+  /** Names the Run of the answer each file the person sent was sent to; the files' bytes are kept already. */
   recordUploads(runId: string, files: readonly Upload[]): Promise<void>;
-  /** The files a member sent, by id, with their bytes, in the order asked; a file that cannot be read is left out. */
+  /** The files the person sent, by id, with their bytes, in the order asked; a file that cannot be read is left out. */
   readUploads(ids: readonly string[]): Promise<TurnFile[]>;
 }
 
@@ -123,7 +123,7 @@ export interface ConversationStore {
 /** How a message sent while an answer is being written reaches it: handed to it at its next step, or queued after it. */
 export type Delivery = 'steer' | 'queue';
 
-/** What a member does to a queued message. */
+/** What the person does to a queued message. */
 export type QueueCommand =
   | { kind: 'start'; runId: string }
   | { kind: 'steer'; runId: string }
@@ -136,7 +136,7 @@ export interface AnswerSink {
   event(event: TurnEvent): void;
   /** A file the answer kept, already stored, to show beside its words. */
   file(file: KeptFile): void;
-  /** Something the member should know about the answer, such as a server whose tools it does not hold. */
+  /** Something the person should know about the answer, such as a server whose tools it does not hold. */
   notice(message: string): void;
   /** What one of the answer's model requests consumed, shown with the answer as it is written. */
   usage(used: RequestUsage): void;
@@ -157,20 +157,20 @@ export interface Answering {
   abandonRun(runId: string, error: string, spent?: Spent): Promise<void>;
 }
 
-/** One answer to write: a message, or an answer that paused, resumed with the member's answer. */
+/** One answer to write: a message, or an answer that paused, resumed with the person's answer. */
 export interface AnswerInput {
   runId: string;
   request: string;
   model: string;
-  /** The level of effort the member named; left out, the model's own. */
+  /** The level of effort the person named; left out, the model's own. */
   effort?: ModelEffort;
   history: TurnMessage[];
-  /** The files the member sent with the message. */
+  /** The files the person sent with the message. */
   files: TurnFile[];
   signal: AbortSignal;
   /** The conversation's approval mode as it is now, read at every call. */
   mode: () => ChatMode;
-  /** What the member said to the answer since it last asked, as the model is to be told it. */
+  /** What the person said to the answer since it last asked, as the model is to be told it. */
   steer: () => Promise<TurnMessage[]>;
   resume?: { pause: Pause; answer: Answer };
   /** An answer whose object went away while it was written, taken up again from how far it had got. */
@@ -199,11 +199,11 @@ export interface ConversationPorts {
    * looking, is the caller's concern (notices.ts); it never throws.
    */
   notify?: (notice: Notice) => void;
-  /** Predicts the member's next message once an answer completes; left out, as where Workers AI is not bound, nothing is suggested. */
+  /** Predicts the person's next message once an answer completes; left out, as where Workers AI is not bound, nothing is suggested. */
   suggest?: Suggester;
 }
 
-/** What the member is likely to write next after the answer `runId`, or null; `runId` is null when no answer has ended. */
+/** What the person is likely to write next after the answer `runId`, or null; `runId` is null when no answer has ended. */
 export interface Suggestion {
   runId: string | null;
   text: string | null;
@@ -246,7 +246,7 @@ export interface Conversation {
   /** Stops the answer being written, or declines the call waiting for approval and ends its answer; false when neither is. */
   interrupt(): Promise<boolean>;
   /**
-   * Rewinds the conversation to an earlier message of a member's and answers
+   * Rewinds the conversation to an earlier message of the person's and answers
    * it again as `request` says, with the files it was sent with: the answer
    * it began and every answer after it are rolled back. False while an answer
    * is being written or waits for approval, which is stopped first, or when
@@ -268,7 +268,7 @@ export interface Conversation {
   /** Whether a call waits for approval. */
   waiting(): boolean;
   /**
-   * What the member is likely to write next: predicted once for the latest
+   * What the person is likely to write next: predicted once for the latest
    * answer, when it completed and nothing is being written, waits for
    * approval, or is queued, and kept for as long as it stays the latest.
    */
@@ -352,14 +352,14 @@ export const openConversation = (ports: ConversationPorts): Conversation => {
   const heard = new Set<string>();
   // How many files each answer's kept progress holds, so each is written once.
   const progressFiles = new Map<string, number>();
-  // The members each answer was asked by: who sent its message, handed it one, started it from the queue, or answered its approval.
+  // The people each answer was asked by: who sent its message, handed it one, started it from the queue, or answered its approval.
   const askers = new Map<string, Set<string>>();
 
   const asked = (runId: string, by: ThreadActor | undefined): void => {
     if (!by?.identityId) return;
-    const members = askers.get(runId) ?? new Set<string>();
-    members.add(by.identityId);
-    askers.set(runId, members);
+    const people = askers.get(runId) ?? new Set<string>();
+    people.add(by.identityId);
+    askers.set(runId, people);
   };
 
   /** Tells the people waiting on the answer what it did. */
@@ -541,7 +541,7 @@ export const openConversation = (ports: ConversationPorts): Conversation => {
     }
     // A pause whose answer has ended waits for nothing.
     if (pause && !waiting) await store.takePause(pause.id).catch(() => null);
-    // Nothing starts a queued message left by an object that went away but the member, so it waits held; one behind an answer that goes on waits for it.
+    // Nothing starts a queued message left by an object that went away but the person, so it waits held; one behind an answer that goes on waits for it.
     if (!waiting && !restarting) await holdQueue();
     // A screen still connected from before may hold a sequence the log never kept, so it is sent the conversation again.
     send(snapshot());
@@ -586,7 +586,7 @@ export const openConversation = (ports: ConversationPorts): Conversation => {
     if (runs.length) await keep(runs.map((run) => runEvent('run.updated', run, ports.now())));
   };
 
-  /** Holds every queued message, so none starts until the member starts one. */
+  /** Holds every queued message, so none starts until the person starts one. */
   const holdQueue = async (): Promise<void> => {
     await keepRuns(requeue(projection, queuedRuns(projection).map((run) => run.id), true));
   };
@@ -619,14 +619,14 @@ export const openConversation = (ports: ConversationPorts): Conversation => {
     await keep([...ended.changes.map((change) => itemEvent(change.item, ports.now())), runEvent('run.updated', ended.run, ports.now())]).catch(() => undefined);
     await requeueUnread(turn.runId, turn.model, turn.effort).catch(() => undefined);
     await forgetProgress(turn.runId);
-    // Stopping an answer holds the queue behind it; the member starts it again.
+    // Stopping an answer holds the queue behind it; the person starts it again.
     if (outcome.kind === 'interrupted') await holdQueue().catch(() => undefined);
     await saveProjection().catch(() => undefined);
     // A stopped answer was stopped by someone looking at it, and tells nobody.
     if (outcome.kind === 'completed' || outcome.kind === 'failed') tell(outcome.kind, turn.runId);
   };
 
-  /** Shows a kept pause: the call waits, the member is asked, and the Run waits. */
+  /** Shows a kept pause: the call waits, the person is asked, and the Run waits. */
   async function showHold(turn: Turn, hold: Pick<Hold, 'calls' | 'description' | 'reason'>, requestId: string, createdAt = ports.now()): Promise<string> {
     const held = holdTurn(turn, { callId: heldCall(hold).id, requestId, description: hold.description, reason: hold.reason, createdAt }, ports.now());
     for (const change of held.changes) streaming.delete(change.item.id);
@@ -640,8 +640,8 @@ export const openConversation = (ports: ConversationPorts): Conversation => {
 
   /**
    * An answer that paused before a call: everything it did is kept first, so
-   * it resumes from there whichever object receives the member's answer, and
-   * only then is the member asked. An answer whose pause cannot be kept ends.
+   * it resumes from there whichever object receives the person's answer, and
+   * only then is the person asked. An answer whose pause cannot be kept ends.
    */
   const pauseAnswer = async (turn: Turn, hold: Hold, answer: { request: string; model: string; effort?: ModelEffort }): Promise<void> => {
     const requestId = crypto.randomUUID();
@@ -665,7 +665,7 @@ export const openConversation = (ports: ConversationPorts): Conversation => {
     tell('approval', turn.runId, hold.label);
   };
 
-  /** What the model is told of the conversation so far, each member's message with the files sent with it. */
+  /** What the model is told of the conversation so far, each person's message with the files sent with it. */
   const recall = (history: readonly Recalled[]): Promise<TurnMessage[]> => Promise.all(history.map(async ({ message, files }) => {
     if (!files.length) return message;
     const attachments = await store.readUploads(files).catch(() => []);
@@ -692,7 +692,7 @@ export const openConversation = (ports: ConversationPorts): Conversation => {
     }));
   };
 
-  /** Writes one answer, a new one or one resumed, until it ends or waits for the member; then the next queued message starts. */
+  /** Writes one answer, a new one or one resumed, until it ends or waits for the person; then the next queued message starts. */
   const writeAnswer = (turn: Turn, input: Omit<AnswerInput, 'runId' | 'signal' | 'mode' | 'steer' | 'discarded'>): void => {
     const controller = new AbortController();
     const sink: AnswerSink = {
@@ -728,7 +728,7 @@ export const openConversation = (ports: ConversationPorts): Conversation => {
   };
 
   /**
-   * Starts one answer: its Run, the member's message, and its Run's record,
+   * Starts one answer: its Run, the person's message, and its Run's record,
    * kept before anything the model does. A queued message's Run is opened
    * under the id it was queued with, and its message moves to where its
    * answer starts. `busy` is claimed by the caller.
@@ -973,7 +973,7 @@ export const openConversation = (ports: ConversationPorts): Conversation => {
     if (!rewound) return false;
     const drop = new Set(input.drop ?? []);
     const added = input.files ?? [];
-    // The files it was sent with that the member kept, then those sent with the rewrite.
+    // The files it was sent with that the person kept, then those sent with the rewrite.
     const files = [...filesOf(rewound.item).filter((file) => !drop.has(file.id)), ...added];
     if (!input.request.trim() && !files.length) return false;
     // Claimed before the first await, as a message is, so nothing starts beside the answer asked again.

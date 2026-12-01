@@ -321,11 +321,11 @@ const mockMemories: Memory[] = [
   },
   {
     id: 'memory-2', content: '総会の資料は A4 縦・明朝体で作り、PDF にして役員グループに送る', author: { kind: 'person', name: 'Owner', conversationId: null },
-    editedBy: null, status: 'active', kind: 'fact', provenance: 'member', createdAt: '2026-10-30T03:00:00.000Z', updatedAt: '2026-10-30T03:00:00.000Z',
+    editedBy: null, status: 'active', kind: 'fact', provenance: 'person', createdAt: '2026-10-30T03:00:00.000Z', updatedAt: '2026-10-30T03:00:00.000Z',
   },
   {
     id: 'memory-3', content: '会費の振込先は町内会名義の口座（ゆうちょ）', author: { kind: 'cli', name: 'Owner', conversationId: null },
-    editedBy: 'Owner', status: 'active', kind: 'fact', provenance: 'member', createdAt: '2026-11-01T05:00:00.000Z', updatedAt: '2026-11-02T00:30:00.000Z',
+    editedBy: 'Owner', status: 'active', kind: 'fact', provenance: 'person', createdAt: '2026-11-01T05:00:00.000Z', updatedAt: '2026-11-02T00:30:00.000Z',
   },
 ];
 
@@ -375,7 +375,7 @@ const mockMemoryChange = (method: string, written: string, body: unknown): MockR
     if (kept) return { status: 201, body: { data: kept } };
     const memory: Memory = {
       id: `memory-${Date.now()}`, content, author: { kind: 'person', name: 'Owner', conversationId: null }, editedBy: null,
-      status: 'active', kind: 'fact', provenance: 'member', createdAt: now, updatedAt: now,
+      status: 'active', kind: 'fact', provenance: 'person', createdAt: now, updatedAt: now,
     };
     mockMemories.unshift(memory);
     return { status: 201, body: { data: memory } };
@@ -387,7 +387,7 @@ const mockMemoryChange = (method: string, written: string, body: unknown): MockR
   if (method === 'PUT') {
     if (!content) return { status: 400, body: { error: { code: 'invalid', message: '覚えることを入力してください。' } } };
     const [before] = mockMemories.splice(index, 1);
-    const memory: Memory = { ...before as Memory, content, editedBy: 'Owner', provenance: 'member', updatedAt: now };
+    const memory: Memory = { ...before as Memory, content, editedBy: 'Owner', provenance: 'person', updatedAt: now };
     mockMemories.unshift(memory);
     return { status: 200, body: { data: memory } };
   }
@@ -398,7 +398,7 @@ const mockMemoryChange = (method: string, written: string, body: unknown): MockR
   return null;
 };
 
-/** Why the mock remembers a memory: the words it rests on, as a member or an AI said them, and its history. */
+/** Why the mock remembers a memory: the words it rests on, as the person or an AI said them, and its history. */
 const mockMemoryDetail = (memoryId: string): MemoryDetail | null => {
   const memory = mockMemories.find((candidate) => candidate.id === memoryId);
   if (!memory) return null;
@@ -409,15 +409,15 @@ const mockMemoryDetail = (memoryId: string): MemoryDetail | null => {
     memory,
     episode: {
       source: memory.author.kind === 'chat' ? 'legacy' : memory.editedBy ? 'person' : memory.author.kind,
-      memberName: memory.author.name,
+      personName: memory.author.name,
       content: said,
       evidence: { start, end: start + memory.content.length },
       conversationId: memory.author.conversationId,
       receivedAt: memory.createdAt,
     },
     changes: [
-      { at: memory.createdAt, actor: { kind: memory.author.kind === 'person' ? 'member' : memory.author.kind, name: memory.author.name }, action: 'add' },
-      ...(memory.editedBy ? [{ at: memory.updatedAt, actor: { kind: 'member' as const, name: memory.editedBy }, action: 'correct' }] : []),
+      { at: memory.createdAt, actor: { kind: memory.author.kind, name: memory.author.name }, action: 'add' },
+      ...(memory.editedBy ? [{ at: memory.updatedAt, actor: { kind: 'person' as const, name: memory.editedBy }, action: 'correct' }] : []),
     ],
   };
 };
@@ -453,7 +453,7 @@ const accountReads: ReadonlyArray<readonly [RegExp, (path: string) => unknown]> 
   [/^\/transcripts$/u, () => ({ transcripts: mockTranscripts.map(({ lines: _lines, minutes: _minutes, minutesError: _error, minutesModel: _model, minutesInstructions: _instructions, ...summary }) => summary), transcription: true, minutes: true })],
   [/^\/transcripts\/[^/]+$/u, (path) => mockTranscripts.find((entry) => path.endsWith(`/${entry.id}`)) ?? mockTranscripts[0]],
   [/^\/drive-folders$/u, () => ({ folders: [{ id: 'folder-reikai', name: '2026-27 例会', url: 'https://drive.google.com/drive/folders/folder-reikai' }] })],
-  [/^\/members$/u, () => contacts],
+  [/^\/contacts$/u, () => contacts],
   [/^\/line-destinations$/u, () => [
     lineHandle({ id: 'handle-2', destinationId: 'Uyamada', displayName: '山田', contactId: 'contact-1' }),
     lineHandle({ id: 'handle-3', destinationId: 'Usuzuki', displayName: 'いちろう', contactId: 'contact-3' }),
@@ -464,7 +464,7 @@ const accountReads: ReadonlyArray<readonly [RegExp, (path: string) => unknown]> 
   [/^\/mcp-servers$/u, () => mcpServers],
   [/^\/chat-threads$/u, () => chatThreads],
   // The mocked chat plays its own conversation (thread.tsx), whose transport says what it offers; this is what the Worker would.
-  // A new conversation of the mocked member starts as their latest did: 要承認.
+  // A new conversation of the mocked person starts as their latest did: 要承認.
   [/^\/chat-modes$/u, () => ({ modes: ['read_only', 'ask', 'auto', 'unrestricted'], mode: 'ask' })],
   [/^\/chat-capabilities$/u, () => ({ models: ['standard-model', 'fast-model', 'reasoning-model'], efforts: { 'standard-model': { levels: ['low', 'medium', 'high', 'xhigh', 'max'], default: 'high' }, 'reasoning-model': { levels: ['none', 'low', 'medium', 'high', 'xhigh'], default: null } }, drivePicker: true })],
   // The mock can notify; whether this browser can is the device's, which the mock plays (screens/chat.tsx).
@@ -532,7 +532,7 @@ const accountWrites: ReadonlyArray<readonly [RegExp, () => unknown]> = [
 
 /** The mock reads a Contact CSV as the Worker does, skipping a row whose email a Contact already holds. */
 const mockContactImport = (written: string, body: unknown): MockResponse | null => {
-  const importing = /^\/members\/import(\/preview)?$/u.exec(written);
+  const importing = /^\/contacts\/import(\/preview)?$/u.exec(written);
   if (!importing) return null;
   const csv = typeof body === 'object' && body !== null && typeof (body as { csv?: unknown }).csv === 'string' ? (body as { csv: string }).csv : '';
   try {

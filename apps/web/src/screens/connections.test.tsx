@@ -270,7 +270,7 @@ describe('Connections screen', () => {
     expect(await within(sheet).findByDisplayValue('secret-token')).toBeTruthy();
   });
 
-  it('shows a member a Login Code for their CLI, and lists the CLIs signed in with one', async () => {
+  it('shows the person a Login Code for their CLI, and lists the CLIs signed in with one', async () => {
     vi.mocked(api.operatorTokens).mockResolvedValue([{ id: 'operator-1', email: 'owner@example.com', client: null, createdAt: '2026-08-18T09:00:00.000Z', expiresAt: '2026-11-16T09:00:00.000Z', lastUsedAt: null }]);
     vi.mocked(api.issueLoginCode).mockResolvedValue({
       code: 'K7QF-2M9X', expiresAt: '2026-08-18T09:10:00.000Z',
@@ -292,7 +292,7 @@ describe('Connections screen', () => {
     expect(within(sheet).getByText(/18:10まで、一度だけ使えます/u)).toBeTruthy();
   });
 
-  it('gives the MCP Server URL an app such as Claude connects to, and lists an app a member approved by its name', async () => {
+  it('gives the MCP Server URL an app such as Claude connects to, and lists an app the person approved by its name', async () => {
     vi.mocked(api.operatorTokens).mockResolvedValue([{ id: 'operator-2', email: 'owner@example.com', client: 'Claude', createdAt: '2026-08-18T09:00:00.000Z', expiresAt: '2026-11-16T09:00:00.000Z', lastUsedAt: null }]);
     renderScreen('connections', connections);
 

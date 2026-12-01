@@ -2,7 +2,7 @@
  * What one answer of Operator Chat looks like in t3code's terms
  * (ADR 0201): the engine's TurnEvents turned into turn items, and the answer
  * into a Run whose status follows it. An answer is an ordered list of items,
- * each with its own status: the member's message, the model's reasoning, its
+ * each with its own status: the person's message, the model's reasoning, its
  * text between tool calls, one item per tool call with what it was asked and
  * answered, and, when it ends otherwise than by answering, why.
  *
@@ -28,17 +28,17 @@ type EventOf<T extends DomainEvent['type']> = Extract<DomainEvent, { readonly ty
 
 /** The provider every record names: OrangeAgent's own engine, whichever model it thinks with. */
 const PROVIDER = 'flarechat';
-/** The option of a Run's model selection that keeps the level of effort the member named for it. */
+/** The option of a Run's model selection that keeps the level of effort the person named for it. */
 const EFFORT_OPTION = 'effort';
 
-/** What a Run records of the model it is answered by, and of the level of effort the member named, if any. */
+/** What a Run records of the model it is answered by, and of the level of effort the person named, if any. */
 const selectionOf = (model: string, effort: ModelEffort | undefined): Run['modelSelection'] => ({
   instanceId: ids.provider(PROVIDER),
   model: model || PROVIDER,
   ...(effort ? { options: [{ id: EFFORT_OPTION, value: effort }] } : {}),
 });
 
-/** The level of effort the member named for a Run, or none; a Run kept before effort could be named names none. */
+/** The level of effort the person named for a Run, or none; a Run kept before effort could be named names none. */
 export const effortOf = (run: Run): ModelEffort | undefined => {
   const value = run.modelSelection.options?.find((option) => option.id === EFFORT_OPTION)?.value;
   return isModelEffort(value) ? value : undefined;
@@ -53,14 +53,14 @@ const UNFINISHED = '回答が終わる前にこのツールは終わりません
 /** What a call being made when its answer's object went away shows; the answer goes on, and the model is told its result is unknown. */
 const RESTARTED_CALL = '処理が途中で止まったため、このツールの結果は分かりません。続きでは結果を確かめてから進めます。';
 
-/** What an answer taken up again after its object went away tells the member. */
+/** What an answer taken up again after its object went away tells the person. */
 const RESTARTED = '処理が途中で止まったため、止まる前のところから続けます。';
 
 /** What the item that ends a stopped answer says. */
 const STOPPED = '回答を停止しました。';
 const STOPPING = '停止を依頼しました。';
 
-/** What a call the member declined shows. */
+/** What a call the person declined shows. */
 const DECLINED = '拒否したので実行しませんでした。';
 
 /** What an answer that nothing finished writing says, as when its Durable Object went away. */
@@ -171,11 +171,11 @@ const runOf = (turn: Turn, status: Run['status'], completedAt: number | null): R
 export interface Turn {
   readonly threadId: string;
   readonly runId: string;
-  /** The item, and message, of the member's message the answer answers. */
+  /** The item, and message, of the person's message the answer answers. */
   readonly userMessageId: string;
   readonly runOrdinal: number;
   readonly model: string;
-  /** The level of effort the member named; left out, the model's own. */
+  /** The level of effort the person named; left out, the model's own. */
   readonly effort?: ModelEffort;
   readonly startedAt: number;
   /** The ordinal the next item takes, counted across the conversation so items keep their order. */
@@ -186,7 +186,7 @@ export interface Turn {
   readonly tools: Map<string, ToolItem>;
   /** Every item of the answer by id, as it last changed. */
   readonly items: Map<string, TurnItem>;
-  /** The calls the member declined, by id, which end as cancelled rather than failed. */
+  /** The calls the person declined, by id, which end as cancelled rather than failed. */
   readonly declined: Set<string>;
   /** What the answer's model requests consumed so far, across a wait for approval too; none before its first. */
   usage?: RunUsage;
@@ -232,16 +232,16 @@ const nextOrdinal = (projection: Projection): number =>
 const nextRunOrdinal = (projection: Projection): number =>
   projection.runs.reduce((highest, run) => Math.max(highest, run.ordinal + 1), 1);
 
-/** How a member's message came to its answer: it began it, waited in the queue for it, or was handed to it while it ran. */
+/** How the person's message came to its answer: it began it, waited in the queue for it, or was handed to it while it ran. */
 export type SentIntent = UserItem['inputIntent'];
 
-/** A message a member sent: its words and the files sent with it, already kept. */
+/** A message the person sent: its words and the files sent with it, already kept. */
 export interface Sent {
   text: string;
   files: readonly KeptFile[];
 }
 
-/** The id of the item that shows a member's message, and of the message it shows. */
+/** The id of the item that shows the person's message, and of the message it shows. */
 export const userItemId = (runId: string): string => `${runId}:user`;
 
 const userItem = (input: { threadId: string; runId: string; id: string; ordinal: number; sent: Sent; intent: SentIntent; status: TurnItem['status']; at: number }): UserItem => ({
@@ -269,7 +269,7 @@ const userItem = (input: { threadId: string; runId: string; id: string; ordinal:
 });
 
 /**
- * Starts one answer: the member's message as a finished item and its Run as
+ * Starts one answer: the person's message as a finished item and its Run as
  * running. The caller keeps both before anything the model does.
  */
 export const startTurn = (input: {
@@ -493,7 +493,7 @@ export type TurnEnd =
   | { kind: 'interrupted' }
   | { kind: 'failed'; message: string };
 
-/** How an answer stopped being written: it ended, or it waits for the member to approve a call. */
+/** How an answer stopped being written: it ended, or it waits for the person to approve a call. */
 export type TurnOutcome = TurnEnd | { kind: 'waiting'; hold: Hold };
 
 /**
@@ -535,7 +535,7 @@ export const finishTurn = (turn: Turn, outcome: TurnEnd, at: number): { changes:
 /**
  * An answer taken up again after its object went away: what was being written
  * ends where it was kept, a call being made then shows its result unknown, and
- * the member is told the answer goes on. Its Run keeps running.
+ * the person is told the answer goes on. Its Run keeps running.
  */
 export const restartTurn = (turn: Turn, at: number): Change[] => {
   const changes: Change[] = [...closeReasoning(turn, at), ...closeText(turn, at)];
@@ -587,7 +587,7 @@ export const resumeTurn = (projection: Projection, run: Run): Turn => {
   return turn;
 };
 
-/** One message of the conversation as the model is told it, and the files a member sent with it, by id. */
+/** One message of the conversation as the model is told it, and the files the person sent with it, by id. */
 export interface Recalled {
   message: TurnMessage;
   files: readonly string[];
@@ -595,11 +595,11 @@ export interface Recalled {
 
 /**
  * What the model continues from: each earlier answer that ended by answering
- * or by being stopped, as the member's message and the answer's words, a
+ * or by being stopped, as the person's message and the answer's words, a
  * stopped one with a note that it was unfinished and one that kept files with
  * a note naming them, as the chat before ADR 0201 replayed its exchanges. A message
- * the member handed an answer while it ran follows the words written before
- * it, as the model was told it. Each member's message names the files sent
+ * the person handed an answer while it ran follows the words written before
+ * it, as the model was told it. Each person's message names the files sent
  * with it, which the caller reads.
  */
 export const historyOf = (projection: Projection): Recalled[] => projection.runs
@@ -641,7 +641,7 @@ const APPROVAL_OPTIONS: Item<'approval_request'>['options'] = [
   { decision: 'decline', label: CHAT_APPROVAL_LABELS.decline },
 ];
 
-/** The id of the item that asks the member about a held call. */
+/** The id of the item that asks the person about a held call. */
 const approvalItemId = (runId: string, requestId: string): string => `${runId}:approval:${requestId}`;
 
 /** The one session a runtime request names: OrangeAgent answers every request itself, whichever object holds it. */
@@ -663,12 +663,12 @@ const requestOf = (turn: Pick<Turn, 'runId'>, requestId: string, createdAt: numb
 export const requestEvent = (threadId: string, request: RuntimeRequest, at: number): EventOf<'runtime-request.updated'> =>
   ({ ...envelope(threadId, at), type: 'runtime-request.updated', payload: request });
 
-/** A call held for the member, as the turn shows it. */
+/** A call held for the person, as the turn shows it. */
 export interface HeldCall {
   /** The call's id, as the model named it. */
   callId: string;
   requestId: string;
-  /** The call as the member reads it. */
+  /** The call as the person reads it. */
   description: string;
   reason: string;
   /** When it was held. */
@@ -676,7 +676,7 @@ export interface HeldCall {
 }
 
 /**
- * Holds an answer for the member: the call waits, an approval item below it
+ * Holds an answer for the person: the call waits, an approval item below it
  * asks with the three answers, the request is pending, and the Run waits.
  * The caller keeps all of it, and only then may the object go away.
  */
@@ -703,7 +703,7 @@ export const holdTurn = (turn: Turn, held: HeldCall, at: number): { changes: Cha
 };
 
 /**
- * The member answered a held call: the request is resolved with the answer
+ * The person answered a held call: the request is resolved with the answer
  * and what they said, the approval item is done, and the Run runs again. The
  * call itself shows what came of it as the answer goes on; a declined one
  * ends as cancelled.
@@ -757,7 +757,7 @@ export const queueMessage = (input: { projection: Projection; runId: string; mod
   return { run, message: messageOf(user, at), user };
 };
 
-/** The conversation's record of a member's message, which the queue reads its words and files from. */
+/** The conversation's record of the person's message, which the queue reads its words and files from. */
 export const messageOf = (user: UserItem, at: number): MessageRecord => ({
   id: user.messageId,
   threadId: user.threadId,
@@ -785,7 +785,7 @@ export const queuedItem = (projection: Projection, runId: string): UserItem | nu
   return item?.type === 'user_message' ? item : null;
 };
 
-/** The files a member's item names, as the answer's files are kept. */
+/** The files the person's item names, as the answer's files are kept. */
 export const filesOf = (item: UserItem): KeptFile[] =>
   item.attachments.map((file) => ({ id: file.id, filename: file.name, mediaType: file.mimeType, size: file.sizeBytes }));
 
@@ -849,10 +849,10 @@ export const readSteers = (turn: Turn, items: readonly UserItem[], at: number): 
 export const requeueSteer = (projection: Projection, item: UserItem, input: { runId: string; model: string; effort?: ModelEffort; at: number }): { run: Run; message: MessageRecord; user: TurnItem } =>
   queueMessage({ projection, runId: input.runId, model: input.model, ...(input.effort ? { effort: input.effort } : {}), sent: { text: item.text, files: filesOf(item) }, position: 1, at: input.at, itemId: item.id });
 
-/** The statuses of an answer that ended, which a member may rewind to or continue from as a new conversation. */
+/** The statuses of an answer that ended, which the person may rewind to or continue from as a new conversation. */
 const ENDED_RUNS: ReadonlySet<Run['status']> = new Set(['completed', 'failed', 'interrupted']);
 
-/** The member's message that began an answer, found by the message id the screen names it by, or by its item's id. */
+/** The person's message that began an answer, found by the message id the screen names it by, or by its item's id. */
 const startingItem = (projection: Projection, messageId: string): UserItem | null => {
   const item = projection.turnItems.find((candidate) => candidate.type === 'user_message' && (candidate.messageId === messageId || candidate.id === messageId));
   if (item?.type !== 'user_message' || item.runId === null) return null;

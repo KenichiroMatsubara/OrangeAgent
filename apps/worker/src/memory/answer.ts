@@ -24,8 +24,8 @@ const tokyoTime = (iso: string): string => {
 };
 
 const sourceOf = (row: MemoryRow): string => {
-  if (row.authorKind === 'person') return `${row.authorName || 'a member'} wrote it on 記憶`;
-  if (row.authorKind === 'cli') return `the CLI of ${row.authorName || 'a member'} kept it`;
+  if (row.authorKind === 'person') return `${row.authorName || 'the person'} wrote it on 記憶`;
+  if (row.authorKind === 'cli') return `the CLI of ${row.authorName || 'the person'} kept it`;
   return 'Operator Chat’s AI kept it';
 };
 

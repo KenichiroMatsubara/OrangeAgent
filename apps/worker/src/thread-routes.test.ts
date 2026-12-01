@@ -32,18 +32,18 @@ const connectAi = async (app_: TestApp): Promise<void> => {
 
 /** A conversation's Durable Object, as the routes reach it: what each request named, and what it answers. */
 const objects = (app_: TestApp, answer: (path: string) => Response = () => Response.json({ accepted: true })) => {
-  const reached: Array<{ name: string; path: string; account: string | null; thread: string | null; body: unknown; member?: string }> = [];
+  const reached: Array<{ name: string; path: string; account: string | null; thread: string | null; body: unknown; person?: string }> = [];
   const namespace = {
     idFromName: (name: string) => ({ name }),
     get: (id: { name: string }) => ({
       fetch: async (url: string, init: RequestInit = {}) => {
         const headers = new Headers(init.headers);
         const path = new URL(url).pathname + new URL(url).search;
-        const member = headers.get('X-OrangeAgent-Member');
+        const person = headers.get('X-OrangeAgent-Person');
         reached.push({
           name: id.name, path, account: headers.get('X-OrangeAgent-Account'), thread: headers.get('X-OrangeAgent-Thread'),
           body: typeof init.body === 'string' ? JSON.parse(init.body) as unknown : null,
-          ...(member ? { member } : {}),
+          ...(person ? { person } : {}),
         });
         return answer(path);
       },
@@ -175,7 +175,7 @@ describe('the Operator Chat routes', () => {
     ]);
   });
 
-  it('answers a call waiting for approval at the conversation\'s object, with the member and what they said, and refuses an answer it cannot read', async () => {
+  it('answers a call waiting for approval at the conversation\'s object, with the person and what they said, and refuses an answer it cannot read', async () => {
     fixture = await createAutomationTestApp();
     const reached = objects(fixture);
     const thread = await create(fixture);
@@ -204,7 +204,7 @@ describe('the Operator Chat routes', () => {
     expect(set.status).toBe(200);
     expect(unknown.status).toBe(400);
     expect(reached.map((entry) => [entry.path, entry.body])).toEqual([['/mode', { mode: 'read_only', by: { identityId: 'identity-1', name: 'Owner' } }]]);
-    // A new conversation is given a mode to start in: unrestricted, when its member has no conversation before it.
+    // A new conversation is given a mode to start in: unrestricted, when its person has no conversation before it.
     expect(fixture.account.rows('SELECT mode, changed_by_identity FROM chat_thread_modes WHERE thread_id = ?', thread.id)).toEqual([{ mode: 'unrestricted', changed_by_identity: null }]);
   });
 
@@ -229,7 +229,7 @@ describe('the Operator Chat routes', () => {
     expect(reached.map((entry) => entry.body)).toEqual([{ mode: 'auto', by: { identityId: 'identity-1', name: 'Owner' } }]);
   });
 
-  it('says which modes a new conversation may start in and the one it starts in, and starts it in the mode chosen there, as its member\'s choice', async () => {
+  it('says which modes a new conversation may start in and the one it starts in, and starts it in the mode chosen there, as its person\'s choice', async () => {
     fixture = await createAutomationTestApp();
     const modes = '/api/organizations/organization-1/chat-modes';
     const first = await app.fetch(fixture.request(modes), fixture.environment);
@@ -291,8 +291,8 @@ describe('the Operator Chat routes', () => {
     expect(plain.status).toBe(400);
     expect(foreign.status).toBe(403);
     expect(reached.map((entry) => entry.path)).toEqual(['/connect?afterSequence=12']);
-    // The socket is named as the member's, so their screen in view keeps them from being notified.
-    expect(reached[0]?.member).toBe('identity-1');
+    // The socket is named as the person's, so their screen in view keeps them from being notified.
+    expect(reached[0]?.person).toBe('identity-1');
   });
 
   it('serves a file an answer kept, and no file of another conversation', async () => {
@@ -499,7 +499,7 @@ describe('the Operator Chat routes', () => {
     expect((await picker.json() as { data: ChatDrivePicker | null }).data).toMatchObject({ apiKey: 'picker-key', appId: '1234567890', accessToken: expect.any(String) });
   });
 
-  it('saves a file of the conversation only to the folder the member chose, and makes no folder of its own', async () => {
+  it('saves a file of the conversation only to the folder the person chose, and makes no folder of its own', async () => {
     fixture = await createAutomationTestApp();
     const thread = await create(fixture);
     await fixture.r2.bucket.put('chat-files/organization-1/sheet', new TextEncoder().encode('xlsx'));
@@ -523,7 +523,7 @@ describe('the Operator Chat routes', () => {
     expect(providers.google.drive.folders).not.toContain('folder:AI に聞く');
   });
 
-  it('hands the composer a Drive file the member picked as the file itself, a Google document as its export', async () => {
+  it('hands the composer a Drive file the person picked as the file itself, a Google document as its export', async () => {
     fixture = await createAutomationTestApp();
     providers.google.drive.held.push(
       { id: 'drive-pdf-0001', name: '議事録.pdf', mimeType: 'application/pdf', bytes: new TextEncoder().encode('%PDF-1.7 minutes') },

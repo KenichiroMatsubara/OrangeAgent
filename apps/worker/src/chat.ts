@@ -16,15 +16,15 @@ import { think, toolCaller, type CallContext, type ModelConnection, type ModelPo
  */
 export type CallGuard = (name: string, arguments_: Record<string, unknown>, context: CallContext) => Promise<unknown>;
 
-/** An exchange that paused, resumed: what it said and was told after the member's message, and the calls it had still to make. */
+/** An exchange that paused, resumed: what it said and was told after the person's message, and the calls it had still to make. */
 export interface ChatResume {
   messages: readonly TurnMessage[];
   calls: readonly TurnToolCall[];
 }
 
-/** What an exchange said and was told after the member's message, from everything a run of `runChatTurn` thought. */
+/** What an exchange said and was told after the person's message, from everything a run of `runChatTurn` thought. */
 export const exchangeMessages = (thought: Thought, history: readonly TurnMessage[]): TurnMessage[] =>
-  // The instructions, the history, and the member's message come first, as runChatTurn lays them out.
+  // The instructions, the history, and the person's message come first, as runChatTurn lays them out.
   thought.messages.slice(history.length + 2);
 
 /**
@@ -37,9 +37,9 @@ export const runChatTurn = async (input: {
   instructions: string;
   request: string;
   /**
-   * What OrangeAgent writes after the member's words in their message, such as
+   * What OrangeAgent writes after the person's words in their message, such as
    * the time it is now. It follows them, so the first words the model reads
-   * in the message are the member's own and it answers in their language.
+   * in the message are the person's own and it answers in their language.
    */
   postscript?: string;
   attachments?: readonly TurnFile[];
@@ -58,9 +58,9 @@ export const runChatTurn = async (input: {
   guard?: CallGuard;
   /** The exchange paused before a call, resumed from where it stopped. */
   resume?: ChatResume;
-  /** What the member said while the exchange ran, handed to the model before its next request. */
+  /** What the person said while the exchange ran, handed to the model before its next request. */
   steer?: () => Promise<readonly TurnMessage[]>;
-  /** Keeps what the exchange has said and been told after the member's message, before each request and each call (`think`'s `checkpoint`). */
+  /** Keeps what the exchange has said and been told after the person's message, before each request and each call (`think`'s `checkpoint`). */
   checkpoint?: (messages: TurnMessage[], thought: Thought) => Promise<void>;
 }): Promise<Thought> => {
   const perform = toolCaller({ tools: input.tools, handlers: input.handlers, fetch: input.fetch });
@@ -69,7 +69,7 @@ export const runChatTurn = async (input: {
     model: input.model,
     connection: input.connection,
     messages: [
-      // Everything the model is told is in the instructions, which a member's CLI is given on the MCP Server too (`guidance.ts`).
+      // Everything the model is told is in the instructions, which the person's CLI is given on the MCP Server too (`guidance.ts`).
       { role: 'system', content: input.instructions },
       ...input.history,
       { role: 'user', content: input.postscript ? `${input.request}\n\n${input.postscript}` : input.request, ...(input.attachments?.length ? { attachments: input.attachments } : {}) },

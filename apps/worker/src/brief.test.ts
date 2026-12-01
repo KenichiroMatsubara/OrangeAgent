@@ -32,7 +32,6 @@ describe('brief', () => {
     const told = brief({ tools: OUTSIDE, person, key: null, memories: [], skills: [] });
     expect(told).not.toContain('think in');
     expect(told).not.toContain('without asking');
-    expect(told).not.toMatch(/\bmembers?\b/iu);
   });
 
   it('tells a key without Memory nothing of it', () => {

@@ -53,7 +53,7 @@ const authorizationQuery = async (clientId: string, overrides: Record<string, st
   ...overrides,
 }).toString();
 
-/** The member approves on the authorization screen; returns where the browser is sent. */
+/** The person approves on the authorization screen; returns where the browser is sent. */
 const approve = async (app_: TestApp, query: string, accountId = 'organization-1'): Promise<URL> => {
   const response = await app.fetch(app_.jsonRequest('/api/oauth/authorizations', { query, accountId, approve: true }), app_.environment);
   expect(response.status).toBe(200);
@@ -122,7 +122,7 @@ describe('registering a client', () => {
 });
 
 describe('the authorization screen', () => {
-  it('asks the signed-in member about the client, where it answers, and the Account its MCP Server is', async () => {
+  it('asks the signed-in person about the client, where it answers, and the Account its MCP Server is', async () => {
     fixture = await createAutomationTestApp();
     const clientId = await register(fixture);
 
@@ -154,7 +154,7 @@ describe('the authorization screen', () => {
     expect(new URL(data.location).searchParams.get('state')).toBe('state-1');
   });
 
-  it('tells the client the member declined', async () => {
+  it('tells the client the person declined', async () => {
     fixture = await createAutomationTestApp();
     const clientId = await register(fixture);
 
@@ -181,7 +181,7 @@ describe('a grant', () => {
     expect(exchanged.body.expires_in).toBe(ACCESS_TOKEN_SECONDS);
     const listed = await toolsWith(fixture, exchanged.body.access_token);
     expect(listed.status).toBe(200);
-    expect((await listed.json() as { result: { tools: Array<{ name: string }> } }).result.tools.map((tool) => tool.name)).toContain('memory.add');
+    expect((await listed.json() as { result: { tools: Array<{ name: string }> } }).result.tools.map((tool) => tool.name)).toContain('memory_add');
     const tokens = await listOperatorTokens({ db: accountDatabase(fixture.account.binding), control: fixture.environment.CONTROL_DB, at: new Date() });
     expect(tokens).toMatchObject([{ client: 'Claude' }]);
   });
@@ -233,7 +233,7 @@ describe('a grant', () => {
     expect((near.body as { expires_in: number }).expires_in).toBeLessThanOrEqual(30 * 60);
   });
 
-  it('ends when the member who approved it leaves the Account', async () => {
+  it('ends when the person who approved it leaves the Account', async () => {
     fixture = await createAutomationTestApp();
     const clientId = await register(fixture);
     const first = (await exchange(fixture, clientId, (await approve(fixture, await authorizationQuery(clientId))).searchParams.get('code') ?? '')).body;
@@ -245,7 +245,7 @@ describe('a grant', () => {
     expect((await toolsWith(fixture, first.access_token)).status).toBe(403);
   });
 
-  it('refuses a code or a refresh token presented for another Account’s MCP Server, even one the same member owns', async () => {
+  it('refuses a code or a refresh token presented for another Account’s MCP Server, even one the same person owns', async () => {
     fixture = await createAutomationTestApp();
     fixture.addAccount({ id: 'organization-2', bindingName: 'ORG_ORGANIZATION2' });
     const clientId = await register(fixture);

@@ -1,16 +1,16 @@
 /**
  * The OAuth authorization server in front of the MCP Server.
  *
- * A client such as Claude registers itself (RFC 7591), sends a member to the
+ * A client such as Claude registers itself (RFC 7591), sends the person to the
  * authorization screen, and exchanges the code it is given (PKCE S256) for an
- * Operator Token: the same credential a Login Code yields, bound to the member
- * who approved it and checked against their membership on every call. Google
+ * Operator Token: the same credential a Login Code yields, bound to the person
+ * who approved it and checked against their access on every call. Google
  * sign-in stays the only way a person is identified; this server only records
- * what a signed-in member approved.
+ * what a signed-in person approved.
  *
  * A client's registration is sealed into its own client_id with the deployment
  * key, so registering keeps no row: a client that registers again on every
- * connection costs nothing, and only a member's approval is stored.
+ * connection costs nothing, and only the person's approval is stored.
  *
  * The grant lasts ninety days from the approval, as an Operator Token always
  * has. Within them the client holds an access token for an hour and replaces it
@@ -43,7 +43,7 @@ const issuerOf = (env: Bindings): string => env.APP_URL.replace(/\/$/u, '');
 const webOriginOf = (env: Bindings): string => (env.WEB_ORIGIN || env.APP_URL).replace(/\/$/u, '');
 const later = (at: Date, milliseconds: number): string => new Date(at.getTime() + milliseconds).toISOString();
 
-/** Where an outside agent or a member's CLI reaches the Account's MCP Server. */
+/** Where an outside agent or the person's CLI reaches the Account's MCP Server. */
 export const mcpUrl = (env: Bindings, accountId: string): string =>
   `${issuerOf(env)}/api/public/organizations/${encodeURIComponent(accountId)}/mcp`;
 
@@ -232,9 +232,9 @@ export const readAuthorizationRequest = async (env: Bindings, query: URLSearchPa
   return { kind: 'valid', request: { clientId, client, redirectUri, state, codeChallenge, accountId } };
 };
 
-/** Where the browser goes when the member declines: back to the client, told so. */
+/** Where the browser goes when the person declines: back to the client, told so. */
 export const denialLocation = (env: Bindings, request: AuthorizationRequest): string =>
-  sendBack(env, request.redirectUri, { error: 'access_denied', error_description: 'The member declined.', state: request.state });
+  sendBack(env, request.redirectUri, { error: 'access_denied', error_description: 'The person declined.', state: request.state });
 
 /**
  * A code carries the Account it was issued in before its random part, so the
@@ -252,7 +252,7 @@ const accountOfTagged = (value: string): string | null => {
   }
 };
 
-/** Records the member's approval as an Operator Token awaiting its code, and sends the code back to the client. */
+/** Records the person's approval as an Operator Token awaiting its code, and sends the code back to the client. */
 export const approveAuthorization = async (input: {
   env: Bindings;
   db: AccountDatabase;
@@ -346,7 +346,7 @@ export const exchangeGrant = async (env: Bindings, form: URLSearchParams, at: Da
     if ((form.get('redirect_uri') ?? row.redirectUri) !== row.redirectUri) return oauthError(400, 'invalid_grant', 'redirect_uri does not match the authorization request.');
     if (await s256(form.get('code_verifier') ?? '') !== row.codeChallenge) return oauthError(400, 'invalid_grant', 'code_verifier does not match the code_challenge.');
     if (!await isActiveIdentity({ control: env.CONTROL_DB, accountId: grant.accountId, identityId: row.identityId })) {
-      return oauthError(400, 'invalid_grant', 'The member who approved this is no longer in the Account.');
+      return oauthError(400, 'invalid_grant', 'The person who approved this is no longer in the Account.');
     }
     return issueTokens({ db: grant.db, accountId: grant.accountId, id: row.id, expiresAt: grantEnd(new Date(row.createdAt)), at, spending: eq(operatorTokens.codeHash, presentedHash) });
   }
@@ -358,7 +358,7 @@ export const exchangeGrant = async (env: Bindings, form: URLSearchParams, at: Da
   )).get();
   if (!row || !row.expiresAt) return oauthError(400, 'invalid_grant', 'The refresh token is not recognised, has expired, or was replaced.');
   if (!await isActiveIdentity({ control: env.CONTROL_DB, accountId: grant.accountId, identityId: row.identityId })) {
-    return oauthError(400, 'invalid_grant', 'The member who approved this is no longer in the Account.');
+    return oauthError(400, 'invalid_grant', 'The person who approved this is no longer in the Account.');
   }
   return issueTokens({ db: grant.db, accountId: grant.accountId, id: row.id, expiresAt: row.expiresAt, at, spending: eq(operatorTokens.refreshHash, presentedHash) });
 };

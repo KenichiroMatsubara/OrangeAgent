@@ -1,18 +1,18 @@
 /**
- * The files one Operator Chat answer holds, by name: those the member sent
+ * The files one Operator Chat answer holds, by name: those the person sent
  * with this message and the ones before it, and every file a tool handed the
  * answer — a picture browser.read took, a mail's attachment, a Drive file, a
  * page web.search read as a file, a file of a Skill. Any of them is handed on
- * to the member with file.hand, which keeps it beside the files Claude wrote,
+ * to the person with file.hand, which keeps it beside the files Claude wrote,
  * so it is offered below the answer and can be saved to Drive or attached to
  * a mail like them.
  *
- * Without this, a file reached the member only when Claude copied it into its
+ * Without this, a file reached the person only when Claude copied it into its
  * sandbox's output directory, and a file a tool handed over never entered that
  * sandbox: the answer could look at a screenshot but never give it.
  *
  * A picture the run took itself, such as a screenshot, exists nowhere else, so
- * it is not left for the model to hand: it is shown to the member the moment
+ * it is not left for the model to hand: it is shown to the person the moment
  * it is taken, as a thumbnail below the answer being written.
  */
 
@@ -68,7 +68,7 @@ export const handedName = (filename: string, name?: string): string => {
 };
 
 /**
- * Hands the member one held file by name, kept by `keep` as a file of the
+ * Hands the person one held file by name, kept by `keep` as a file of the
  * answer, or refuses naming what the answer holds.
  */
 export const handFile = async (input: {
@@ -91,6 +91,6 @@ export const handFile = async (input: {
   const [kept] = await input.keep({ filename, mediaType: file.mediaType || 'application/octet-stream', bytes: file.bytes });
   return {
     handed: { filename, mediaType: kept?.mediaType ?? file.mediaType, size: file.bytes.byteLength },
-    note: 'It is offered to the member below your answer. Say what you handed; do not write a link to it.',
+    note: 'It is offered to the person below your answer. Say what you handed; do not write a link to it.',
   };
 };

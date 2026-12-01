@@ -55,7 +55,7 @@ interface PlannedCall {
  * The tools a subagent is offered: the run's own, but not another subagent,
  * nor any tool that acts the moment it is called and so cannot be planned —
  * an MCP Server's, the browser's, keeping a memory, or handing a file to the
- * member.
+ * person.
  */
 const offered = (tools: readonly RunTool[]): RunTool[] => tools.filter((tool) => tool.origin.kind === 'internal'
   && tool.name !== AGENT_TOOL
@@ -130,5 +130,5 @@ export const runSubagent = async (context: SubagentContext, arguments_: Record<s
 /** What the model is told `agent.run` is. */
 export const AGENT_RUN_DESCRIPTION = [
   'Start a subagent in a fresh context told only task. It reads with your tools, runs code, and opens Skills; its writes are planned, not made. You get its answer and planned writes.',
-  'Use it to hand off work whose details you need not keep, and to test a Skill after writing it: give a request worded as a member would, skills left out, model set to the one that will run it. If its plan is not what the Skill should produce, fix the Skill and try again before calling it done.',
+  'Use it to hand off work whose details you need not keep, and to test a Skill after writing it: give a request worded as the person would, skills left out, model set to the one that will run it. If its plan is not what the Skill should produce, fix the Skill and try again before calling it done.',
 ].join(' ');

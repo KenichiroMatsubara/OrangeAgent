@@ -12,7 +12,7 @@ import { toArrayBuffer } from '../encoding';
 import { decides, modeIn, offeredModes } from '../modes';
 import { invalid, notFound } from '../refusal';
 import { resource } from '../response';
-import { createThread, deleteThread, dropUploads, forkThread, listThreads, putUploads, readFile, readThread, startingMode, THREAD_ACCOUNT_HEADER, THREAD_HEADER, THREAD_MEMBER_HEADER, threadObjectName, threadTitle, type ThreadActor } from '../threads';
+import { createThread, deleteThread, dropUploads, forkThread, listThreads, putUploads, readFile, readThread, startingMode, THREAD_ACCOUNT_HEADER, THREAD_HEADER, THREAD_PERSON_HEADER, threadObjectName, threadTitle, type ThreadActor } from '../threads';
 import type { Bindings } from '../types';
 import { accountRoute, created, type AccountRequest } from './account';
 
@@ -36,7 +36,7 @@ const threadObject = async (request: AccountRequest<unknown>): Promise<{ fetch: 
   };
 };
 
-/** The member a route acts for, as a conversation records who did what. */
+/** The person a route acts for, as a conversation records who did what. */
 const actorOf = (request: AccountRequest<unknown>): ThreadActor => ({
   identityId: request.session.identity_id,
   name: request.session.display_name.trim() || request.session.email,
@@ -58,7 +58,7 @@ const sameOrigin = (env: Bindings, raw: Request): boolean => {
  * stopped here; everything that follows reaches the screen over the
  * conversation's stream.
  */
-/** What a member sent, read the same whether it came as a form or as JSON: one field, a field given many times, and its files. */
+/** What the person sent, read the same whether it came as a form or as JSON: one field, a field given many times, and its files. */
 interface SentFields {
   field(name: string): string;
   list(name: string): string[];
@@ -106,13 +106,13 @@ export const threadRoutes = (providers: Providers) => {
     }));
   }));
 
-  /** The approval modes the box a conversation starts from offers, and the mode the member's new conversation starts in, as its composer shows it. */
+  /** The approval modes the box a conversation starts from offers, and the mode the person's new conversation starts in, as its composer shows it. */
   routes.get('/organizations/:accountId/chat-modes', accountRoute(async (request): Promise<ChatStartModes> => {
     const decider = decides(request.env);
     return { modes: offeredModes(decider), mode: modeIn(await startingMode(request.database, actorOf(request).identityId), decider) };
   }));
 
-  /** A message as a member sends it: its form's fields, each file a part of its own, or, without files, JSON. */
+  /** A message as the person sends it: its form's fields, each file a part of its own, or, without files, JSON. */
   const sentFields = async (request: AccountRequest<unknown>): Promise<SentFields> => {
     if (!request.header('Content-Type')?.toLowerCase().startsWith('multipart/form-data')) {
       const parsed: unknown = await request.raw.json().catch(() => ({}));
@@ -158,7 +158,7 @@ export const threadRoutes = (providers: Providers) => {
   /**
    * Sends a message, with any files, to the conversation. While an answer is
    * written it is handed to that answer at its next step, or queued after it
-   * when the member asks; each file is kept as it is before the message is.
+   * when the person asks; each file is kept as it is before the message is.
    */
   routes.post('/organizations/:accountId/chat-threads/:threadId/messages', accountRoute(async (request): Promise<ChatThreadDispatch> => {
     const sent = await sentMessage(request);
@@ -182,7 +182,7 @@ export const threadRoutes = (providers: Providers) => {
     return { threadId: request.params.threadId ?? '', accepted };
   }, { body: 'file' }));
 
-  /** What the conversation's object is asked to do to a queued message, from what the member asked. */
+  /** What the conversation's object is asked to do to a queued message, from what the person asked. */
   const queueCommand = (body: Partial<ChatThreadQueue>): Record<string, unknown> => {
     const runId = typeof body.runId === 'string' ? body.runId : '';
     if (!runId) throw invalid('どのメッセージかが分かりません。');
@@ -212,7 +212,7 @@ export const threadRoutes = (providers: Providers) => {
     return { threadId: request.params.threadId ?? '', accepted };
   }));
 
-  /** Answers the call waiting for approval: once, always for the Account, or not, with what the member said. */
+  /** Answers the call waiting for approval: once, always for the Account, or not, with what the person said. */
   routes.post('/organizations/:accountId/chat-threads/:threadId/approvals', accountRoute<Partial<ChatThreadApproval>>(async (request): Promise<ChatThreadDispatch> => {
     const { requestId, decision, feedback } = request.body;
     if (typeof requestId !== 'string' || !requestId) throw invalid('どの確認に答えるかが分かりません。');
@@ -253,7 +253,7 @@ export const threadRoutes = (providers: Providers) => {
     return { threadId: request.params.threadId ?? '', accepted };
   }));
 
-  /** What the member is likely to write next after the conversation's latest answer, which its composer shows greyed until they type. */
+  /** What the person is likely to write next after the conversation's latest answer, which its composer shows greyed until they type. */
   routes.get('/organizations/:accountId/chat-threads/:threadId/suggestion', accountRoute(async (request): Promise<ChatThreadSuggestion> => {
     const object = await threadObject(request);
     const answered = await object.fetch('/suggestion');
@@ -268,8 +268,8 @@ export const threadRoutes = (providers: Providers) => {
     if (!sameOrigin(request.env, request.raw)) return new Response('Cross-site WebSocket refused.', { status: 403 });
     const object = await threadObject(request);
     const after = request.query('afterSequence') ?? '0';
-    // The socket is the member's, so their screen being in view keeps them from being notified of this conversation.
-    return object.fetch(`/connect?afterSequence=${encodeURIComponent(after)}`, { headers: { Upgrade: 'websocket', [THREAD_MEMBER_HEADER]: request.session.identity_id } });
+    // The socket is the person's, so their screen being in view keeps them from being notified of this conversation.
+    return object.fetch(`/connect?afterSequence=${encodeURIComponent(after)}`, { headers: { Upgrade: 'websocket', [THREAD_PERSON_HEADER]: request.session.identity_id } });
   }));
 
   /** A conversation as its list shows it, once it is known to be the Account's. */
@@ -304,7 +304,7 @@ export const threadRoutes = (providers: Providers) => {
   }));
 
   /**
-   * Rewinds the conversation to an earlier message of a member's and asks it
+   * Rewinds the conversation to an earlier message of the person's and asks it
    * again as rewritten: the answer it began and every answer after it are taken
    * back. It keeps the files it was sent with but those `drop` names, and any
    * file sent with the rewrite is kept as a message's is and added after them.
@@ -337,7 +337,7 @@ export const threadRoutes = (providers: Providers) => {
   /**
    * Continues the conversation from one of its answers as a new conversation
    * holding everything up to it, its files naming the same bytes. The new one
-   * starts in the mode the member's next conversation would.
+   * starts in the mode the person's next conversation would.
    */
   routes.post('/organizations/:accountId/chat-threads/:threadId/fork', accountRoute<Partial<ChatThreadFork>>(async (request) => {
     const { runId } = request.body;
@@ -375,7 +375,7 @@ export const threadRoutes = (providers: Providers) => {
    * What the screen needs to open Google Picker, or null when it is not
    * configured: a token of the Automation Inbox narrowed to `drive.file`, so
    * the browser holding it reaches no mail and no calendar, only the files
-   * this application made and those a member picks.
+   * this application made and those the person picks.
    */
   routes.post('/organizations/:accountId/chat-drive-picker', accountRoute(async ({ env, accountId, database }): Promise<ChatDrivePicker | null> => {
     const apiKey = env.GOOGLE_PICKER_API_KEY?.trim();
@@ -387,11 +387,11 @@ export const threadRoutes = (providers: Providers) => {
   }));
 
   /**
-   * A Drive file a member picked with Google Picker to attach to a message,
+   * A Drive file the person picked with Google Picker to attach to a message,
    * as the file itself: read as `drive.read` reads one, a Google Docs, Sheets,
    * or Slides file as its export, and handed to the composer, which attaches
-   * it as a file from the member's computer, so it is checked and kept as any
-   * other is when the message is sent. The member chose the file, so the Drive
+   * it as a file from the person's computer, so it is checked and kept as any
+   * other is when the message is sent. The person chose the file, so the Drive
    * Folders that bound what a run reaches do not bound it.
    */
   routes.get('/organizations/:accountId/chat-drive-files/:fileId', accountRoute(async ({ env, accountId, database, params }): Promise<Response> => {
@@ -416,7 +416,7 @@ export const threadRoutes = (providers: Providers) => {
 
   /**
    * Saves a file of the conversation to the Automation Inbox's Drive, in the
-   * folder the member chose with Google Picker. There is no default folder:
+   * folder the person chose with Google Picker. There is no default folder:
    * without one chosen, nothing is saved.
    */
   routes.post('/organizations/:accountId/chat-threads/:threadId/files/:fileId/drive', accountRoute<Partial<ChatDriveSave>>(async (request): Promise<ChatDriveSaved> => {

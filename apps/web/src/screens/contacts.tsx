@@ -254,29 +254,29 @@ const ContactListEditor = ({ list, contacts, onClose }: { list: ContactList | nu
   const operations = usePendingOperations();
   const revalidator = useRevalidator();
   const [name, setName] = useState(list?.name ?? '');
-  const [members, setMembers] = useState<readonly string[]>(list?.contactIds ?? []);
+  const [chosen, setChosen] = useState<readonly string[]>(list?.contactIds ?? []);
   const key = `contact-list:${list?.id ?? 'new'}`;
   const saving = operations.pending(key);
   const submit = (event: FormEvent): void => {
     event.preventDefault();
     void operations.run(key, async () => {
-      await api.saveContactList(account.accountId, list?.id ?? crypto.randomUUID(), { name: name.trim(), contactIds: [...members] });
+      await api.saveContactList(account.accountId, list?.id ?? crypto.randomUUID(), { name: name.trim(), contactIds: [...chosen] });
       await revalidator.revalidate();
       onClose();
     });
   };
-  const candidates = contacts.filter((contact) => contact.state === 'active' || members.includes(contact.id));
+  const candidates = contacts.filter((contact) => contact.state === 'active' || chosen.includes(contact.id));
   return <Sheet title={list ? 'リストを編集' : 'リストを作る'} onClose={onClose} onSubmit={submit}>
     {operations.error && <Banner tone="danger" icon={<CircleAlert size={18} aria-hidden="true" />}>{operations.error}</Banner>}
     <Field label="リストの名前">{(control) => <input {...control} value={name} onChange={(change) => setName(change.target.value)} placeholder="例: 役員" required />}</Field>
-    <fieldset className={styles.members}>
+    <fieldset className={styles.entries}>
       <legend>入れる連絡先</legend>
       {candidates.map((contact) => <Check
         key={contact.id}
         label={contact.name}
         sub={contact.description || undefined}
-        checked={members.includes(contact.id)}
-        onChange={(checked) => setMembers((current) => checked ? [...current, contact.id] : current.filter((id) => id !== contact.id))}
+        checked={chosen.includes(contact.id)}
+        onChange={(checked) => setChosen((current) => checked ? [...current, contact.id] : current.filter((id) => id !== contact.id))}
       />)}
     </fieldset>
     <Button type="submit" block busy={saving}>{saving ? '保存しています…' : '保存する'}</Button>

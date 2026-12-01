@@ -138,7 +138,7 @@ describe('Operator Chat turn', () => {
     expect(result.toolCallCount).toBe(0);
   });
 
-  it('writes what OrangeAgent says after the member\'s words into their message, leaving the instructions as they are', async () => {
+  it('writes what OrangeAgent says after the person\'s words into their message, leaving the instructions as they are', async () => {
     const asked: TurnMessage[][] = [];
     const recording: ModelPort = { complete: async (request) => {
       asked.push(request.messages);

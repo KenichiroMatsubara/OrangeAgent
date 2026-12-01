@@ -272,7 +272,7 @@ describe('one way to reach the Drive', () => {
     expect(saved).toEqual([{ filename: '名簿.xlsx', folderId: 'folder-1' }]);
   });
 
-  it('hands the member a file the answer holds, by the name a tool handed it under, only in a conversation that holds its files', async () => {
+  it('hands the person a file the answer holds, by the name a tool handed it under, only in a conversation that holds its files', async () => {
     database = createMigratedTestD1('organization');
     const handed: Array<{ filename: string; name: string | undefined }> = [];
     const handlers = toolHandlers(context(database, {

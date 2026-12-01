@@ -14,7 +14,7 @@
  *     const t = new Tasks(tools);
  *
  * 外と通信できる実行環境では、run.token が答えた url と token で OrangeAgent の MCP Server を
- * 呼びます。メンバーの CLI からは Operator Token でも同じように使えます:
+ * 呼びます。本人の CLI からは Operator Token でも同じように使えます:
  *
  *     const t = new Tasks(mcpCall(url, token));
  *

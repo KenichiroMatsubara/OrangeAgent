@@ -44,7 +44,6 @@ describe('application routes', () => {
       more: 'more',
       // Retired destinations keep redirecting so existing links still land
       // somewhere sensible.
-      members: 'members',
       rules: 'rules',
       agentRule: 'rules/agent/:ruleId',
       schemaRule: 'rules/schema/:ruleId',
@@ -154,7 +153,7 @@ describe('application routes', () => {
     }
   });
 
-  it('opens the member roster as a durable deep link', async () => {
+  it('opens the contact roster as a durable deep link', async () => {
     const ready = {
       kind: 'ready',
       identity: { email: 'owner@example.com', displayName: 'Owner' },
@@ -288,7 +287,7 @@ describe('application routes', () => {
 
   it('sends a Contact to the Portal and keeps them off the management GUI', () => {
     const contact = {
-      kind: 'member',
+      kind: 'contact',
       identity: { email: 'hanako@example.com', displayName: '山田花子' },
       account: { accountId: 'org-1', name: 'Example' },
     } as AppState;
@@ -314,7 +313,7 @@ describe('application routes', () => {
 describe('Contact Portal progress', () => {
   const portal = {
     account: { accountId: 'org-1', name: 'Example' },
-    contact: { contactId: 'member-1', name: '山田' },
+    contact: { contactId: 'person-1', name: '山田' },
     events: [{
       eventId: 'event-1', title: '総会', startsAt: '2026-09-01T01:00:00.000Z', endsAt: '2026-09-01T03:00:00.000Z',
       location: '本部', registrationDeadline: null, status: 'unanswered' as const, comment: '', open: true,
