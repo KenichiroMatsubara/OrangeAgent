@@ -159,10 +159,10 @@ const accessTokens: AccessToken[] = [{
 
 const operatorTokens: OperatorToken[] = [{
   id: 'operator-1', email: 'owner@example.com', client: null, createdAt: '2026-10-01T00:00:00.000Z',
-  expiresAt: '2026-12-30T00:00:00.000Z', lastUsedAt: '2026-10-11T02:00:00.000Z',
+  expiresAt: '2026-12-30T00:00:00.000Z', lastUsedAt: '2026-10-11T02:00:00.000Z', local: true,
 }, {
   id: 'operator-2', email: 'owner@example.com', client: 'Claude', createdAt: '2026-10-20T00:00:00.000Z',
-  expiresAt: '2027-01-18T00:00:00.000Z', lastUsedAt: '2026-11-04T09:00:00.000Z',
+  expiresAt: '2027-01-18T00:00:00.000Z', lastUsedAt: '2026-11-04T09:00:00.000Z', local: false,
 }];
 
 /** What the authorization screen is asked, as Claude asks it when it connects. */

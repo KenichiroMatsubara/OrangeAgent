@@ -101,6 +101,20 @@ export const authenticateOperatorToken = async (input: { db: AccountDatabase; pr
   return row ?? null;
 };
 
+/**
+ * Whether an Operator Token still stands: it was neither revoked nor has its
+ * ninety days behind it. A computer connected as the Local Agent presented it
+ * once, when it connected, so this is asked before each answer is handed it.
+ */
+export const operatorTokenStands = async (input: { db: AccountDatabase; tokenId: string; at: Date }): Promise<boolean> => {
+  const row = await input.db.select({ id: operatorTokens.id }).from(operatorTokens).where(and(
+    eq(operatorTokens.id, input.tokenId),
+    isNotNull(operatorTokens.tokenHash),
+    gt(operatorTokens.expiresAt, input.at.toISOString()),
+  )).get();
+  return Boolean(row);
+};
+
 /** Records when a Token was last used. */
 export const recordOperatorTokenUse = async (input: { db: AccountDatabase; tokenId: string; at: Date }): Promise<void> => {
   const timestamp = input.at.toISOString();

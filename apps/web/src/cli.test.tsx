@@ -2,7 +2,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
-import { claudeCodeCommand, exchangeCommand, LoginCodeNotice } from './cli';
+import { claudeCodeCommand, exchangeCommand, localAgentCommand, LoginCodeNotice } from './cli';
 
 describe('Login Code', () => {
   const issued = {
@@ -32,5 +32,10 @@ describe('Login Code', () => {
     expect(command).toContain(`sed -nE 's/.*"token":"([^"]+)".*/\\1/p'`);
     expect(command).toContain('[ -n "$TOKEN" ] && claude mcp add --transport http orangeagent');
     expect(command).toContain(`${issued.serverUrl} --header "Authorization: Bearer $TOKEN"`);
+  });
+
+  it('signs a computer in as the Local Agent with the MCP Server address and the code, which the program exchanges itself', () => {
+    expect(localAgentCommand(issued)).toBe(`npm run login -w @mail/local -- ${issued.serverUrl} K7QF-2M9X`);
+    expect(renderToStaticMarkup(<LoginCodeNotice issued={issued} />)).toContain('この PC を手元の PC としてつなぐ');
   });
 });

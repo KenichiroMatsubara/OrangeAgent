@@ -167,7 +167,7 @@ const transcriptDetail: TranscriptDetail = {
 };
 const accessToken: AccessToken = { id: 'token-1', name: 'Agent', lastUsedAt: null, tools: ['send_message'] };
 const issuedToken: IssuedAccessToken = { id: 'token-1', name: 'Agent', tools: ['send_message'], token: 'secret', url: 'https://orangeagent.example/api/public/organizations/org-1/mcp' };
-const operatorToken: OperatorToken = { id: 'operator-1', email: 'owner@example.com', client: 'Claude', createdAt: AT, expiresAt: AT, lastUsedAt: null };
+const operatorToken: OperatorToken = { id: 'operator-1', email: 'owner@example.com', client: 'Claude', createdAt: AT, expiresAt: AT, lastUsedAt: null, local: false };
 const loginCode: IssuedLoginCode = {
   code: 'ABCD-EFGH', expiresAt: AT,
   exchangeUrl: 'https://orangeagent.example/api/public/organizations/org-1/operator-tokens',

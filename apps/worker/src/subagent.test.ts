@@ -43,7 +43,7 @@ const contextOf = (skills: SkillStore, model: ModelPort, made: string[]): Subage
   models: ['model-a', 'model-b'],
   instructions: (catalog) => `You are the assistant.\n\n${catalog}`,
   skills,
-  tools: [tool('tasks.search'), tool('channel.send'), tool('agent.run'), tool('browser.click'), tool('memory.add')],
+  tools: [tool('tasks.search'), tool('channel.send'), tool('agent.run'), tool('browser.click'), tool('local.ask'), tool('memory.add')],
   handlers: {
     'tasks.search': async () => {
       made.push('tasks.search');

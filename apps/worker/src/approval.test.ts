@@ -33,7 +33,7 @@ const decided = (mode: ChatMode, tool: RunTool, options: { allowed?: boolean; de
 describe('which calls wait for a person', () => {
   it('counts as writing or acting every tool the product\'s list marks so, and every MCP Server tool', () => {
     expect(APPROVAL_TOOLS).toEqual([
-      'browser.open', 'browser.read', 'browser.click', 'browser.type', 'browser.select', 'browser.press',
+      'browser.open', 'browser.read', 'browser.click', 'browser.type', 'browser.select', 'browser.press', 'local.ask',
       'tasks.create', 'tasks.update', 'channel.send', 'reminder.schedule', 'mail.send', 'mail.draft',
       'create_scheduled_event', 'update_scheduled_event', 'cancel_scheduled_event', 'attach_event_files', 'record_event_response',
       'drive.save_file', 'drive.make_pdf', 'skill.write', 'skill.save_file', 'skill.delete_file', 'artifact.write', 'artifact.save',
