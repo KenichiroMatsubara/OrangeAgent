@@ -53,6 +53,7 @@ Claude（Anthropic）、OpenAI、Gemini、OpenRouter から選べます。
 
 - `apps/worker`：Worker（Hono）
 - `apps/web`：管理画面（React + Vite）
+- `apps/local`：手元の PC の Claude Code を OrangeAgent につなぐ Channel（[使い方](apps/local/README.md)）
 - `packages/domain`：Worker と管理画面が共有する型
 - `packages/t3chat`：チャット画面。[t3code](https://github.com/pingdotgg/t3code)（MIT）から取り込んだもの
 

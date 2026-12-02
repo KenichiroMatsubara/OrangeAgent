@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { ACCESS_TOKEN_RUN, ACCESS_TOKEN_TOOLS, AUTOMATION_TOOLS, OPERATOR_CHAT_RUN, OPERATOR_TOKEN_RUN, TOOLS, automationRun, selectTools, toolLabel, toolNamed, withCode, withoutBrowser, withoutMailbox, BROWSER_TOOLS, type ToolNeed, type ToolRun } from './tools';
+import { ACCESS_TOKEN_RUN, ACCESS_TOKEN_TOOLS, AUTOMATION_TOOLS, OPERATOR_CHAT_RUN, OPERATOR_TOKEN_RUN, TOOLS, automationRun, selectTools, toolLabel, toolNamed, withCode, withLocal, withoutBrowser, withoutMailbox, BROWSER_TOOLS, type ToolNeed, type ToolRun } from './tools';
 
 const names = (run: ToolRun): string[] => selectTools(run).map((tool) => tool.name);
 
@@ -153,7 +153,7 @@ describe('the one list of tools', () => {
   });
 
   it('lists no tool that no run can call', () => {
-    const callable = new Set([...names(withCode(chat)), ...names(timed)]);
+    const callable = new Set([...names(withLocal(withCode(chat))), ...names(timed)]);
     expect(TOOLS.filter((tool) => !callable.has(tool.name))).toEqual([]);
   });
 });
@@ -168,6 +168,22 @@ describe('the environment OrangeAgent lends every model', () => {
     expect(AUTOMATION_TOOLS.map((tool) => tool.name)).not.toContain('code.run');
     expect(ACCESS_TOKEN_TOOLS.map((tool) => tool.name)).not.toContain('code.run');
     expect(withCode(lent)).toEqual(lent);
+  });
+});
+
+describe('the Local Agent', () => {
+  it('is asked only by an Operator Chat answer whose Account has a computer connected, and by no Automation or key', () => {
+    expect(names(chat)).not.toContain('local.ask');
+    expect(names(withLocal(chat))).toContain('local.ask');
+    expect(withLocal(withLocal(chat))).toEqual(withLocal(chat));
+    // It works on a member's computer the moment it is asked, so a person is asked first and a read-only conversation is not offered it.
+    expect(toolNamed('local.ask')).toMatchObject({ acts: true, writes: false });
+    expect(names({ ...withLocal(chat), executionMode: 'read_only' })).not.toContain('local.ask');
+    // No run but the chat's is ever handed one, so no grant can name it.
+    expect(names(timed)).not.toContain('local.ask');
+    expect(AUTOMATION_TOOLS.map((tool) => tool.name)).not.toContain('local.ask');
+    expect(ACCESS_TOKEN_TOOLS.map((tool) => tool.name)).not.toContain('local.ask');
+    expect(names(OPERATOR_TOKEN_RUN)).not.toContain('local.ask');
   });
 });
 

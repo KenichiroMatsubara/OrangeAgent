@@ -1,4 +1,4 @@
-import { OPERATOR_CHAT_RUN, OPERATOR_TOKEN_RUN, TOOLS, automationRun } from '@mail/domain';
+import { OPERATOR_CHAT_RUN, OPERATOR_TOKEN_RUN, TOOLS, automationRun, withLocal } from '@mail/domain';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { McpFetch } from './mcp';
@@ -82,6 +82,38 @@ describe('every entrance selects from the one list', () => {
     const handlers = toolHandlers(context(database, { mail: { kind: 'mailbox' }, google: { provider: google, session } }));
 
     expect(TOOLS.filter((tool) => !handlers[tool.name]).map((tool) => tool.name)).toEqual([]);
+  });
+});
+
+describe('one way to ask the Local Agent', () => {
+  it('hands the whole task to the computer the answer holds, and answers what the computer did', async () => {
+    database = createMigratedTestD1('organization');
+    const asked: string[] = [];
+    const handlers = toolHandlers(context(database, { local: { ask: async (task) => {
+      asked.push(task);
+      return { answer: '3 件ありました。' };
+    } } }));
+
+    await expect(handlers['local.ask']?.({ task: ' BAND の 12 月の予定を読んで ' })).resolves.toEqual({ answer: '3 件ありました。' });
+    expect(asked).toEqual(['BAND の 12 月の予定を読んで']);
+  });
+
+  it('refuses a call with no task, and every call of a run that holds no computer', async () => {
+    database = createMigratedTestD1('organization');
+    const held = toolHandlers(context(database, { local: { ask: async () => ({ answer: '' }) } }));
+    const none = toolHandlers(context(database));
+
+    await expect(held['local.ask']?.({})).resolves.toMatchObject({ isError: true, message: expect.stringContaining('requires task') });
+    await expect(none['local.ask']?.({ task: 'ls' })).resolves.toMatchObject({ isError: true, message: expect.stringContaining('holds no Local Agent') });
+  });
+
+  it('is described to a conversation whose Account has a computer connected, and to no other run', () => {
+    const offered = (run: Parameters<typeof describedTools>[0]) => describedTools(run).some((tool) => tool.name === 'local.ask');
+
+    expect(offered(withLocal(OPERATOR_CHAT_RUN))).toBe(true);
+    expect(offered(OPERATOR_CHAT_RUN)).toBe(false);
+    expect(offered(automationRun('unattended'))).toBe(false);
+    expect(offered(OPERATOR_TOKEN_RUN)).toBe(false);
   });
 });
 

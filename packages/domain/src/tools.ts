@@ -39,6 +39,7 @@ export type ToolName =
   | 'file.hand'
   | 'code.run'
   | 'agent.run'
+  | 'local.ask'
   | 'tasks.create'
   | 'tasks.update'
   | 'channel.send'
@@ -87,9 +88,11 @@ export type ToolWrites = 'planned' | 'performed';
  * run that thinks in OrangeAgent for as long as it runs, signed in to every site
  * the Account saved a sign-in for, once the Account turned it on, or an
  * environment of OrangeAgent's own to run code in, which every run that thinks
- * in OrangeAgent holds when its Worker binds one (ADR 0203).
+ * in OrangeAgent holds when its Worker binds one (ADR 0203), or the Account's
+ * Local Agent, a member's own Claude Code on their own computer, which only an
+ * Operator Chat answer holds, and only while that computer is connected.
  */
-export type ToolNeed = 'google' | 'skills' | 'memory' | 'generated_files' | 'web' | 'run_token' | 'browser' | 'code';
+export type ToolNeed = 'google' | 'skills' | 'memory' | 'generated_files' | 'web' | 'run_token' | 'browser' | 'code' | 'local';
 
 export interface Tool {
   name: ToolName;
@@ -176,6 +179,9 @@ export const TOOLS: readonly Tool[] = [
   { ...read('code.run', ['code']), ungranted: true },
   // A subagent reaches only what the run that starts it reaches, and plans every write, so it grants no reach; only a run that thinks in OrangeAgent starts one.
   { ...read('agent.run', ['run_token']), ungranted: true },
+  // The Local Agent works on a member's own computer with that member's own reach there, the moment it is asked, so
+  // only a conversation a person is at asks it: no Automation and no key outside OrangeAgent holds it.
+  { ...read('local.ask', ['local']), acts: true },
   // A Task is kept in Google Tasks and reaches nobody: telling its assignee is a send of its own.
   write('tasks.create', false, { performedNeeds: 'google' }),
   write('tasks.update', false, { performedNeeds: 'google' }),
@@ -319,6 +325,13 @@ export const withoutBrowser = <Run extends Pick<ToolRun, 'holds'>>(run: Run): Ru
 export const withCode = <Run extends Pick<ToolRun, 'holds'>>(run: Run): Run =>
   (run.holds.includes('code') ? run : { ...run, holds: [...run.holds, 'code'] });
 
+/**
+ * An Operator Chat answer of an Account whose Local Agent is connected as the
+ * answer starts: it is offered `local.ask`.
+ */
+export const withLocal = <Run extends Pick<ToolRun, 'holds'>>(run: Run): Run =>
+  (run.holds.includes('local') ? run : { ...run, holds: [...run.holds, 'local'] });
+
 /** The product's tools that operate a browser. */
 export const BROWSER_TOOLS: readonly ToolName[] = TOOLS.filter((tool) => tool.needs.includes('browser')).map((tool) => tool.name);
 
@@ -388,6 +401,7 @@ export const TOOL_LABELS: Readonly<Record<string, string>> ={
   'file.hand': 'ファイルを渡す',
   'code.run': 'コードを実行する',
   'agent.run': 'サブエージェントに任せる',
+  'local.ask': '手元の PC に頼む',
   'memory.add': '記憶する',
 };
 

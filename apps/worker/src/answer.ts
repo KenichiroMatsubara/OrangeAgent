@@ -6,7 +6,7 @@
  * items, and each file into the conversation's own files.
  */
 
-import { CHAT_STOPPED_NOTE, EFFORT_LABELS, OPERATOR_CHAT_RUN, modelLabel, toolLabel, withCode, withoutBrowser, withoutMailbox, type ChatGeneratedFile, type ChatMode, type ModelEffort } from '@mail/domain';
+import { CHAT_STOPPED_NOTE, EFFORT_LABELS, OPERATOR_CHAT_RUN, modelLabel, toolLabel, withCode, withLocal, withoutBrowser, withoutMailbox, type ChatGeneratedFile, type ChatMode, type ModelEffort } from '@mail/domain';
 
 import { requiredAiConnection, withModel } from './ai';
 import { chatGuard, chatPreview, describeCall, labelOf, offeredTools, type Preview } from './approval';
@@ -29,6 +29,7 @@ import { memoryStoreOf } from './memory/store';
 import { microsoftAccessToken } from './microsoft';
 import { heldCall, type Answer, type Hold, type Pause, type Progress, type Spent } from './pause';
 import type { Providers } from './providers';
+import { accountLocal } from './local';
 import { accountRendezvous, withRendezvous } from './rendezvous';
 import { channelPorts } from './sending';
 import { guidance } from './guidance';
@@ -182,7 +183,10 @@ export const answerThread = async (input: {
       writtenFiles(database, env.RECOVERY_RECEIPTS, accountKey, threadId, discarded),
     ]);
     browser = await accountBrowser({ binding: env.BROWSER, database, key: accountKey, accountId, run: { id: runId, entrance: 'chat' } });
-    const chatRun = runner ? withCode(OPERATOR_CHAT_RUN) : OPERATOR_CHAT_RUN;
+    // The member's computer, when one is connected as this answer starts.
+    const local = await accountLocal({ env, accountId, db: accountDatabase(database), at: new Date() });
+    const codeRun = runner ? withCode(OPERATOR_CHAT_RUN) : OPERATOR_CHAT_RUN;
+    const chatRun = local ? withLocal(codeRun) : codeRun;
     const mailboxRun = await hasAutomationInbox(database) ? chatRun : withoutMailbox(chatRun);
     const resolved = await resolveTools({ run: browser ? mailboxRun : withoutBrowser(mailboxRun), servers, fetch: providers.fetch });
     // A resumed answer said already which servers it could not reach.
@@ -252,6 +256,7 @@ export const answerThread = async (input: {
             ...withRendezvous(accountRendezvous(env, accountId)),
           }, arguments_),
           ...(browser ? { browser } : {}),
+          ...(local ? { local } : {}),
           memory: { store: memoryStoreOf(env, accountDatabase(database), accountId), author: { kind: 'chat' } },
           ...(runner ? {
             code: {
