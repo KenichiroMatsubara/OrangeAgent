@@ -42,6 +42,7 @@ beforeAll(async () => {
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   useComposerDraftStore.getState().clearComposerContent(DRAFT);
   media(() => false);
   window.localStorage.clear();
@@ -70,6 +71,57 @@ describe('the box a conversation starts from', () => {
 
     await waitFor(() => expect(source.start).toHaveBeenCalledWith('一行目\n二行目', { files: [] }));
     await waitFor(() => expect(written()).toBe(''));
+  }, 30_000);
+
+  it('holds the pictures and files a person attaches before there is a conversation, and sends them when it starts', async () => {
+    // jsdom's File is not the Blob Node's URL.createObjectURL takes; the picture's thumbnail needs only some URL.
+    vi.stubGlobal('URL', class extends URL {
+      static override createObjectURL(): string {
+        return 'blob:picture';
+      }
+
+      static override revokeObjectURL(): void {}
+    });
+    const source = sourceOf();
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    const { container } = render(<ChatStarter source={source} busy={false} />);
+    const editor = await screen.findByTestId('composer-editor', {}, { timeout: 10_000 });
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const photo = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'チラシ.png', { type: 'image/png' });
+    const memo = new File(['19:00 開始'], 'memo.txt', { type: 'text/plain' });
+
+    await act(async () => {
+      await user.upload(input, [photo, memo]);
+    });
+    await waitFor(() => expect(document.body.textContent).toContain('memo.txt'));
+    await waitFor(() => expect(useComposerDraftStore.getState().getComposerDraft(DRAFT)?.images.length).toBe(1));
+    expect(source.start).not.toHaveBeenCalled();
+    await user.click(editor);
+    await user.keyboard('この予定を入れて');
+    await act(async () => {
+      await user.click(screen.getByRole('button', { name: 'メッセージを送信' }));
+    });
+
+    await waitFor(() => expect(source.start).toHaveBeenCalled());
+    const [text, options] = source.start.mock.calls[0] as [string, { files: File[] }];
+    expect(text).toContain('この予定を入れて');
+    expect(options.files.map((file) => file.name).sort()).toEqual(['memo.txt', 'チラシ.png'].sort());
+  }, 30_000);
+
+  it('says why a picture it cannot take was not attached', async () => {
+    const source = sourceOf();
+    const user = userEvent.setup({ pointerEventsCheck: 0, applyAccept: false });
+    const { container } = render(<ChatStarter source={source} busy={false} />);
+    await screen.findByTestId('composer-editor', {}, { timeout: 10_000 });
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const scan = new File([new Uint8Array([0, 0, 0, 12])], 'scan.jp2', { type: 'image/jp2' });
+
+    await act(async () => {
+      await user.upload(input, scan);
+    });
+
+    expect(await screen.findByText(/scan\.jp2.*サポートされていない画像形式です/, {}, { timeout: 10_000 })).toBeTruthy();
+    expect(useComposerDraftStore.getState().getComposerDraft(DRAFT)?.images ?? []).toEqual([]);
   }, 30_000);
 
   it('starts the conversation on Enter at a keyboard, with the model chosen in the box', async () => {
