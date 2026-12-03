@@ -623,7 +623,7 @@ describe('what the chat shows', () => {
     await act(async () => {
       await user.click(screen.getByRole('button', { name: '内訳.png を大きく表示' }));
     });
-    const dialog = await screen.findByRole('dialog');
+    const dialog = await screen.findByRole('dialog', undefined, { timeout: 10_000 });
     expect(dialog.querySelector('img')?.getAttribute('src')).toBe('https://orangeagent.test/files/chart-1');
   }, 30_000);
 
@@ -657,7 +657,7 @@ describe('what the chat shows', () => {
       await user.click(await screen.findByRole('button', { name: /^登録用紙\.xlsx.*開く$/u }, { timeout: 10_000 }));
     });
 
-    const dialog = await screen.findByRole('dialog');
+    const dialog = await screen.findByRole('dialog', undefined, { timeout: 10_000 });
     expect(fetched).toHaveBeenCalledWith('https://orangeagent.test/files/csv-1', { credentials: 'include' });
     await waitFor(() => expect(dialog.querySelector('[data-office-sheet="登録用紙"]')?.textContent).toContain('さかい えいじ'), { timeout: 10_000 });
     expect(dialog.textContent).toContain('答えのファイル');

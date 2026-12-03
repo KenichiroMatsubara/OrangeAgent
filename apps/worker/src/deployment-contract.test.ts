@@ -37,7 +37,8 @@ describe('deployment contract', () => {
     expect(steps[0]).toBe('npm run deploy:config');
     expect(root.scripts['db:migrate:control:remote']).toContain('--config apps/worker/wrangler.deploy.json');
     expect(worker.scripts['deploy:worker:release']).toContain('--config wrangler.deploy.json');
-    expect(root.scripts['deploy:preview']?.startsWith('npm run deploy:config && ')).toBe(true);
+    // A preview leaves out the Durable Object classes only a deploy creates (scripts/deploy-config.ts).
+    expect(root.scripts['deploy:preview']?.startsWith('npm run deploy:config -- --preview && ')).toBe(true);
     expect(worker.scripts['deploy:worker:preview']).toContain('--config wrangler.deploy.json');
   });
 
