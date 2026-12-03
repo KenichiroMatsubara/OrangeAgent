@@ -22,6 +22,7 @@ import JSON5 from 'json5';
 import { createTestD1Database } from '../apps/worker/test/d1';
 import { SchemaReadinessError, schemaLifecycle } from '../apps/worker/src/schema-lifecycle';
 import { deployedConfigPath } from './deploy-config';
+import { replayable } from './dump';
 
 type SchemaKind = 'control' | 'organization';
 
@@ -103,7 +104,7 @@ const rehearse = async (dump: Dump): Promise<Rehearsal> => {
   const database = createTestD1Database();
   try {
     database.execute('PRAGMA foreign_keys = OFF');
-    await database.binding.exec(dump.sql);
+    await database.binding.exec(replayable(dump.sql));
     database.execute('PRAGMA foreign_keys = ON');
     const ledger = database.row<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'd1_migrations'");
     const before = ledger ? lastApplied(database.rows<{ name: string }>('SELECT name FROM d1_migrations ORDER BY id')) : '';

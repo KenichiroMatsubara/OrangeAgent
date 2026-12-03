@@ -28,6 +28,7 @@ OrangeAgent は Cloudflare だけで動く AI エージェントです。エー�
 | AI Connection | モデルの提供元とその API キー。Claude（Anthropic）、OpenAI、Gemini、OpenRouter |
 | MCP Server | Account がつなぐ外部の MCP サーバー。HTTP か SSE のもの |
 | Memory | エージェントが覚えておく事柄 |
+| Local Agent | メンバーの手元の PC で動く Claude Code。その PC から OrangeAgent につなぎ、チャットから頼まれた仕事をその PC でする。画面では「手元の PC」 |
 | Artifact | エージェントが作る小さなアプリ（画面では「アーティファクト」）。1枚の HTML のページと、そのページだけが読み書きするデータを持つ |
 
 ## エージェントのツール
@@ -54,6 +55,7 @@ Automation Inbox がつながっているときだけ使えます。
 - **Skill**：`activate_skill`、`read_skill_resource`、`skill.write`、`skill.save_file`、`skill.delete_file`。
 - **Artifact**：`artifact.read`（一覧と、1つのページ）、`artifact.query`（データを読む）、`artifact.write`（ページを作る・書き換える）、`artifact.save`（データを書く）。
 - **サブエージェント**：`agent.run`。
+- **手元の PC**：`local.ask`。
 - **外部の MCP サーバーのツール**。
 
 メールの添付ファイル、Drive のファイル、Web の PDF や画像は、テキストに変換せずファイルのままエージェントに渡します。画像とテキスト系のファイル（テキスト、CSV、JSON、XML）は中身をそのまま渡します。PDF・Word・Excel などは名前だけを伝え、エージェントは `code.run` でそのファイルを開きます。名前は `[OrangeAgent: …]` の括弧書きで伝えます。括弧なしの英語の命令が本人のメッセージの最後に付くと、Haiku はそれに英語で答えるからです。
@@ -163,7 +165,7 @@ Account が「ブラウザ」画面でオンにすると、チャットと定期
 
 ## サブエージェント
 
-`agent.run` で、別の文脈でエージェントを動かします。サブエージェントに伝えるのは、渡された仕事と Skill の一覧だけです。親の会話は伝えません。使えるのは親と同じツールですが、`agent.run` と、呼んだ瞬間に効果が出るツール（ブラウザ、外部の MCP、`memory.add`）は使えません。
+`agent.run` で、別の文脈でエージェントを動かします。サブエージェントに伝えるのは、渡された仕事と Skill の一覧だけです。親の会話は伝えません。使えるのは親と同じツールですが、`agent.run` と、呼んだ瞬間に効果が出るツール（ブラウザ、外部の MCP、`local.ask`、`memory.add`）は使えません。
 
 ## Google との連携
 
@@ -226,6 +228,20 @@ Automation Inbox が開いた会議と参加した会議の、文字起こしを
 
 「文字起こし」画面に録音を上げると、文字にします。対応するのは MP3、M4A・MP4、WAV、WebM、Ogg、FLAC、AAC で、32 MB までです。OpenRouter で、話者を分けて文字にします（話者1、話者2…）。「議事録にする」で議事録も作れます。ツールは使わず、Run も残しません。
 
+## 手元の PC（Local Agent）
+
+メンバーの PC で動く Claude Code に、チャットから仕事を頼めます。PC に入っているアプリの操作、PC のファイルの読み書き、コマンドの実行など、Cloudflare からはできないことのためのものです。
+
+- PC の側からつなぎます。PC で動くプログラム（`apps/local`）が、Account ごとに1つある Durable Object へ WebSocket を1本つないだままにします。OrangeAgent から PC へはつなぎにいかないので、PC のポートもトンネルも要りません。
+- プログラムは Claude Code の Channel です。Claude Code が MCP サーバーとして起動し、届いた仕事をセッションに渡し、Claude Code の返事を OrangeAgent に返します。
+- つなげるのは Operator Token を持つメンバーの PC だけです。Access Token ではつなげません。答えを始めるたびに、その Token が取り消されておらず、本人がまだメンバーであることを確かめます。だめなら接続を切ります。
+- 頼めるのはチャットの答えだけです。Automation、サブエージェント、外部の鍵（Access Token と Operator Token）には `local.ask` を渡しません。知らない人のメールを読む無人の実行から、メンバーの PC に届く道を作らないためです。
+- `local.ask` は、答えを始めたときに PC がつながっているチャットにだけ渡します。呼んだ瞬間に PC で効果が出るので、ブラウザの操作と同じく承認モードに従って人に聞き、「読むだけ」のモードでは渡しません。
+- PC の Claude Code は会話を知りません。エージェントは、必要なことをすべて仕事の文に書いて渡します。
+- 答えは同じ答えの中で10分まで待ちます。仕事はためません。PC がつながっていなければ頼めず、待っているあいだに PC が切れたら、その仕事は失敗として返します。10分で返事がなければ、同じ仕事を頼み直さず、返事がなかったことを伝えます。
+- Account につながる PC は1台です。あとからつないだ PC が前の接続に代わります。Account のだれのチャットからでも、つながっている PC に頼めます。
+- 「接続」画面の「CLI とアプリからのログイン」に、PC がつながっているかどうかと、つなぎ方を出します。
+
 ## 外部からの呼び出し（MCP）
 
 OrangeAgent は MCP サーバーとして呼べます。
@@ -235,7 +251,7 @@ OrangeAgent は MCP サーバーとして呼べます。
 - MCP の `initialize` で渡す説明は、チャットとは別に作ります。中身は、その鍵に渡すツールの名前（`tools/list` と同じ名前）、Account が誰のものか、記憶の使い方、渡すツールに関わる決まり、Skill の名前と説明、それに記憶のうち種類が「好み」と「指示」で効力のあるもの（新しい順に20件まで）です。記憶は、その鍵が `memory.search` を使えるときだけ載せます。渡さないツールの名前は書きません。考える言語や、記憶する前に聞くかどうかは、接続先のクライアントに任せます。
 - `tools/list` では、ツール名のドットをアンダースコアに変えて出します（`memory.add` は `memory_add`）。Claude などのクライアントが表示する名前と、説明に書く名前をそろえるためです。呼ぶときはどちらの名前でも受け付けます。Run Token の呼び出しは、Skill のスクリプトが使うドット区切りの名前のままです。
 - チャットの説明も、その答えに渡すツールから作ります。メールボックスをつないでいない Account のチャットには、Gmail・Drive・Tasks のことを書きません。
-- チャットにあってどちらの鍵にもないのは、チャットで作ったファイル（`file.hand`、`drive.save_file`、`drive.make_pdf`、`skill.save_file`）、Run Token、`code.run` です。どれも OrangeAgent が自分で動かす Run の中にしかないものです。チャットにツールを足すと、この3つの種類でなければ、どちらの鍵にも届きます。
+- チャットにあってどちらの鍵にもないのは、チャットで作ったファイル（`file.hand`、`drive.save_file`、`drive.make_pdf`、`skill.save_file`）、Run Token、`code.run`、手元の PC（`local.ask`）です。前の3つは OrangeAgent が自分で動かす Run の中にしかないもので、手元の PC は人がいるチャットにだけ渡すものです。チャットにツールを足すと、この4つの種類でなければ、どちらの鍵にも届きます。
 
 ## 改名
 

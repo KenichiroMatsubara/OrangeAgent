@@ -590,6 +590,8 @@ export interface OperatorToken {
   createdAt: string;
   expiresAt: string;
   lastUsedAt: string | null;
+  /** Whether the computer that holds it is connected as the Account's Local Agent now. */
+  local: boolean;
 }
 
 /** A Login Code, shown once to the signed-in person who asked for it. */

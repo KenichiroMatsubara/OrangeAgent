@@ -1,0 +1,17 @@
+{
+  "name": "@mail/local",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/index.ts",
+    "login": "node src/index.ts login",
+    "typecheck": "tsrs -p tsconfig.json"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2"
+  },
+  "devDependencies": {
+    "@mail/domain": "*"
+  }
+}

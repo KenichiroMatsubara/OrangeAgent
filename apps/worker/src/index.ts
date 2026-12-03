@@ -4,6 +4,7 @@ import { runBackgroundWork } from './background/runner';
 import type { Bindings } from './types';
 
 export { ChatExchanges } from './exchange-object';
+export { LocalCalls } from './local-object';
 export { RunCalls } from './rendezvous-object';
 export { ChatThreads } from './thread';
 export { RunTools } from './toolbox';

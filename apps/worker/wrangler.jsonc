@@ -78,6 +78,10 @@
         "class_name": "RunCalls"
       },
       {
+        "name": "LOCAL_CALLS",
+        "class_name": "LocalCalls"
+      },
+      {
         "name": "CHAT_THREADS",
         "class_name": "ChatThreads"
       },
@@ -157,6 +161,10 @@
     {
       "tag": "v4-workbenches",
       "new_sqlite_classes": ["WorkbenchLite", "WorkbenchBasic", "WorkbenchStandard1", "WorkbenchStandard4"]
+    },
+    {
+      "tag": "v5-local-calls",
+      "new_sqlite_classes": ["LocalCalls"]
     }
   ],
   "triggers": {
@@ -180,6 +188,10 @@
           {
             "name": "RUN_CALLS",
             "class_name": "RunCalls"
+          },
+          {
+            "name": "LOCAL_CALLS",
+            "class_name": "LocalCalls"
           },
           {
             "name": "CHAT_THREADS",

@@ -53,6 +53,7 @@ Claude（Anthropic）、OpenAI、Gemini、OpenRouter から選べます。
 
 - `apps/worker`：Worker（Hono）
 - `apps/web`：管理画面（React + Vite）
+- `apps/local`：手元の PC の Claude Code を OrangeAgent につなぐ Channel（[使い方](apps/local/README.md)）
 - `packages/domain`：Worker と管理画面が共有する型
 - `packages/t3chat`：チャット画面。[t3code](https://github.com/pingdotgg/t3code)（MIT）から取り込んだもの
 
@@ -97,7 +98,7 @@ Workers Paid プランが必要です。
 2. Cloudflare の **Workers & Pages → Create → Git repository** でこのリポジトリをつなぎ、次のように設定します。
    - Build command：`npm run build`
    - Deploy command：`npm run deploy:cloudflare`（`wrangler deploy` にしないでください。マイグレーションが飛ばされます）
-   - Version command：`npm run deploy:preview`
+   - Version command：`npm run deploy:preview`（Durable Object のクラスを増やす pull request では、そのクラスを外した版をアップロードします。クラスを作れるのはデプロイだけだからです）
    - 初回だけ、ビルド変数に `APP_URL`（本番の URL）と `CONTROL_DATABASE_ID`（1で作った D1 の ID）を入れます。
 3. Worker の Secrets に次を設定します。
    - 必須：`GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET`、`CREDENTIAL_MASTER_KEY`、`CREDENTIAL_MASTER_KEY_VERSION`、`CLOUDFLARE_API_TOKEN`（Account ごとの D1 を作るのに使います）

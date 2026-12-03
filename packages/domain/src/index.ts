@@ -93,10 +93,12 @@ export {
   writeSkillDocument,
 } from './skills';
 export type { ReadSkillDocument, SkillDocument, SkillDocumentRefusal, SkillDocumentResult, SkillFolderRefusal, SkillFolderResult } from './skills';
-export { ACCESS_TOKEN_RUN, ACCESS_TOKEN_TOOLS, AUTOMATION_TOOLS, OPERATOR_CHAT_RUN, OPERATOR_TOKEN_RUN, RESERVED_TOOL_NAMESPACES, TOOLS, automationRun, selectTools, toolNamed, withCode, withoutBrowser, withoutMailbox, BROWSER_TOOLS, APPROVAL_TOOLS, TOOL_LABELS, asksApproval, toolLabel } from './tools';
+export { ACCESS_TOKEN_RUN, ACCESS_TOKEN_TOOLS, AUTOMATION_TOOLS, OPERATOR_CHAT_RUN, OPERATOR_TOKEN_RUN, RESERVED_TOOL_NAMESPACES, TOOLS, automationRun, selectTools, toolNamed, withCode, withLocal, withoutBrowser, withoutMailbox, BROWSER_TOOLS, APPROVAL_TOOLS, TOOL_LABELS, asksApproval, toolLabel } from './tools';
 export { callPreview, eventTimeText, EVENT_TOOLS, PREVIEWED_TOOLS, PREVIEW_BODY_CHARACTERS } from './preview';
 export type { PreviewEvent } from './preview';
 export type { Tool, ToolName, ToolNeed, ToolRun, ToolWrites } from './tools';
+export { LOCAL_PING, LOCAL_PONG } from './local';
+export type { LocalAnswer, LocalAsk } from './local';
 export {
   ARTIFACT_CARD_TYPE,
   ARTIFACT_COMPARISONS,

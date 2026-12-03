@@ -30,6 +30,7 @@ import { activeAccountDatabase } from './request-context';
 import { accountKeyFor } from '../keys';
 import { accountRoute, publicAccount } from './account';
 import { channelPorts } from '../sending';
+import { presentLocal, serveLocal } from '../local';
 import { isRunToken, reachRun } from '../rendezvous';
 import type { SkillStore } from '../skills';
 import { toolHandlers } from '../tools';
@@ -100,8 +101,13 @@ export const tokenRoutes = (providers: Providers) => {
     return { ...issued, exchangeUrl: exchangeUrl(env, accountId), serverUrl: mcpUrl(env, accountId) };
   }));
 
-  routes.get('/organizations/:accountId/operator-tokens', accountRoute(async ({ db, env }): Promise<OperatorToken[]> =>
-    listOperatorTokens({ db, control: env.CONTROL_DB, at: new Date() })));
+  routes.get('/organizations/:accountId/operator-tokens', accountRoute(async ({ db, env, accountId }): Promise<OperatorToken[]> => {
+    const [tokens, holder] = await Promise.all([
+      listOperatorTokens({ db, control: env.CONTROL_DB, at: new Date() }),
+      env.LOCAL_CALLS ? presentLocal({ namespace: env.LOCAL_CALLS, accountId }) : null,
+    ]);
+    return tokens.map((token) => ({ ...token, local: token.id === holder?.tokenId }));
+  }));
 
   /** The URL the person gives Claude or another app to connect, exactly as its OAuth metadata names it. */
   routes.get('/organizations/:accountId/mcp-endpoint', accountRoute(async ({ env, accountId }): Promise<McpEndpoint> => ({ url: mcpUrl(env, accountId) })));
@@ -126,6 +132,32 @@ export const tokenRoutes = (providers: Providers) => {
       throw noAccess('このログインコードを発行した本人は、このアカウントに参加していません。');
     }
     return json<OperatorTokenGrant>(context, { token: exchanged.token, expiresAt: exchanged.expiresAt, url: mcpUrl(context.env, accountId) });
+  });
+
+  /**
+   * Where a member's own computer connects as the Account's Local Agent
+   * (`local.ts`): a WebSocket it holds open, admitted by the member's Operator
+   * Token alone. An Access Token is an outside agent's, not a member's
+   * computer, so it is not admitted.
+   */
+  routes.get('/public/organizations/:accountId/local', async (context) => {
+    const env = context.env;
+    const accountId = context.req.param('accountId');
+    if (context.req.header('Upgrade')?.toLowerCase() !== 'websocket') return context.text('The Local Agent connects by WebSocket.', 426);
+    const presented = presentedToken(context.req.raw);
+    if (!presented) return context.text('An Operator Token must be presented in the Authorization header.', 401);
+    if (!env.LOCAL_CALLS) return context.text('This Worker takes no Local Agent.', 503);
+    const database = await activeAccountDatabase(env, accountId);
+    if (!database) return context.text('This Account is not available.', 503);
+    const db = drizzleAccountDatabase(database);
+    const at = new Date();
+    const operator = await authenticateOperatorToken({ db, presented, at });
+    if (!operator) return context.text('This Operator Token is not recognised, or it has expired.', 401);
+    if (!await isActiveIdentity({ control: env.CONTROL_DB, accountId, identityId: operator.identityId })) {
+      return context.text('The person this Operator Token acts as is no longer in this Account.', 403);
+    }
+    await recordOperatorTokenUse({ db, tokenId: operator.id, at });
+    return serveLocal({ namespace: env.LOCAL_CALLS, accountId, holder: { tokenId: operator.id, identityId: operator.identityId } });
   });
 
   /**

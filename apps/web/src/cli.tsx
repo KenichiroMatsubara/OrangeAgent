@@ -25,6 +25,14 @@ export const exchangeCommand = (issued: IssuedLoginCode): string =>
 export const claudeCodeCommand = (issued: IssuedLoginCode): string =>
   `TOKEN=$(${exchangeCommand(issued)} | sed -nE 's/.*"token":"([^"]+)".*/\\1/p') && [ -n "$TOKEN" ] && claude mcp add --transport http orangeagent ${issued.serverUrl} --header "Authorization: Bearer $TOKEN"`;
 
+/**
+ * Signs this computer in as the Account's Local Agent, run in a checkout of
+ * OrangeAgent: the program exchanges the code itself and keeps the Token in a
+ * file only its owner reads.
+ */
+export const localAgentCommand = (issued: IssuedLoginCode): string =>
+  `npm run login -w @mail/local -- ${issued.serverUrl} ${issued.code}`;
+
 const Command = ({ label, command, rows = 4 }: { label: string; command: string; rows?: number }) => {
   const { copied, copy } = useCopied();
   return <>
@@ -42,6 +50,8 @@ export const LoginCodeNotice = ({ issued }: { issued: IssuedLoginCode }) => <>
   <Command label="Claude Code に登録する" command={claudeCodeCommand(issued)} />
   <Command label="トークンだけ受け取る" command={exchangeCommand(issued)} />
   <Note>受け取った JSON の token を、Authorization: Bearer ヘッダーで同じ JSON の url（MCP Server）に渡します。</Note>
+  <Command label="この PC を手元の PC としてつなぐ（OrangeAgent のリポジトリで実行）" command={localAgentCommand(issued)} rows={3} />
+  <Note>つないだ PC で Claude Code を起動しているあいだ、「AI に聞く」はその PC に仕事を頼めます。Claude Code への登録と起動のしかたは、リポジトリの apps/local/README.md にあります。コードは一度しか使えないので、上のどれか1つにだけ使います。</Note>
 </>;
 
 const ShowCode = ({ accountId, reload, onClose }: { accountId: string; reload: () => Promise<void>; onClose: () => void }) => {
@@ -104,6 +114,9 @@ export const OperatorTokens = ({ accountId, tokens, endpoint, reload }: {
   return <Section title="CLI とアプリからのログイン" lead="Claude Code などの CLI や、本人が接続を許可した Claude などのアプリが、その本人として90日間このアカウントを操作できます。">
     <Command label="MCP Server の URL" command={endpoint} rows={1} />
     <Note>Claude（claude.ai・デスクトップ・モバイル）では、カスタムコネクタにこの URL を入れて接続し、開いた画面で許可します。Claude Code では claude mcp add --transport http orangeagent にこの URL を続けて登録すると、初めて使うときに同じ画面が開きます。</Note>
+    <Note>{tokens.some((token) => token.local)
+      ? '手元の PC がつながっています。「AI に聞く」は、その PC の Claude Code に仕事を頼めます。'
+      : '手元の PC はつながっていません。つながるまで、「AI に聞く」は PC のアプリやファイルを使う仕事を頼めません。つなぐには、ログインコードを表示して PC で実行します。'}</Note>
     {error && <Banner tone="danger" icon={<CircleAlert size={18} aria-hidden="true" />}>{error}</Banner>}
     {tokens.length === 0
       ? <Empty title="ログインしている CLI やアプリはありません" />
@@ -111,7 +124,7 @@ export const OperatorTokens = ({ accountId, tokens, endpoint, reload }: {
         key={token.id}
         leading={token.client === null ? <Terminal size={20} aria-hidden="true" /> : <PlugZap size={20} aria-hidden="true" />}
         title={`${holderLabel(token)} ・ ${token.email}`}
-        sub={`${dateLabel(token.expiresAt)}まで ・ ${token.lastUsedAt ? `最後に使われたのは${momentLabel(token.lastUsedAt)}` : 'まだ使われていません'}`}
+        sub={`${dateLabel(token.expiresAt)}まで ・ ${token.lastUsedAt ? `最後に使われたのは${momentLabel(token.lastUsedAt)}` : 'まだ使われていません'}${token.local ? ' ・ 手元の PC としてつながっています' : ''}`}
         aside={<Button variant="quiet" small busy={revoking === token.id} aria-label={`${token.email} の${holderLabel(token)}ログインを取り消す`} onClick={() => void revoke(token.id)}>取り消す</Button>}
         wrap
       />)}</List>}
