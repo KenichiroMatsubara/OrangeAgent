@@ -38,6 +38,10 @@ export default defineConfig({
     // Pi's SDKs in the Worker's graph that one message passed workerd's 1 MiB limit in CI (1009, Message is too
     // large) and the worker died; without the cache each module is fetched on its own.
     fsModuleCache: false,
+    // The first test a file runs starts the object it reaches, and a conversation's object loads the whole agent, one
+    // module at a time (fsModuleCache above): 2.7 to 4.6 seconds on a CI runner where the run passed, and past the
+    // default 5 on the runs that failed, after which the file's other tests ran out of time behind it.
+    testTimeout: 30_000,
     // The clock is the runtime's own: an alarm is set at a time the runtime keeps, which a frozen past would fire at once.
     setupFiles: ['./test/storage.ts'],
     // A test serves the model at the global `fetch`, which the Worker reads at every call.
