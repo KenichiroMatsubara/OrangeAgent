@@ -44,6 +44,8 @@ export interface Bindings {
   CHAT_THREADS?: DurableObjectNamespace;
   /** Where each Run Token's calls meet the run that issued it; unbound, no run issues one. */
   RUN_CALLS?: DurableObjectNamespace;
+  /** One object per Account, which the member's computer connects to as its Local Agent (local.ts); unbound, no answer is offered one. */
+  LOCAL_CALLS?: DurableObjectNamespace;
   /** Cloudflare Browser Run, the browser every run operates (ADR 0200); unbound in local development, where no run is offered one. */
   BROWSER?: BrowserBinding;
   /**

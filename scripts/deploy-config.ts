@@ -19,10 +19,20 @@ export type Deployment = {
   controlDatabaseId: string;
 };
 
+type Migration = {
+  tag: string;
+  new_sqlite_classes?: string[];
+  new_classes?: string[];
+  [key: string]: unknown;
+};
+
 type Wrangler = {
   name?: string;
   vars?: Record<string, unknown>;
   d1_databases?: Array<{ binding: string; database_id?: string }>;
+  durable_objects?: { bindings?: Array<{ name: string; class_name: string; [key: string]: unknown }>; [key: string]: unknown };
+  containers?: Array<{ class_name: string; [key: string]: unknown }>;
+  migrations?: Migration[];
   [key: string]: unknown;
 };
 
@@ -53,6 +63,16 @@ export const deploymentFrom = (env: NodeJS.ProcessEnv): Deployment => deployment
   controlDatabaseId: present(env.CONTROL_DATABASE_ID),
 });
 
+/** Asks the Cloudflare API one thing with the build's token, and answers its result. */
+const ask = async <T>(input: { fetch: typeof fetch; token: string; path: string }): Promise<T> => {
+  const response = await input.fetch(`${API}${input.path}`, { headers: { authorization: `Bearer ${input.token}` } });
+  const body = await response.json() as Answer<T>;
+  if (!response.ok || !body.success || body.result === undefined) {
+    throw new Error(`Cloudflare API ${input.path} failed: ${response.status} ${body.errors?.map(({ message }) => message).join('; ') ?? ''}`);
+  }
+  return body.result;
+};
+
 /**
  * Reads the values the environment leaves out from the Worker already
  * deployed: its APP_URL variable and the database its CONTROL_DB names.
@@ -72,14 +92,7 @@ export const deploymentOf = async (input: {
 
   const token = present(env.CLOUDFLARE_API_TOKEN);
   if (!token) return deployment({ appUrl, accountId, controlDatabaseId });
-  const request = async <T>(path: string): Promise<T> => {
-    const response = await input.fetch(`${API}${path}`, { headers: { authorization: `Bearer ${token}` } });
-    const body = await response.json() as Answer<T>;
-    if (!response.ok || !body.success || body.result === undefined) {
-      throw new Error(`Cloudflare API ${path} failed: ${response.status} ${body.errors?.map(({ message }) => message).join('; ') ?? ''}`);
-    }
-    return body.result;
-  };
+  const request = <T>(path: string): Promise<T> => ask<T>({ fetch: input.fetch, token, path });
 
   if (!accountId) {
     const accounts = await request<Array<{ id: string }>>('/accounts');
@@ -116,13 +129,59 @@ export const deployConfig = (source: Wrangler, values: Deployment): Wrangler => 
   };
 };
 
+/**
+ * The Durable Object migration the deployed Worker stands at, as Wrangler
+ * itself reads it; undefined when the build holds no token or the Worker was
+ * never deployed.
+ */
+export const appliedMigration = async (input: {
+  env: NodeJS.ProcessEnv;
+  workerName: string;
+  accountId: string;
+  fetch: typeof fetch;
+}): Promise<string | undefined> => {
+  const token = present(input.env.CLOUDFLARE_API_TOKEN);
+  if (!token) return undefined;
+  const scripts = await ask<Array<{ id?: string; migration_tag?: string }>>({ fetch: input.fetch, token, path: `/accounts/${input.accountId}/workers/scripts` });
+  return present(scripts.find(({ id }) => id === input.workerName)?.migration_tag);
+};
+
+/**
+ * The configuration a preview uploads. `wrangler versions upload` refuses a
+ * version that creates a Durable Object class: only a deploy applies a
+ * migration. So a preview leaves out the migrations the deployed Worker has
+ * not reached yet, and the bindings and Containers of the classes they
+ * create; the Worker then runs as it does where such a class is not bound.
+ * A pending migration that renames, deletes or transfers a class is left as
+ * it is, since no version without it would be the one under review.
+ */
+export const previewConfig = (config: Wrangler, applied: string | undefined): Wrangler => {
+  const migrations = config.migrations ?? [];
+  const reached = migrations.findIndex(({ tag }) => tag === applied);
+  if (reached < 0) return config;
+  const pending = migrations.slice(reached + 1);
+  if (pending.length === 0) return config;
+  if (pending.some(({ tag, new_sqlite_classes: _sqlite, new_classes: _classes, ...rest }) => tag === undefined || Object.keys(rest).length > 0)) return config;
+  const created = new Set(pending.flatMap((migration) => [...migration.new_sqlite_classes ?? [], ...migration.new_classes ?? []]));
+  return {
+    ...config,
+    migrations: migrations.slice(0, reached + 1),
+    ...(config.durable_objects ? { durable_objects: { ...config.durable_objects, bindings: (config.durable_objects.bindings ?? []).filter(({ class_name }) => !created.has(class_name)) } } : {}),
+    ...(config.containers ? { containers: config.containers.filter(({ class_name }) => !created.has(class_name)) } : {}),
+  };
+};
+
 const main = async (): Promise<void> => {
   const source = JSON5.parse(readFileSync(SOURCE_CONFIG, 'utf8')) as Wrangler;
   const workerName = present(process.env.CLOUDFLARE_WORKER_NAME) ?? source.name;
   if (!workerName) throw new Error('wrangler.jsonc names no Worker.');
   const values = await deploymentOf({ env: process.env, workerName, fetch });
-  writeFileSync(DEPLOY_CONFIG, `${JSON.stringify(deployConfig(source, values), null, 2)}\n`);
-  process.stdout.write(`${JSON.stringify({ phase: 'deploy_config', appUrl: values.appUrl })}\n`);
+  const filled = deployConfig(source, values);
+  const preview = process.argv.includes('--preview');
+  const config = preview ? previewConfig(filled, await appliedMigration({ env: process.env, workerName, accountId: values.accountId, fetch })) : filled;
+  writeFileSync(DEPLOY_CONFIG, `${JSON.stringify(config, null, 2)}\n`);
+  const held = (filled.migrations ?? []).slice(config.migrations?.length ?? 0).map(({ tag }) => tag);
+  process.stdout.write(`${JSON.stringify({ phase: 'deploy_config', appUrl: values.appUrl, ...(preview ? { preview: true, migrationsLeftToDeploy: held } : {}) })}\n`);
 };
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();

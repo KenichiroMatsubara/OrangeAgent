@@ -13,7 +13,7 @@
  * or changing anything.
  */
 
-import { BROWSER_TOOLS, toolNamed } from '@mail/domain';
+import { toolNamed } from '@mail/domain';
 
 import type { McpFetch } from './mcp';
 import type { Rendezvous } from './rendezvous';
@@ -54,14 +54,14 @@ interface PlannedCall {
 /**
  * The tools a subagent is offered: the run's own, but not another subagent,
  * nor any tool that acts the moment it is called and so cannot be planned —
- * an MCP Server's, the browser's, keeping a memory, or handing a file to the
- * person.
+ * an MCP Server's, the browser's, the Local Agent's, keeping a memory, or
+ * handing a file to the person.
  */
 const offered = (tools: readonly RunTool[]): RunTool[] => tools.filter((tool) => tool.origin.kind === 'internal'
   && tool.name !== AGENT_TOOL
   && tool.name !== 'memory.add'
   && tool.name !== 'file.hand'
-  && !(BROWSER_TOOLS as readonly string[]).includes(tool.name));
+  && toolNamed(tool.name)?.acts !== true);
 
 const SUBAGENT_NOTE = [
   'You are a subagent: another agent of this Account started you with the task below and reads only your final answer. You know nothing else of its conversation, so do not ask it questions; work from the task, your tools, and the Skills.',

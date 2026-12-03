@@ -13,6 +13,7 @@
 
 - `apps/worker`：Worker（Hono、D1、Durable Objects、R2、Cron）
 - `apps/web`：管理画面（React + Vite）
+- `apps/local`：メンバーの PC で動く Claude Code の Channel。Worker には入らず、Node でそのまま動かします（`apps/local/README.md`）
 - `packages/domain`：Worker と管理画面の取り決め。route が返す形はここで一度だけ宣言し、両方から読み込みます
 - `packages/t3chat`：チャット画面。t3code（MIT）から一度だけ取り込んだもので、上流には合わせません。上の書き方のルールは当てはめず、Tailwind、Base UI、Effect atoms、複数単語のファイル名をそのまま使います。LICENSE と NOTICE は消しません
 - `redirect`：旧 URL（`flarechat.<subdomain>.workers.dev`）に置く転送用の Worker。`npx wrangler deploy -c redirect/wrangler.jsonc` で出します

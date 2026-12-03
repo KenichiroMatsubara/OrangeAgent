@@ -271,7 +271,7 @@ describe('Connections screen', () => {
   });
 
   it('shows the person a Login Code for their CLI, and lists the CLIs signed in with one', async () => {
-    vi.mocked(api.operatorTokens).mockResolvedValue([{ id: 'operator-1', email: 'owner@example.com', client: null, createdAt: '2026-08-18T09:00:00.000Z', expiresAt: '2026-11-16T09:00:00.000Z', lastUsedAt: null }]);
+    vi.mocked(api.operatorTokens).mockResolvedValue([{ id: 'operator-1', email: 'owner@example.com', client: null, createdAt: '2026-08-18T09:00:00.000Z', expiresAt: '2026-11-16T09:00:00.000Z', lastUsedAt: null, local: false }]);
     vi.mocked(api.issueLoginCode).mockResolvedValue({
       code: 'K7QF-2M9X', expiresAt: '2026-08-18T09:10:00.000Z',
       exchangeUrl: 'https://orangeagent.example/api/public/organizations/org-1/operator-tokens',
@@ -293,12 +293,23 @@ describe('Connections screen', () => {
   });
 
   it('gives the MCP Server URL an app such as Claude connects to, and lists an app the person approved by its name', async () => {
-    vi.mocked(api.operatorTokens).mockResolvedValue([{ id: 'operator-2', email: 'owner@example.com', client: 'Claude', createdAt: '2026-08-18T09:00:00.000Z', expiresAt: '2026-11-16T09:00:00.000Z', lastUsedAt: null }]);
+    vi.mocked(api.operatorTokens).mockResolvedValue([{ id: 'operator-2', email: 'owner@example.com', client: 'Claude', createdAt: '2026-08-18T09:00:00.000Z', expiresAt: '2026-11-16T09:00:00.000Z', lastUsedAt: null, local: false }]);
     renderScreen('connections', connections);
 
     const section = await screen.findByRole('region', { name: 'CLI とアプリからのログイン' });
     expect(within(section).getByDisplayValue('https://orangeagent.example/api/public/organizations/org-1/mcp')).toBeTruthy();
     expect(within(section).getByText('Claude ・ owner@example.com')).toBeTruthy();
     expect(within(section).getByRole('button', { name: 'owner@example.com のClaudeログインを取り消す' })).toBeTruthy();
+    // No computer is connected, so it says what the chat cannot do until one is.
+    expect(within(section).getByText(/手元の PC はつながっていません。つながるまで、「AI に聞く」は PC のアプリやファイルを使う仕事を頼めません。/u)).toBeTruthy();
+  });
+
+  it('says which login\'s computer is connected as the Local Agent', async () => {
+    vi.mocked(api.operatorTokens).mockResolvedValue([{ id: 'operator-1', email: 'owner@example.com', client: null, createdAt: '2026-08-18T09:00:00.000Z', expiresAt: '2026-11-16T09:00:00.000Z', lastUsedAt: null, local: true }]);
+    renderScreen('connections', connections);
+
+    const section = await screen.findByRole('region', { name: 'CLI とアプリからのログイン' });
+    expect(within(section).getByText(/まだ使われていません ・ 手元の PC としてつながっています/u)).toBeTruthy();
+    expect(within(section).getByText(/手元の PC がつながっています。/u)).toBeTruthy();
   });
 });
