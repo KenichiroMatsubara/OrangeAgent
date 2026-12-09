@@ -108,7 +108,7 @@ describe('the one list of tools', () => {
 
   it('operates a browser in every unattended run, chat, Automation, or a key alike, unless the Account turned it off', () => {
     const browserIn = (run: ToolRun): string[] => names(run).filter((name) => name.startsWith('browser.'));
-    expect(BROWSER_TOOLS).toEqual(['browser.open', 'browser.read', 'browser.click', 'browser.type', 'browser.select', 'browser.press']);
+    expect(BROWSER_TOOLS).toEqual(['browser.sites', 'browser.open', 'browser.read', 'browser.click', 'browser.type', 'browser.select', 'browser.press']);
     expect(browserIn(chat)).toEqual(BROWSER_TOOLS);
     expect(browserIn(timed)).toEqual(BROWSER_TOOLS);
     expect(AUTOMATION_TOOLS.map((tool) => tool.name)).toEqual(expect.arrayContaining([...BROWSER_TOOLS]));
@@ -117,7 +117,7 @@ describe('the one list of tools', () => {
     expect(browserIn(automationRun('read_only'))).toEqual([]);
     expect(browserIn(withoutBrowser(chat))).toEqual([]);
     expect(browserIn(withoutBrowser(timed))).toEqual([]);
-    expect(browserIn({ ...timed, grant: ['browser.open', 'browser.read'] })).toEqual(['browser.open', 'browser.read']);
+    expect(browserIn({ ...timed, grant: ['browser.sites', 'browser.open', 'browser.read'] })).toEqual(['browser.sites', 'browser.open', 'browser.read']);
     // An outside agent and the person's own CLI operate the Account's browser too, kept open between their calls.
     expect(ACCESS_TOKEN_TOOLS.map((tool) => tool.name).filter((name) => name.startsWith('browser.'))).toEqual(BROWSER_TOOLS);
     expect(browserIn(OPERATOR_TOKEN_RUN)).toEqual(BROWSER_TOOLS);

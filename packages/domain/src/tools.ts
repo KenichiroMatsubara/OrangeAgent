@@ -28,6 +28,7 @@ export type ToolName =
   | 'activate_skill'
   | 'read_skill_resource'
   | 'web.search'
+  | 'browser.sites'
   | 'browser.open'
   | 'browser.read'
   | 'browser.click'
@@ -162,7 +163,7 @@ export const TOOLS: readonly Tool[] = [
   read('web.search', ['web']),
   // A browser is operated as a person operates one: each call acts on the site
   // at once, signed in as the Account saved, and answers what the page shows next (ADR 0200).
-  ...(['browser.open', 'browser.read', 'browser.click', 'browser.type', 'browser.select', 'browser.press'] as const)
+  ...(['browser.sites', 'browser.open', 'browser.read', 'browser.click', 'browser.type', 'browser.select', 'browser.press'] as const)
     .map((name): Tool => ({ ...read(name, ['browser']), acts: true })),
   // Every run may recall what was kept (ADR 0197, ADR 0205).
   read('memory.search', ['memory']),
@@ -390,6 +391,7 @@ export const TOOL_LABELS: Readonly<Record<string, string>> ={
   activate_skill: 'スキルを開く',
   read_skill_resource: 'スキルのファイルを読む',
   'web.search': 'ウェブを調べる',
+  'browser.sites': 'ログインしてあるサイトを調べる',
   'browser.open': 'ブラウザでページを開く',
   'browser.read': 'ブラウザの画面を読む',
   'browser.click': 'ブラウザでクリックする',

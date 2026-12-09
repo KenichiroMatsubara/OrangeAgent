@@ -47,7 +47,7 @@ Automation Inbox がつながっているときだけ使えます。
 
 ### そのほか
 
-- **ブラウザ**：`browser.open`、`browser.read`、`browser.click`、`browser.type`、`browser.select`、`browser.press`。
+- **ブラウザ**：`browser.sites`（ログインしてあるサイトを調べる）、`browser.open`、`browser.read`、`browser.click`、`browser.type`、`browser.select`、`browser.press`。
 - **コード実行**：`code.run`。
 - **Web**：`web.search`。URL を指定してページを読みます。
 - **届ける**：`channel.send`（LINE・Discord・メール）、`reminder.schedule`（指定した時刻に送る）。
@@ -152,6 +152,7 @@ Account が「ブラウザ」画面でオンにすると、チャットと定期
 - Run ごとに1つのブラウザを持ちます。最初のブラウザ呼び出しで起動し、Run が終わると閉じます。
 - `browser.read` は、ページのタイトル・URL・文を読み順に返します。一度に返すのは30,000文字までです。操作できる部品は `[n] 種類 "名前"` と番号付きで書き、頼まれればページの画像も返します。
 - **ブラウザのログイン**：エージェントにはパスワードを渡さず、ログインもさせません。人が「ブラウザ」画面から Live View でサイトにログインし、保存します。保存した Cookie と localStorage は暗号化して持ち、どの Run のブラウザにも戻します。ログインを求めるページに来たら、エージェントは「ログインが必要」と報告します。
+- `browser.sites` は、「ブラウザ」画面で保存したサイトと、ログインしたページの URL、保存した時刻、最後に使った時刻を返します。ブラウザは起動しません。知らないサイト名やサービス名を言われたら、URL を聞く前にこれで確かめます。ログイン中でまだ保存していないサイトは入りません。
 - Access Token と Operator Token も、鍵ごとに1つのブラウザを使えます。MCP の呼び出しは1回ずつ別のリクエストなので、ブラウザは閉じずに残し、次の呼び出しで同じページにつなぎ直します（`key_browsers`）。呼び出しのたびにログインを書き戻します。20分使われないと Browser Run が閉じ、次の呼び出しで新しく開きます。
 
 ## コード実行

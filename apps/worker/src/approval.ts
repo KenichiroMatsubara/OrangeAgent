@@ -25,12 +25,12 @@ import { CallHeld, type RunTool } from './turns';
 export const acts = (tool: RunTool): boolean => tool.origin.kind === 'mcp' || asksApproval(tool.name);
 
 /**
- * The browser tools a conversation calls without asking: opening a page and
- * reading what it shows change nothing a person would be asked about, while
+ * The browser tools a conversation calls without asking: listing the sites it
+ * is signed in to, opening a page, and reading what it shows change nothing a person would be asked about, while
  * clicking, typing, choosing, and pressing a key on a site still wait. This
  * is the chat's rule alone; an Automation's runs keep the browser as acting.
  */
-const UNASKED: ReadonlySet<string> = new Set(['browser.open', 'browser.read']);
+const UNASKED: ReadonlySet<string> = new Set(['browser.sites', 'browser.open', 'browser.read']);
 
 /** Whether a call of the tool waits for a person in a conversation that asks. */
 export const waits = (tool: RunTool): boolean => acts(tool) && !(tool.origin.kind === 'internal' && UNASKED.has(tool.name));
