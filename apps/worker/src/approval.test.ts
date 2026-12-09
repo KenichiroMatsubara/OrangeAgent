@@ -33,7 +33,7 @@ const decided = (mode: ChatMode, tool: RunTool, options: { allowed?: boolean; de
 describe('which calls wait for a person', () => {
   it('counts as writing or acting every tool the product\'s list marks so, and every MCP Server tool', () => {
     expect(APPROVAL_TOOLS).toEqual([
-      'browser.open', 'browser.read', 'browser.click', 'browser.type', 'browser.select', 'browser.press', 'local.ask',
+      'browser.sites', 'browser.open', 'browser.read', 'browser.click', 'browser.type', 'browser.select', 'browser.press', 'local.ask',
       'tasks.create', 'tasks.update', 'channel.send', 'reminder.schedule', 'mail.send', 'mail.draft',
       'create_scheduled_event', 'update_scheduled_event', 'cancel_scheduled_event', 'attach_event_files', 'record_event_response',
       'drive.save_file', 'drive.make_pdf', 'skill.write', 'skill.save_file', 'skill.delete_file', 'artifact.write', 'artifact.save',
@@ -66,8 +66,8 @@ describe('which calls wait for a person', () => {
     expect(await judge({ judge: async () => ({ allow: false, reason: ' ' }) }, { tool: 'mail.send', label: '', arguments: {}, request: '' })).toEqual({ allow: false, reason: UNJUDGED });
   });
 
-  it('opens and reads a page in the browser without asking, still asks before clicking, typing, choosing, or pressing a key, and offers no browser in read-only', async () => {
-    for (const tool of [OPEN, READ]) {
+  it('lists the saved sites, opens and reads a page in the browser without asking, still asks before clicking, typing, choosing, or pressing a key, and offers no browser in read-only', async () => {
+    for (const tool of [internal('browser.sites'), OPEN, READ]) {
       for (const mode of ['ask', 'auto', 'unrestricted'] as const) expect(await decided(mode, tool)).toEqual({ kind: 'make' });
       expect(await decided('read_only', tool)).toMatchObject({ kind: 'refuse' });
     }

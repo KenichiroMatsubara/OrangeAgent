@@ -59,15 +59,26 @@ export interface RunLogin {
   state: LoginState;
 }
 
+/** A site the browser is signed in to, as `browser.sites` tells it. */
+export interface SavedSite {
+  site: string;
+  /** The page the person signed in at. */
+  url: string;
+  savedAt: string | null;
+  usedAt: string | null;
+}
+
 /** Where a run's browser reads and writes back the Account's sign-ins. */
 export interface LoginStore {
   saved(): Promise<RunLogin[]>;
+  /** The sites saved on the ブラウザ screen, read without starting a browser. */
+  sites(): Promise<SavedSite[]>;
   renew(login: RunLogin, state: LoginState, used: boolean): Promise<void>;
 }
 
 export interface RunBrowser {
   /** The handlers of the `browser.*` tools. */
-  handlers: Record<'browser.open' | 'browser.read' | 'browser.click' | 'browser.type' | 'browser.select' | 'browser.press', ToolHandler>;
+  handlers: Record<'browser.sites' | 'browser.open' | 'browser.read' | 'browser.click' | 'browser.type' | 'browser.select' | 'browser.press', ToolHandler>;
   /**
    * Writes back the sign-ins and closes the browser, if the run started one,
    * and answers how many milliseconds the run held it: 0 when it started none.
@@ -177,7 +188,7 @@ export const runBrowser = (input: { binding: BrowserBinding; logins: LoginStore;
    * Runs one call on the run's browser, answering a failure as a refusal the
    * model can act on, and writes the call to the log with how long it took.
    */
-  const act = (tool: keyof RunBrowser['handlers'], perform: (open: Open, arguments_: Record<string, unknown>) => Promise<unknown>): ToolHandler => async (arguments_) => {
+  const act = (tool: Exclude<keyof RunBrowser['handlers'], 'browser.sites'>, perform: (open: Open, arguments_: Record<string, unknown>) => Promise<unknown>): ToolHandler => async (arguments_) => {
     const began = clock();
     const starting = !opening;
     const finish = <Answer>(answer: Answer, ok: boolean, startMs?: number): Answer => {
@@ -201,6 +212,12 @@ export const runBrowser = (input: { binding: BrowserBinding; logins: LoginStore;
   };
 
   const handlers: RunBrowser['handlers'] = {
+    // Naming the saved sites starts no browser: they are the Account's records, not a page.
+    'browser.sites': async () => {
+      const sites = await input.logins.sites();
+      if (sites.length === 0) return { sites, message: 'No site is saved on the ブラウザ screen: the browser opens every page signed out.' };
+      return { sites };
+    },
     'browser.open': act('browser.open', async (open, arguments_) => {
       const url = openUrl(arguments_.url);
       if (typeof url === 'string') return refused(url);

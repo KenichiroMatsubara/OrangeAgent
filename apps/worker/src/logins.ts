@@ -10,13 +10,13 @@
  * keeps it.
  */
 
-import { asc, eq, sql } from 'drizzle-orm';
+import { asc, eq, isNotNull, sql } from 'drizzle-orm';
 
 import type { BrowserLogin, BrowserSettings, BrowserSignIn } from '@mail/domain';
 
 import { acquireBrowser, connectBrowser, MAX_KEEP_ALIVE_MS, type BrowserBinding, type Cdp } from './cdp';
 import { browserCookies, liveView, navigate, openPage, pageStorage, type BrowserPage, type LoginState } from './browser';
-import { runBrowser, type BrowserKeeper, type LoginStore, type RunBrowser } from './browsing';
+import { runBrowser, type BrowserKeeper, type LoginStore, type RunBrowser, type SavedSite } from './browsing';
 import { decrypt, encrypt, type CipherEnvelope } from './cryptography';
 import { logBrowserSignIn } from './logging';
 import { invalid, notFound, upstream } from './refusal';
@@ -131,6 +131,11 @@ export const savedLogins = async (db: AccountDatabase, key: CryptoKey, accountId
   }));
   return states.flat();
 };
+
+/** The sites a run's browser is signed in to: every sign-in saved, not one still being made. */
+export const savedSites = async (db: AccountDatabase): Promise<SavedSite[]> =>
+  (await db.select().from(browserLogins).where(isNotNull(browserLogins.stateEnvelope)).orderBy(asc(browserLogins.site)).all())
+    .map((row) => ({ site: row.site, url: row.url, savedAt: row.savedAt, usedAt: row.usedAt }));
 
 /** Writes back what a run's browser left of one sign-in. */
 export const renewLogin = async (input: { db: AccountDatabase; key: CryptoKey; accountId: string; loginId: string; state: LoginState; used: boolean; at: Date }): Promise<void> => {
@@ -288,6 +293,7 @@ export const cancelSignIn = async (input: { db: AccountDatabase; binding: Browse
 /** The Account's sign-ins as a run's browser reads and renews them. */
 export const loginStore = (input: { db: AccountDatabase; key: CryptoKey; accountId: string; at: () => Date }): LoginStore => ({
   saved: () => savedLogins(input.db, input.key, input.accountId),
+  sites: () => savedSites(input.db),
   renew: (login, state, used) => renewLogin({ db: input.db, key: input.key, accountId: input.accountId, loginId: login.id, state, used, at: input.at() }),
 });
 
