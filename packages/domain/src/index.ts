@@ -98,7 +98,7 @@ export { callPreview, eventTimeText, EVENT_TOOLS, PREVIEWED_TOOLS, PREVIEW_BODY_
 export type { PreviewEvent } from './preview';
 export type { Tool, ToolName, ToolNeed, ToolRun, ToolWrites } from './tools';
 export { LOCAL_PING, LOCAL_PONG } from './local';
-export type { LocalAnswer, LocalAsk } from './local';
+export type { BrowserStorageState, LocalAnswer, LocalAsk, StoredCookie } from './local';
 export {
   ARTIFACT_CARD_TYPE,
   ARTIFACT_COMPARISONS,

@@ -3,7 +3,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { IssuedLoginCode, OperatorToken, OperatorTokenGrant } from '@mail/domain';
 
 import { app } from './app';
+import { accountKeyFor } from './keys';
+import { renewLogin, setBrowserEnabled } from './logins';
 import { generateLoginCode } from './operator';
+import { accountDatabase } from './storage/database';
 import type { TestApp } from '../test/app';
 import { createAutomationTestApp } from '../test/automation';
 
@@ -205,5 +208,66 @@ describe('Operator Tokens', () => {
     fixture.control.execute("UPDATE admins SET state = 'removed'");
 
     expect((await rpc(fixture, token, 'tools/list')).status).toBe(403);
+  });
+});
+
+describe("the browser's sign-ins, as a member's computer takes them", () => {
+  const LOGINS_PATH = '/api/public/organizations/organization-1/browser-logins';
+
+  const take = (app_: TestApp, token?: string): Promise<Response> => Promise.resolve(app.fetch(
+    new Request(`https://app.example.com${LOGINS_PATH}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} }),
+    app_.environment,
+  ));
+
+  const saveLogin = async (app_: TestApp): Promise<void> => {
+    const at = new Date();
+    app_.account.execute(
+      "INSERT INTO browser_logins (id, account_id, site, url, created_at, updated_at) VALUES ('login-1', 'organization-1', 'www.example.com', 'https://www.example.com/login', ?, ?)",
+      at.toISOString(),
+      at.toISOString(),
+    );
+    await renewLogin({
+      db: accountDatabase(app_.account.binding),
+      key: await accountKeyFor(app_.environment, 'organization-1'),
+      accountId: 'organization-1',
+      loginId: 'login-1',
+      state: {
+        cookies: [{ name: 'sid', value: 'signed-in', domain: '.example.com', path: '/', httpOnly: true, secure: true, expires: 1_900_000_000, sameSite: 'Lax' }],
+        storage: { 'https://www.example.com': { token: 't-1' } },
+      },
+      used: false,
+      at,
+    });
+  };
+
+  it('are handed to an Operator Token as a Playwright storage state, once the Account has turned its browser on', async () => {
+    fixture = await createAutomationTestApp();
+    const { token } = await signIn(fixture);
+    await saveLogin(fixture);
+
+    const off = await take(fixture, token);
+    expect(off.status).toBe(403);
+    expect(await off.text()).toContain('ブラウザ');
+
+    await setBrowserEnabled(accountDatabase(fixture.account.binding), true, new Date());
+    const on = await take(fixture, token);
+
+    expect(on.status).toBe(200);
+    expect(on.headers.get('cache-control')).toBe('no-store');
+    expect(await on.json()).toEqual({
+      cookies: [{ name: 'sid', value: 'signed-in', domain: '.example.com', path: '/', expires: 1_900_000_000, httpOnly: true, secure: true, sameSite: 'Lax' }],
+      origins: [{ origin: 'https://www.example.com', localStorage: [{ name: 'token', value: 't-1' }] }],
+    });
+  });
+
+  it('are refused without an Operator Token, and to one whose person has left the Account', async () => {
+    fixture = await createAutomationTestApp();
+    const { token } = await signIn(fixture);
+    await setBrowserEnabled(accountDatabase(fixture.account.binding), true, new Date());
+
+    expect((await take(fixture)).status).toBe(401);
+    expect((await take(fixture, 'not-a-token')).status).toBe(401);
+    fixture.control.execute("UPDATE admins SET state = 'removed'");
+    expect((await take(fixture, token)).status).toBe(403);
   });
 });

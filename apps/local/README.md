@@ -31,6 +31,21 @@ Node 26 以上が要ります。このリポジトリを PC に置き、`npm ins
 
 起動しているあいだ、「接続」画面に「手元の PC としてつながっています」と出て、チャットが PC に仕事を頼めます。
 
+## PC のブラウザをログインした状態で使う
+
+OrangeAgent の「ブラウザ」画面で保存したログインを PC の Chrome に入れ、Claude Code から使えます。Cloudflare の Browser Run は使いません。上の「つなぎ方」の1と2を済ませ、「ブラウザ」画面でブラウザをオンにしておきます。
+
+```bash
+claude mcp add -s user orangeagent-browser -- node <リポジトリ>/apps/local/src/index.ts browser
+```
+
+- Claude Code が起動するたびに、保存したログインを受け取り（`~/.orangeagent/browser-state.json`、本人だけが読める形）、[Playwright MCP](https://github.com/microsoft/playwright-mcp) を起動します。ツールは `browser_navigate`、`browser_snapshot`、`browser_click` などです。
+- ブラウザは PC に入っている Google Chrome です。プロファイルはメモリの中だけに作るので、ふだんの Chrome のログインや履歴には触れず、終わると消えます。
+- `browser` の後ろに書いたものは Playwright MCP にそのまま渡します。画面を出さずに動かすなら `browser --headless` です。
+- ログインを受け取れないときは、前に受け取ったものを使います。それもなければ、ログインなしで起動します。理由は Claude Code の MCP のログに出ます。
+- PC のブラウザで更新されたログインは OrangeAgent に書き戻しません。使うたびにセッションを作り直すサイトでは、OrangeAgent のブラウザのログインが切れることがあります。そのときは「ブラウザ」画面でログインし直します。
+- 受け取ったログインは PC に残ります。PC を手放すときは `~/.orangeagent/browser-state.json` を消します。
+
 ## 知っておくこと
 
 - Claude Code を起動したままにし、PC をスリープさせないでおきます。スリープから戻ると、自分でつなぎ直します。

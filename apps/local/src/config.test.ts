@@ -26,7 +26,7 @@ describe('how this computer reaches its OrangeAgent Account', () => {
       code: 'ABCD-EFGH',
       fetch: async (input, init) => {
         asked.push({ url: String(input), body: JSON.parse(String(init?.body)) });
-        return Response.json({ token: 'operator-token', expiresAt: '2027-03-02T00:00:00.000Z' });
+        return Response.json({ data: { token: 'operator-token', expiresAt: '2027-03-02T00:00:00.000Z', url: SERVER } });
       },
     });
 
