@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { LoginState } from './browser';
 import { renewedLogin, loginCovers } from './browser';
-import { runBrowser, type BrowserKeeper, type KeptBrowser, type LoginStore, type RunLogin } from './browsing';
+import { runBrowser, type BrowserKeeper, type KeptBrowser, type LoginStore, type RunLogin, type SavedSite } from './browsing';
 import { cdpOver, type CdpSocket } from './cdp';
 import { FileAnswer } from './turns';
 import { fakeBrowser, pageAnswers } from '../test/browser';
@@ -12,10 +12,11 @@ const signedIn: LoginState = {
   storage: { 'https://www.example.com': { token: 'old-token' } },
 };
 
-const store = (logins: RunLogin[]) => {
+const store = (logins: RunLogin[], sites: SavedSite[] = []) => {
   const renewed: Array<{ id: string; state: LoginState; used: boolean }> = [];
   const port: LoginStore = {
     saved: async () => logins,
+    sites: async () => sites,
     renew: async (login, state, used) => {
       renewed.push({ id: login.id, state, used });
     },
@@ -30,6 +31,18 @@ describe('the browser a run operates', () => {
 
     await run.close();
 
+    expect(browser.acquired).toEqual([]);
+  });
+
+  it('names the sites it is signed in to without starting a browser, and says so when none is saved', async () => {
+    const browser = fakeBrowser();
+    const activo: SavedSite = { site: 'activo.jp', url: 'https://activo.jp/login', savedAt: '2026-12-09T12:33:00.000Z', usedAt: null };
+    const run = runBrowser({ binding: browser.binding, timeZone: 'Asia/Tokyo', logins: store([], [activo]).port });
+    const none = runBrowser({ binding: browser.binding, timeZone: 'Asia/Tokyo', logins: store([]).port });
+
+    expect(await run.handlers['browser.sites']({})).toEqual({ sites: [activo] });
+    expect(await none.handlers['browser.sites']({})).toEqual({ sites: [], message: 'No site is saved on the ブラウザ screen: the browser opens every page signed out.' });
+    expect(await run.close()).toBe(0);
     expect(browser.acquired).toEqual([]);
   });
 
