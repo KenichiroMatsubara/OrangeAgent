@@ -592,7 +592,7 @@ describe('what the chat shows', () => {
     await waitFor(() => expect(spacer()).toBe('237px'));
   }, 30_000);
 
-  it('shows the pictures an answer wrote inline, opening full size, a PDF as a link, and its other files as buttons that open a preview', async () => {
+  it('shows the pictures an answer wrote inline, opening full size, and its other files, a PDF too, as buttons that open a preview in the app', async () => {
     const answered: DomainEvent[] = [
       event('run.created', run('running')),
       event('turn-item.updated', userItem('請求をまとめて')),
@@ -612,9 +612,9 @@ describe('what the chat shows', () => {
     await screen.findByText('まとめました。', {}, { timeout: 10_000 });
     const files = container.querySelector('[data-answer-files="true"]') as HTMLElement;
     expect(files.querySelector('img')?.getAttribute('src')).toBe('https://orangeagent.test/files/chart-1');
-    const pdf = screen.getByRole('link', { name: /請求一覧\.pdf/u });
-    expect(pdf.getAttribute('href')).toBe('https://orangeagent.test/files/pdf-1');
-    expect(pdf.getAttribute('target')).toBe('_blank');
+    // A PDF opens in the preview rather than the browser, which would take an installed app away from the conversation.
+    expect(screen.queryByRole('link', { name: /請求一覧\.pdf/u })).toBeNull();
+    const pdf = screen.getByRole('button', { name: /^請求一覧\.pdf.*開く$/u });
     expect(pdf.textContent).toContain('PDF · 60.4 KB');
     expect(screen.queryByRole('link', { name: /請求\.csv/u })).toBeNull();
     expect(screen.getByRole('button', { name: '請求.csv をダウンロード' })).not.toBeNull();
