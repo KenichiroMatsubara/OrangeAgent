@@ -42,7 +42,7 @@ import type { ChatFileAttachment, ChatMessage } from '~/types';
 
 import type { ChatDecision, ChatMode, ChatQueueChange, ChatSurfaceProps, ChatTransport } from './api.ts';
 import { COMPOSER_FIXED, ENVIRONMENT_ID, failed, NO_MODEL, noop, useModelChoices, writtenText } from './composer.tsx';
-import { FileContext, FilePreview, type FileCommands, opensInBrowser, type PreviewedFile, saveFile } from './files.tsx';
+import { FileContext, FilePreview, type FileCommands, type PreviewedFile, saveFile } from './files.tsx';
 import { ChatFrame } from './frame.tsx';
 import { offerSuggestion } from './suggestion.ts';
 import { chatModeOf, runtimeModeOf } from './modes.ts';
@@ -62,7 +62,7 @@ const NO_ATTACHMENT_URLS: ReadonlyMap<string, string> = new Map();
 const servedFile = (url: string | undefined, file: ChatFileAttachment): PreviewedFile | null =>
   url === undefined ? null : { name: file.name, mimeType: file.mimeType, sizeBytes: file.sizeBytes, url };
 
-/** A PDF opens in the browser, which shows it on a phone too. */
+/** Where a file that cannot be saved from its bytes is left to the browser. */
 const openInBrowser = (file: PreviewedFile): void => {
   const link = document.createElement('a');
   link.href = file.url;
@@ -506,8 +506,7 @@ function Conversation({ threadId, transport, onOpenThread, onTitle, onManageMode
           onFileOpen={(file) => {
             const served = servedFile(attachmentUrls.get(file.id), file);
             if (served === null) return;
-            if (opensInBrowser(served)) openInBrowser(served);
-            else setPreviewed(served);
+            setPreviewed(served);
           }}
           onFileDownload={(file) => {
             const served = servedFile(attachmentUrls.get(file.id), file);

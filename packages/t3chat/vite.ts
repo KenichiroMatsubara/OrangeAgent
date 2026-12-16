@@ -1,9 +1,10 @@
 /**
  * What a Vite build needs to bundle the chat: the copied sources' own import aliases, applied
  * only to files inside this package, the Japanese catalog cut to what the copy still says
- * (below), and Tailwind, whose output chat.css scopes to `.t3chat`.
+ * (below), Tailwind, whose output chat.css scopes to `.t3chat`, and PDF.js's data (`pdfData`).
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 
 import tailwindcss from '@tailwindcss/vite';
@@ -176,7 +177,43 @@ const catalog = (): Plugin => {
   };
 };
 
-export const t3chat = (): PluginOption[] => [aliases(), catalog(), tailwindcss()];
+/*
+ * PDF.js's data, served at `/pdfjs/` (src/chat/pdf.tsx): the CMaps a PDF whose fonts are not
+ * embedded needs (most Japanese ones), the standard fonts and the image decoders. Each is fetched
+ * only when a PDF asks for it. They are written beside the build, outside `public/`, so the
+ * Service Worker does not precache them; in development they are read from the package.
+ */
+const PDF_DATA_DIRECTORIES = ['cmaps', 'standard_fonts', 'wasm'] as const;
+
+const pdfjsRoot = (): string => path.dirname(createRequire(import.meta.url).resolve('pdfjs-dist/package.json'));
+
+const pdfDataFiles = (): Array<{ readonly served: string; readonly file: string }> => {
+  const root = pdfjsRoot();
+  return PDF_DATA_DIRECTORIES.flatMap((directory) => readdirSync(path.join(root, directory), { withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => ({ served: `pdfjs/${directory}/${entry.name}`, file: path.join(root, directory, entry.name) })));
+};
+
+const pdfData = (): Plugin => ({
+  name: 'orangeagent-pdfjs-data',
+  configureServer(server) {
+    const files = new Map(pdfDataFiles().map((entry) => [`/${entry.served}`, entry.file]));
+    server.middlewares.use((request, response, next) => {
+      const file = files.get((request.url ?? '').split('?', 1)[0] ?? '');
+      if (file === undefined) {
+        next();
+        return;
+      }
+      response.setHeader('Content-Type', file.endsWith('.wasm') ? 'application/wasm' : file.endsWith('.mjs') ? 'text/javascript' : 'application/octet-stream');
+      response.end(readFileSync(file));
+    });
+  },
+  generateBundle() {
+    for (const entry of pdfDataFiles()) this.emitFile({ type: 'asset', fileName: entry.served, source: readFileSync(entry.file) });
+  },
+});
+
+export const t3chat = (): PluginOption[] => [aliases(), catalog(), tailwindcss(), pdfData()];
 
 /** The aliases alone, for a build of the Worker's code or its tests, which import `./wire` and no styles. */
 export const t3chatAliases = (): Plugin => aliases();

@@ -28,7 +28,6 @@ import {
   normalizeEventKey,
 } from "@t3tools/shared/keybindings.ts";
 import {
-  type ReactNode,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -70,50 +69,22 @@ const HTML_RENDER_SHORTCUT_COMMANDS: ReadonlySet<KeybindingCommand> = new Set([
   ...MODEL_PICKER_JUMP_KEYBINDING_COMMANDS,
 ]);
 
-export const isPdfPreviewFile = (path: string): boolean =>
-  /\.pdf$/i.test(path.split(/[?#]/, 1)[0] ?? "");
-
-// OrangeAgent: the PDF.js viewer is cut. A PDF is shown by the browser's own viewer; where the
-// browser has none (iOS shows one page), the person saves the file instead.
-function PdfDocument(props: { src: string; title: string; documentKey: string; actions?: ReactNode }) {
-  const [src] = useState(props.src);
-  return (
-    // oxlint-disable-next-line react/iframe-missing-sandbox -- Chromium's PDF plugin requires an unsandboxed frame; src is an exact-file asset grant.
-    <iframe
-      src={`${src.split("#", 1)[0]}#navpanes=0&view=FitH`}
-      title={props.title}
-      className="block h-full min-h-0 w-full flex-1 border-0 bg-white"
-    />
-  );
-}
-
 /**
  * HTML runs in a sandboxed frame with an opaque origin, so a page cannot reach
- * the app's session or storage. PDFs use the browser's own viewer.
+ * the app's session or storage. OrangeAgent: a PDF is drawn by its own viewer (chat/pdf.tsx), not here.
  */
 export function BrowserDocumentFrame(props: {
   readonly src: string;
   readonly title: string;
-  readonly pdf: boolean;
   readonly htmlRender?: boolean;
   readonly threadRef?: ScopedThreadRef | undefined;
   /** Stable resource identity and revision; defaults to src for callers that reload on URL changes. */
   readonly documentKey?: string | undefined;
-  /** Resource identity without its revision, so PDF reloads can retain the reading position. */
+  /** Resource identity without its revision. */
   readonly documentId?: string | undefined;
-  /** Toolbar actions for the in-app PDF viewer; Chromium's own viewer brings its own. */
-  readonly pdfActions?: ReactNode;
 }) {
   const key = props.documentKey ?? props.src;
-  return props.pdf ? (
-    <PdfDocument
-      key={props.documentId ?? key}
-      documentKey={key}
-      src={props.src}
-      title={props.title}
-      actions={props.pdfActions}
-    />
-  ) : props.htmlRender ? (
+  return props.htmlRender ? (
     <HtmlRenderDocument
       key={key}
       src={props.src}
