@@ -36,6 +36,7 @@ import { useClientSettings } from "~/hooks/useSettings";
 import { cn } from "~/lib/utils";
 
 import { OfficeViewer } from "@t3tools/chat/viewer.tsx";
+import { PdfViewer } from "@t3tools/chat/pdf.tsx";
 import { PreviewImage } from "./PreviewImage";
 import { AudioPreview } from "./AudioPreview";
 import { BrowserDocumentFrame } from "./BrowserDocumentFrame";
@@ -298,24 +299,16 @@ export function AttachmentFilePreview(props: {
   ) : kind === "xlsx" || kind === "docx" || kind === "pptx" ? (
     // OrangeAgent: t3code's Office viewers were left out; this reads a file's cells and text.
     <OfficeViewer url={url} kind={kind} />
-  ) : kind === "pdf" || kind === "html" ? (
+  ) : kind === "pdf" ? (
+    // OrangeAgent: a PDF is drawn page by page in the preview, so it never leaves the app.
+    // A draft keeps its Blob key after upload, so finishing the upload does not reload the PDF.
+    <PdfViewer key={props.file ? blobKey(props.file) : url} url={url} name={props.name} />
+  ) : kind === "html" ? (
     <BrowserDocumentFrame
       src={url}
       title={props.name}
-      pdf={kind === "pdf"}
       htmlRender={props.htmlRender === true}
       threadRef={props.threadRef}
-      // Each mount signs or creates a new URL, so the URL cannot identify the file across visits.
-      // A draft keeps its Blob key after upload, so finishing the upload does not reload the PDF.
-      documentKey={
-        kind !== "pdf"
-          ? undefined
-          : props.file
-            ? blobKey(props.file)
-            : props.asset && "attachmentId" in props.asset
-              ? `${props.asset.environmentId}:${props.asset.attachmentId}`
-              : undefined
-      }
     />
   ) : kind === "audio" ? (
     <AudioPreview

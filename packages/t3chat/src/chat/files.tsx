@@ -2,8 +2,8 @@
  * The files an answer wrote or handed on, shown under its words (OrangeAgent's own file). t3code
  * shows files only on a person's message; an answer's files are kept on its message item
  * (`attachments`, apps/worker/src/timeline.ts), each read where the transport says. A picture
- * shows inline and opens full size; a PDF opens in the browser; any other file opens in a preview
- * (`FilePreview`), which shows a workbook's sheets, a document's text, a CSV as a table, and saves
+ * shows inline and opens full size; any other file opens in a preview (`FilePreview`), which
+ * shows a PDF's pages, a workbook's sheets, a document's text, a CSV as a table, and saves
  * the file. Each can be saved to the device and, where Google Picker is configured, to Drive, in a
  * folder the member chooses each time. There is no default folder in Drive. An Artifact the answer
  * wrote is offered among them as a card that opens it (`gatherArtifacts`).
@@ -68,10 +68,6 @@ function DriveSave({ fileId, name }: { readonly fileId: string; readonly name: s
     </span>
   );
 }
-
-/** A PDF opens in the browser, which shows it on a phone too; any other file opens in the preview. */
-export const opensInBrowser = (file: { readonly name: string; readonly mimeType: string }): boolean =>
-  file.mimeType === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
 
 /** A file to preview: what it is, and where the Worker serves it. */
 export interface PreviewedFile {
@@ -251,7 +247,7 @@ function ArtifactCard({ artifact }: { readonly artifact: { readonly name: string
 
 const CARD = 'group/file flex w-72 max-w-full items-center gap-3 rounded-xl border border-border/70 bg-card px-3 py-2 text-left text-foreground no-underline hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70';
 
-/** One file by its name, kind and size: a PDF as a link the browser opens, any other as a button that opens its preview. */
+/** One file by its name, kind and size, as a button that opens its preview. */
 function FileCard({ file, url, onOpen }: { readonly file: ChatFileAttachment; readonly url: string; readonly onOpen: (file: PreviewedFile) => void }): ReactElement {
   const label = (
     <>
@@ -263,7 +259,6 @@ function FileCard({ file, url, onOpen }: { readonly file: ChatFileAttachment; re
       <span className="shrink-0 text-xs text-muted-foreground">開く</span>
     </>
   );
-  if (opensInBrowser(file)) return <a href={url} target="_blank" rel="noopener noreferrer" className={CARD}>{label}</a>;
   return (
     <button type="button" className={CARD} onClick={() => onOpen({ name: file.name, mimeType: file.mimeType, sizeBytes: file.sizeBytes, url })}>
       {label}
