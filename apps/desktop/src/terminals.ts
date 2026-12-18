@@ -38,6 +38,8 @@ interface Screen {
   /** The element the screen draws in, moved into whichever place shows it. */
   readonly element: HTMLDivElement;
   pty: number | null;
+  /** Starts the shell, once: left until the screen has the size of its place, or a moment has passed with none. */
+  start: () => void;
 }
 
 export const terminals: Store<Terminals> = createStore<Terminals>({ sessions: [], active: null });
@@ -134,7 +136,7 @@ export const startTerminal = ({ cwd, command, title }: Start): number => {
   terminal.loadAddon(new WebLinksAddon((_event, address) => openBrowser(address)));
   const element = document.createElement('div');
   element.className = 'terminal-screen';
-  const screen: Screen = { terminal, fit, element, pty: null };
+  const screen: Screen = { terminal, fit, element, pty: null, start: () => undefined };
   screens.set(id, screen);
   terminal.open(element);
   terminal.onData((data) => {
@@ -150,19 +152,31 @@ export const startTerminal = ({ cwd, command, title }: Start): number => {
   const session: Session = { id, title: title ?? command ?? shellName(cwd), named: title !== undefined, cwd, command: command ?? null, running: true, code: null, unread: false };
   terminals.set((current) => ({ sessions: [...current.sessions, session], active: id }));
 
-  void call<{ id: number }>('pty.open', { cwd, cols: terminal.cols, rows: terminal.rows, command: command ?? null })
-    .then(({ id: pty }) => {
-      screen.pty = pty;
-      byPty.set(pty, id);
-      for (const bytes of early.get(pty) ?? []) write(id, bytes);
-      early.delete(pty);
-      // The size it was opened with was the screen's before it was laid out; say the real one.
-      void call('pty.resize', { id: pty, cols: terminal.cols, rows: terminal.rows });
-    })
-    .catch((error: unknown) => {
-      terminal.write(`\x1b[31m${error instanceof Error ? error.message : String(error)}\x1b[0m\r\n`);
-      update(id, { running: false, code: -1 });
-    });
+  // The shell is started at the size the screen is shown at. zsh, a Mac's shell, ends its first
+  // line with a mark and a row of spaces as wide as the terminal it was told of; started at a
+  // width the screen then turns out not to have, that row wraps and the mark stays on the screen.
+  let started = false;
+  screen.start = (): void => {
+    if (started || screens.get(id) !== screen) return;
+    started = true;
+    void call<{ id: number }>('pty.open', { cwd, cols: terminal.cols, rows: terminal.rows, command: command ?? null })
+      .then(({ id: pty }) => {
+        // Closed while its shell was starting: the shell is ended with it.
+        if (screens.get(id) !== screen) return void call('pty.close', { id: pty });
+        screen.pty = pty;
+        byPty.set(pty, id);
+        for (const bytes of early.get(pty) ?? []) write(id, bytes);
+        early.delete(pty);
+        // The screen may have been sized again while the shell was starting; say the size it has now.
+        void call('pty.resize', { id: pty, cols: terminal.cols, rows: terminal.rows });
+      })
+      .catch((error: unknown) => {
+        terminal.write(`\x1b[31m${error instanceof Error ? error.message : String(error)}\x1b[0m\r\n`);
+        update(id, { running: false, code: -1 });
+      });
+  };
+  // A terminal started where none is shown (a script run with the terminals hidden) is never sized: it starts all the same.
+  window.setTimeout(screen.start, 250);
   return id;
 };
 
@@ -177,7 +191,9 @@ export const fitTerminal = (id: number): void => {
     screen.fit.fit();
   } catch {
     // A screen not laid out yet has nothing to fit to; it is fitted when it next shows.
+    return;
   }
+  screen.start();
 };
 
 export const focusTerminal = (id: number): void => screens.get(id)?.terminal.focus();
