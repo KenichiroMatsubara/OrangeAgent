@@ -358,6 +358,8 @@ const create = (meta: ThreadMeta, loaded: Projection): Conversation => {
       if (delta['type'] === 'thinking_delta') apply(addReasoning(turn, string(delta['thinking']) ?? '', now()));
       return;
     }
+    // Only the agent's and the person's messages are places in the session to go on from; other lines carry ids of their own.
+    if (type !== 'assistant' && type !== 'user') return;
     const uuid = string(event['uuid']);
     const message = record(event['message']);
     if (type === 'user' && event['isReplay'] === true) {
@@ -384,7 +386,6 @@ const create = (meta: ThreadMeta, loaded: Projection): Conversation => {
       usage(message);
       return;
     }
-    if (type !== 'user') return;
     for (const part of list(message['content'])) {
       const block = record(part);
       // A call cut short by a stop says nothing of its own: it ends as stopped, with the answer.
