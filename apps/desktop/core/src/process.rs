@@ -23,6 +23,9 @@ impl Output {
 pub fn command(program: &str, cwd: &Path) -> Command {
     let mut command = Command::new(program);
     command.current_dir(cwd).env("PATH", environment::path()).env("GIT_TERMINAL_PROMPT", "0").env("GIT_OPTIONAL_LOCKS", "0");
+    if let Some((name, value)) = environment::locale() {
+        command.env(name, value);
+    }
     command
 }
 
