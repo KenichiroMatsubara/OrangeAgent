@@ -73,6 +73,9 @@ impl Ptys {
         }
         command.cwd(&open.cwd);
         command.env("PATH", environment::path());
+        if let Some((name, value)) = environment::locale() {
+            command.env(name, value);
+        }
         command.env("TERM", "xterm-256color");
         command.env("COLORTERM", "truecolor");
         command.env("TERM_PROGRAM", "OrangeDesk");

@@ -64,6 +64,8 @@ open -a OrangeDesk --args ~/code/my-project
 | ⌘W | いまのタブを閉じる |
 | ⌘S / ⌘F | 保存 / ファイル内検索（開いたファイル） |
 
+Mac では、⌘S と ⌘F を除くこれらのキーはメニューバーの項目でもあります。⌘ を押したキーは画面より先にメニューバーに届くので、メニューバーが受けて画面に伝えます（`src-tauri/src/main.rs`、`src/keys.ts`）。Control は使いません。⌃P や ⌃L はシェルとエディタのキーだからです。
+
 ## 仕組み
 
 ```
@@ -78,6 +80,7 @@ apps/desktop
 - **ディスクは見張りません。** ウィンドウが前にある間、数秒ごとに読み直します（`src/pulse.ts`）。エージェントが答え終えたときと、アプリ自身が何かを変えたときは、すぐ読み直します。
 - **エージェントは Claude Code のプロセスです。** `claude -p --output-format stream-json --input-format stream-json --permission-prompt-tool stdio` で起動し、1行ずつの JSON でやりとりします。許可が要る操作は行として届き、画面で答えると行として返ります（`src/agent.ts`）。あいだに Node のプロセスは立てません。
 - **会話は自分のフォルダに保存します。** macOS では `~/Library/Application Support/OrangeDesk`。エージェントのプロセスは、答え終えて10分たつと止め、次のメッセージで同じセッションの続きとして起こします。
+- **起動するプログラムには、ログインシェルの PATH を渡します。** Finder から開いたアプリには `/usr/bin:/bin:/usr/sbin:/sbin` しか渡らないので、ログインシェルに PATH を聞きます（`core/src/environment.rs`）。5秒待って答えがなければ、Homebrew と `~/.local/bin` を足して使います。文字コードの指定（`LANG` など）が何もないときは `LANG=en_US.UTF-8` を渡します。指定がないと、シェルが日本語を表示も入力もできないからです。
 - **ブラウザのペインは隔離しています。** ペインに出るのはよそのサイトなので、アプリのコマンドは画面本体（`main`）からしか受け付けません（`src-tauri/src/main.rs`）。
 
 ## 画面だけをブラウザで動かす（開発用）
