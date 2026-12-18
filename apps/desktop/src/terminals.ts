@@ -1,0 +1,214 @@
+/**
+ * The terminals. Each is a shell the core runs on a pseudo-terminal and a screen (xterm.js) that
+ * stays alive whether or not it is shown, so a terminal out of sight keeps its output and its
+ * place. The list says, for each, whether it is running and whether it wrote since it was last
+ * looked at, which is how many are kept an eye on at once.
+ */
+import { FitAddon } from '@xterm/addon-fit';
+import { WebLinksAddon } from '@xterm/addon-web-links';
+import { Terminal, type ITheme } from '@xterm/xterm';
+
+import { call, listen } from './host';
+import { createStore, type Store } from './store';
+import { openBrowser } from './tabs';
+
+export interface Session {
+  readonly id: number;
+  /** The name shown: the command it was started for, or what the shell names itself. */
+  readonly title: string;
+  /** Whether the name was given by the app and is kept whatever the shell says. */
+  readonly named: boolean;
+  readonly cwd: string;
+  /** The command line it runs, for one started to run a script. */
+  readonly command: string | null;
+  readonly running: boolean;
+  readonly code: number | null;
+  /** Whether it wrote while it was not in front. */
+  readonly unread: boolean;
+}
+
+interface Terminals {
+  readonly sessions: ReadonlyArray<Session>;
+  readonly active: number | null;
+}
+
+interface Screen {
+  readonly terminal: Terminal;
+  readonly fit: FitAddon;
+  /** The element the screen draws in, moved into whichever place shows it. */
+  readonly element: HTMLDivElement;
+  pty: number | null;
+}
+
+export const terminals: Store<Terminals> = createStore<Terminals>({ sessions: [], active: null });
+
+const screens = new Map<number, Screen>();
+const byPty = new Map<number, number>();
+/** What a pseudo-terminal wrote before the app knew which terminal it belongs to. */
+const early = new Map<number, Uint8Array[]>();
+let next = 1;
+
+const decode = (data: string): Uint8Array => Uint8Array.from(atob(data), (character) => character.charCodeAt(0));
+
+const variable = (name: string): string => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+/** The terminal's colours, taken from the app's own so the two never part. */
+const theme = (): ITheme => ({
+  background: variable('--panel'),
+  foreground: variable('--text'),
+  cursor: variable('--accent'),
+  cursorAccent: variable('--panel'),
+  selectionBackground: variable('--selection'),
+  black: '#1d1f23', red: '#e5534b', green: '#57ab5a', yellow: '#c69026', blue: '#539bf5', magenta: '#b083f0', cyan: '#39c5cf', white: '#adbac7',
+  brightBlack: '#636e7b', brightRed: '#ff938a', brightGreen: '#6bc46d', brightYellow: '#daaa3f', brightBlue: '#6cb6ff', brightMagenta: '#dcbdfb', brightCyan: '#56d4dd', brightWhite: '#cdd9e5',
+});
+
+const update = (id: number, change: Partial<Session>): void =>
+  terminals.set((current) => ({ ...current, sessions: current.sessions.map((session) => (session.id === id ? { ...session, ...change } : session)) }));
+
+const write = (id: number, bytes: Uint8Array): void => {
+  screens.get(id)?.terminal.write(bytes);
+  if (terminals.get().active !== id) update(id, { unread: true });
+};
+
+let listening = false;
+
+const startListening = (): void => {
+  if (listening) return;
+  listening = true;
+  listen<{ id: number; data: string }>('pty:data', ({ id, data }) => {
+    const session = byPty.get(id);
+    const bytes = decode(data);
+    if (session === undefined) {
+      early.set(id, [...(early.get(id) ?? []), bytes]);
+      return;
+    }
+    write(session, bytes);
+  });
+  listen<{ id: number; code: number | null }>('pty:exit', ({ id, code }) => {
+    const session = byPty.get(id);
+    if (session === undefined) return;
+    byPty.delete(id);
+    const screen = screens.get(session);
+    if (screen) screen.pty = null;
+    screen?.terminal.write(`\r\n\x1b[2m[終了しました${code === null || code === 0 ? '' : `: ${code}`}]\x1b[0m\r\n`);
+    update(session, { running: false, code });
+  });
+};
+
+interface Start {
+  readonly cwd: string;
+  readonly command?: string;
+  readonly title?: string;
+}
+
+const shellName = (cwd: string): string => cwd.split('/').pop() || 'ターミナル';
+
+/** Opens a terminal in a folder, to wait for a person or to run one command, and brings it to the front. */
+export const startTerminal = ({ cwd, command, title }: Start): number => {
+  startListening();
+  const id = next++;
+  const terminal = new Terminal({
+    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Noto Sans Mono CJK JP", monospace',
+    fontSize: 12.5,
+    lineHeight: 1.2,
+    cursorBlink: true,
+    scrollback: 8000,
+    allowProposedApi: true,
+    macOptionIsMeta: true,
+    theme: theme(),
+  });
+  const fit = new FitAddon();
+  terminal.loadAddon(fit);
+  // A link a program prints opens in the app's own browser pane.
+  terminal.loadAddon(new WebLinksAddon((_event, address) => openBrowser(address)));
+  const element = document.createElement('div');
+  element.className = 'terminal-screen';
+  const screen: Screen = { terminal, fit, element, pty: null };
+  screens.set(id, screen);
+  terminal.open(element);
+  terminal.onData((data) => {
+    if (screen.pty !== null) void call('pty.write', { id: screen.pty, data });
+  });
+  terminal.onResize(({ cols, rows }) => {
+    if (screen.pty !== null) void call('pty.resize', { id: screen.pty, cols, rows });
+  });
+  terminal.onTitleChange((shown) => {
+    const session = terminals.get().sessions.find((entry) => entry.id === id);
+    if (session && !session.named && shown.trim()) update(id, { title: shown.trim() });
+  });
+  const session: Session = { id, title: title ?? command ?? shellName(cwd), named: title !== undefined, cwd, command: command ?? null, running: true, code: null, unread: false };
+  terminals.set((current) => ({ sessions: [...current.sessions, session], active: id }));
+
+  void call<{ id: number }>('pty.open', { cwd, cols: terminal.cols, rows: terminal.rows, command: command ?? null })
+    .then(({ id: pty }) => {
+      screen.pty = pty;
+      byPty.set(pty, id);
+      for (const bytes of early.get(pty) ?? []) write(id, bytes);
+      early.delete(pty);
+      // The size it was opened with was the screen's before it was laid out; say the real one.
+      void call('pty.resize', { id: pty, cols: terminal.cols, rows: terminal.rows });
+    })
+    .catch((error: unknown) => {
+      terminal.write(`\x1b[31m${error instanceof Error ? error.message : String(error)}\x1b[0m\r\n`);
+      update(id, { running: false, code: -1 });
+    });
+  return id;
+};
+
+/** The element a terminal draws in, to place where it is shown. */
+export const screenOf = (id: number): HTMLDivElement | null => screens.get(id)?.element ?? null;
+
+/** Sizes a terminal to the place it is shown in, once that place has a size. */
+export const fitTerminal = (id: number): void => {
+  const screen = screens.get(id);
+  if (!screen || screen.element.clientWidth < 20 || screen.element.clientHeight < 20) return;
+  try {
+    screen.fit.fit();
+  } catch {
+    // A screen not laid out yet has nothing to fit to; it is fitted when it next shows.
+  }
+};
+
+export const focusTerminal = (id: number): void => screens.get(id)?.terminal.focus();
+
+export const showTerminal = (id: number): void => {
+  terminals.set((current) => ({ ...current, active: id }));
+  update(id, { unread: false });
+};
+
+/** Types a line into a terminal as a person would. */
+export const typeInto = (id: number, text: string): void => {
+  const screen = screens.get(id);
+  if (screen?.pty != null) void call('pty.write', { id: screen.pty, data: text });
+};
+
+/** Ends a terminal's shell and takes it off the list. */
+export const closeTerminal = (id: number): void => {
+  const screen = screens.get(id);
+  if (screen?.pty != null) {
+    byPty.delete(screen.pty);
+    void call('pty.close', { id: screen.pty });
+  }
+  screen?.terminal.dispose();
+  screen?.element.remove();
+  screens.delete(id);
+  terminals.set((current) => {
+    const index = current.sessions.findIndex((session) => session.id === id);
+    const sessions = current.sessions.filter((session) => session.id !== id);
+    const beside = sessions[Math.min(index, sessions.length - 1)]?.id ?? null;
+    return { sessions, active: current.active === id ? beside : current.active };
+  });
+};
+
+export const closeAllTerminals = (): void => {
+  for (const session of terminals.get().sessions) closeTerminal(session.id);
+};
+
+/** Runs the same command again in the same terminal's place: the old one is closed and a new one takes its name. */
+export const restartTerminal = (id: number): number | null => {
+  const session = terminals.get().sessions.find((entry) => entry.id === id);
+  if (!session) return null;
+  closeTerminal(id);
+  return startTerminal({ cwd: session.cwd, ...(session.command ? { command: session.command } : {}), ...(session.named ? { title: session.title } : {}) });
+};
