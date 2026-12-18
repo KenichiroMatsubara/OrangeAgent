@@ -23,6 +23,8 @@
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Noto Sans Mono CJK JP', monospace;
   --sans: -apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Noto Sans JP', 'Segoe UI', sans-serif;
   --bar: 38px;
+  /* The chat's own type, which it reads under this name. */
+  --fc-font: var(--sans);
   font-family: var(--sans);
   font-size: 13px;
   line-height: 1.45;
@@ -305,3 +307,11 @@ textarea.input { height: auto; padding: 6px 8px; resize: none; line-height: 1.45
 .search-text { overflow: hidden; text-overflow: ellipsis; font: 12px var(--mono); white-space: pre; }
 .script { padding-left: 12px; }
 .script .row-dim { font-family: var(--mono); font-size: 11.5px; }
+
+/* The agent's panel. */
+.chat-head { flex: none; display: flex; align-items: center; gap: 2px; height: 34px; padding: 0 6px; border-bottom: 1px solid var(--border); background: var(--bg); }
+.chat-body { flex: 1; min-height: 0; min-width: 0; position: relative; display: flex; flex-direction: column; user-select: text; -webkit-user-select: text; }
+.chat-body > * { flex: 1; min-height: 0; }
+
+/* The chat's own colours, brought to the app's: its ground is the panel's, and what it stresses is the app's accent. */
+.chat-body .t3chat { --background: var(--panel); --card: var(--raised); --popover: var(--raised); --surface-raised: var(--raised); --primary: var(--accent); --primary-foreground: var(--accent-text); --ring: var(--accent); }

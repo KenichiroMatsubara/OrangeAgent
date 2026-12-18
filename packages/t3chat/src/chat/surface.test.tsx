@@ -712,6 +712,21 @@ describe('what the chat shows', () => {
     expect(container.querySelector('[data-tool-name="true"]')?.textContent).toBe('ツール名 mail.search');
   }, 30_000);
 
+  it('says a call by what it was asked when the product gives the call a label of its own', async () => {
+    setChatWords({ ...SAMPLE_WORDS, callLabel: (name, input) => (name === 'Bash' ? `${(input as { readonly command: string }).command} を実行する` : null) });
+    const done: DomainEvent[] = [
+      event('run.created', run('running')),
+      event('turn-item.updated', toolItem('tool-1', 1, { toolName: 'Bash', status: 'failed', input: { command: 'npm test' }, output: '1 failed' })),
+    ];
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    restore = shortRows();
+    const { container } = render(<ChatSurface threadId={THREAD_ID} transport={transportOf(done)} />);
+
+    await waitFor(() => expect(container.querySelector('[data-work-entry-id="tool-1"]') ?? container.querySelector('[data-timeline-row-kind="thinking"]')).not.toBeNull(), { timeout: 10_000 });
+    const row = await openCall(user, container, 'tool-1');
+    expect(row.textContent).toContain('npm test を実行できませんでした');
+  }, 30_000);
+
   it('folds the calls of an answer that failed into one line, as it does those of any answer, and says the failure apart', async () => {
     const reads = ['tool-1', 'tool-2', 'tool-3', 'tool-4'];
     const failed: DomainEvent[] = [

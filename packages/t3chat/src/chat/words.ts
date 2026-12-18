@@ -20,6 +20,17 @@ export interface ChatWords {
   readonly shortModelLabel: (model: string) => string;
   /** A level of effort as a person reads it. */
   readonly effortLabel: (effort: string) => string;
+  /**
+   * One call of a tool as a person reads it, from what the call was asked (`npm test を実行する`
+   * for a command, `src/app.ts を読む` for a file), or null to say it by the tool's label. Like a
+   * label, it ends in a verb and is said as what the call is doing, did, or failed to do.
+   */
+  readonly callLabel?: (name: string, input: unknown) => string | null;
+  /**
+   * The product's own words for the approval modes, where its modes mean something else than the
+   * chat's own words say; a mode left out keeps the chat's.
+   */
+  readonly modes?: Readonly<Partial<Record<'read_only' | 'ask' | 'auto' | 'unrestricted', { readonly label: string; readonly description: string }>>>;
 }
 
 const own = (name: string): string => name;
