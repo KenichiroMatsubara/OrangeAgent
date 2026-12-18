@@ -1,16 +1,17 @@
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ExcelJS from 'exceljs';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // t3code's i18n runs in the browser build only; Node would resolve its server entry.
 
 import ChatSurface from './surface.tsx';
-import type { ModelEffort } from '@mail/domain';
-import type { ChatCapabilities, ChatMode, ChatTransport } from './api.ts';
+import type { ChatCapabilities, ChatEffort, ChatMode, ChatTransport } from './api.ts';
+import { SAMPLE_WORDS } from './sample.ts';
 import { forgetThreads } from './stream.ts';
 import { forgetSuggestions } from './suggestion.ts';
 import { startI18n, whenLocaleReady } from '~/i18n/runtime';
+import { setChatWords } from './words.ts';
 import { encodeFrame, ids, utc, type DomainEvent, type Projection, type Run, type RuntimeRequest, type TurnItem } from './wire.ts';
 
 const THREAD_ID = 'thread-new';
@@ -123,6 +124,9 @@ const transportOf = (events: readonly DomainEvent[] = [], modes: ReadonlyArray<C
 });
 
 // jsdom has no media queries, font loading, or layout; the chat and its editor read them as a desktop browser answers.
+// The chat keeps no words of a product's; each test hands it the sample's, and test/reset.ts takes them back.
+beforeEach(() => setChatWords(SAMPLE_WORDS));
+
 beforeAll(async () => {
   // The chat is Japanese once its catalog has loaded; a test asks for its controls by their Japanese names.
   startI18n();
@@ -938,7 +942,7 @@ describe('what the chat shows', () => {
       chosenModel: () => null,
       chooseModel: () => undefined,
       chosenEffort: () => null,
-      chooseEffort: (effort: ModelEffort) => {
+      chooseEffort: (effort: ChatEffort) => {
         chosen.push(effort);
       },
     };

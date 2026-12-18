@@ -1,5 +1,5 @@
 import type { ThreadStructureRuntime } from "@t3tools/client-runtime/state/shell.ts";
-import { toolLabel } from "@mail/domain";
+import { chatWords } from "../chat/words.ts";
 import { msg } from "gt-react";
 import { resolveThreadWorkingStartedAt } from "@t3tools/client-runtime/state/models.ts";
 import {
@@ -473,9 +473,9 @@ function projectedWorkEntry(
       };
     }
     case "dynamic_tool": {
-      // OrangeAgent: every tool has words a person reads it by (domain toolLabel); the Worker
+      // OrangeAgent: every tool has words a person reads it by (the product's words, chat/words.ts); the Worker
       // writes them as the item's title, and an item kept without one is named the same way.
-      const orangeagentTitle = title ?? (item.toolName ? toolLabel(item.toolName) : null);
+      const orangeagentTitle = title ?? (item.toolName ? chatWords().toolLabel(item.toolName) : null);
       if (orangeagentTitle !== null) {
         return {
           ...common,

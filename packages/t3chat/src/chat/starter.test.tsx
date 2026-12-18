@@ -1,13 +1,15 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createRef } from 'react';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { scopeThreadRef } from '@t3tools/client-runtime/environment/index.ts';
 import { EnvironmentId, ThreadId } from '@t3tools/contracts';
 
 import ChatStarter from './starter.tsx';
 import type { ChatStartModes, ChatStarterHandle, ChatStarterSource } from './api.ts';
+import { SAMPLE_WORDS } from './sample.ts';
+import { setChatWords } from './words.ts';
 import { startI18n, whenLocaleReady } from '~/i18n/runtime';
 import { useComposerDraftStore } from '~/composerDraftStore';
 
@@ -27,6 +29,9 @@ const sourceOf = (started = true, modes: ChatStartModes = { modes: ['read_only',
   chosenModel: () => null,
   chooseModel: () => undefined,
 });
+
+// The chat keeps no words of a product's; each test hands it the sample's, and test/reset.ts takes them back.
+beforeEach(() => setChatWords(SAMPLE_WORDS));
 
 beforeAll(async () => {
   startI18n();

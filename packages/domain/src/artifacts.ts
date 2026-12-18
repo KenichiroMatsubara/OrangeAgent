@@ -133,9 +133,6 @@ export interface ArtifactWritten {
   documents: Array<ArtifactDocument | null>;
 }
 
-/** The type an Artifact is shown in a conversation under, as a card that opens it. */
-export const ARTIFACT_CARD_TYPE = 'application/vnd.orangeagent.artifact';
-
 /** The messages a page and the screen showing it pass each other. */
 export const ARTIFACT_REQUEST = 'orangeagent:data';
 export const ARTIFACT_RESPONSE = 'orangeagent:result';
