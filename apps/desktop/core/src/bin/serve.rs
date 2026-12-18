@@ -37,7 +37,20 @@ fn token() -> String {
     format!("{:x}{:x}", nanos, std::process::id())
 }
 
+/// One screen's connection, from its first word to its last. When the last screen leaves, what it
+/// started is ended, as the app ends it when its window closes.
 fn serve(stream: TcpStream, core: Arc<Core>, sockets: Arc<Sockets>, token: String) {
+    converse(stream, &core, &sockets, &token);
+    let left = sockets.writers.lock().map(|mut writers| {
+        writers.retain(|writer| writer.send(String::new()).is_ok());
+        writers.is_empty()
+    });
+    if left.unwrap_or(false) {
+        core.shutdown();
+    }
+}
+
+fn converse(stream: TcpStream, core: &Arc<Core>, sockets: &Arc<Sockets>, token: &str) {
     let check = |request: &Request, response: Response| -> Result<Response, ErrorResponse> {
         let asked = request.uri().query().unwrap_or_default();
         if asked.split('&').any(|pair| pair == format!("token={token}")) {
@@ -54,7 +67,8 @@ fn serve(stream: TcpStream, core: Arc<Core>, sockets: Arc<Sockets>, token: Strin
         writers.push(writer.clone());
     }
     loop {
-        for text in written.try_iter() {
+        // An empty text only asks whether this screen is still there.
+        for text in written.try_iter().filter(|text| !text.is_empty()) {
             if socket.send(Message::Text(text)).is_err() {
                 return;
             }

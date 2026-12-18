@@ -25,16 +25,18 @@ interface Tabs {
   readonly places: Readonly<Record<string, Place>>;
   /** Which files have changes not yet saved, by the tab's id. */
   readonly dirty: Readonly<Record<string, boolean>>;
+  /** How many times a tab was asked to show, so the pane that holds the tabs comes into sight each time. */
+  readonly asks: number;
 }
 
-export const tabs: Store<Tabs> = createStore<Tabs>({ open: [], active: null, places: {}, dirty: {} });
+export const tabs: Store<Tabs> = createStore<Tabs>({ open: [], active: null, places: {}, dirty: {}, asks: 0 });
 
 const fileId = (path: string): string => `file:${path}`;
 
 const show = (tab: Tab): void => {
   const current = tabs.get();
   const open = current.open.some((existing) => existing.id === tab.id) ? current.open : [...current.open, tab];
-  tabs.set({ ...current, open, active: tab.id });
+  tabs.set({ ...current, open, active: tab.id, asks: current.asks + 1 });
 };
 
 /** Opens a file by its whole path, at a place in it when one is given. */
@@ -84,7 +86,7 @@ export const closeTab = (id: string): void => {
   tabs.set({ ...current, open, active: current.active === id ? beside : current.active, dirty });
 };
 
-export const closeAllTabs = (): void => tabs.set({ open: [], active: null, places: {}, dirty: {} });
+export const closeAllTabs = (): void => tabs.set({ open: [], active: null, places: {}, dirty: {}, asks: 0 });
 
 /** A file that was renamed or deleted: its tab follows the new path, or closes. */
 export const moveFile = (from: string, to: string | null): void => {

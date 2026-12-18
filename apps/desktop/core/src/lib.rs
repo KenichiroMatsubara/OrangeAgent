@@ -52,6 +52,11 @@ impl Core {
     pub fn call(&self, command: &str, args: Value) -> Answer {
         match command {
             "app.info" => environment::info(),
+            // A screen that starts knows no terminal or agent: whatever an earlier screen left running is ended.
+            "app.reset" => {
+                self.shutdown();
+                answer(true)
+            }
             "pty.open" => self.ptys.open(arguments(args)?),
             "pty.write" => self.ptys.write(arguments(args)?),
             "pty.resize" => self.ptys.resize(arguments(args)?),

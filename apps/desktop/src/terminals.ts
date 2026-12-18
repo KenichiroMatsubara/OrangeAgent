@@ -52,6 +52,17 @@ const decode = (data: string): Uint8Array => Uint8Array.from(atob(data), (charac
 
 const variable = (name: string): string => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
+const DARK: ITheme = {
+  black: '#1d1f23', red: '#e5534b', green: '#57ab5a', yellow: '#c69026', blue: '#539bf5', magenta: '#b083f0', cyan: '#39c5cf', white: '#adbac7',
+  brightBlack: '#636e7b', brightRed: '#ff938a', brightGreen: '#6bc46d', brightYellow: '#daaa3f', brightBlue: '#6cb6ff', brightMagenta: '#dcbdfb', brightCyan: '#56d4dd', brightWhite: '#cdd9e5',
+};
+
+/** The same sixteen colours on a light ground, each dark enough to read there. */
+const LIGHT: ITheme = {
+  black: '#24292f', red: '#cf222e', green: '#116329', yellow: '#7d4e00', blue: '#0969da', magenta: '#8250df', cyan: '#1b7c83', white: '#6e7781',
+  brightBlack: '#57606a', brightRed: '#a40e26', brightGreen: '#1a7f37', brightYellow: '#633c01', brightBlue: '#218bff', brightMagenta: '#a475f9', brightCyan: '#3192aa', brightWhite: '#8c959f',
+};
+
 /** The terminal's colours, taken from the app's own so the two never part. */
 const theme = (): ITheme => ({
   background: variable('--panel'),
@@ -59,8 +70,7 @@ const theme = (): ITheme => ({
   cursor: variable('--accent'),
   cursorAccent: variable('--panel'),
   selectionBackground: variable('--selection'),
-  black: '#1d1f23', red: '#e5534b', green: '#57ab5a', yellow: '#c69026', blue: '#539bf5', magenta: '#b083f0', cyan: '#39c5cf', white: '#adbac7',
-  brightBlack: '#636e7b', brightRed: '#ff938a', brightGreen: '#6bc46d', brightYellow: '#daaa3f', brightBlue: '#6cb6ff', brightMagenta: '#dcbdfb', brightCyan: '#56d4dd', brightWhite: '#cdd9e5',
+  ...(window.matchMedia('(prefers-color-scheme: dark)').matches ? DARK : LIGHT),
 });
 
 const update = (id: number, change: Partial<Session>): void =>

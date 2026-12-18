@@ -89,3 +89,17 @@ export const removeThread = async (id: string): Promise<void> => {
   await call('store.remove', { name: fileOf(id) });
   await keepIndex((threads.get() ?? []).filter((entry) => entry.id !== id));
 };
+
+/** The conversation the window shows; null until one is opened. */
+export const shown: Store<string | null> = createStore<string | null>(null);
+
+/** What the list of conversations asks of the chat: to show one kept before, or (`id` null) to start a new one. */
+export interface Wanted {
+  readonly id: string | null;
+  /** Counts up with each asking, so asking twice for a new conversation is two askings. */
+  readonly turn: number;
+}
+
+export const wanted: Store<Wanted | null> = createStore<Wanted | null>(null);
+
+export const wantThread = (id: string | null): void => wanted.set((current) => ({ id, turn: (current?.turn ?? 0) + 1 }));

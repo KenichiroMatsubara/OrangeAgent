@@ -129,6 +129,18 @@ async fn browser_close(app: AppHandle, webview: Webview, label: String) -> Resul
     pane.close().map_err(|error| error.to_string())
 }
 
+/// Closes every pane, for a screen that starts and knows of none.
+#[tauri::command]
+async fn browser_reset(app: AppHandle, webview: Webview) -> Result<(), String> {
+    own(&webview)?;
+    for (label, pane) in app.webviews() {
+        if label.starts_with(PANE) {
+            let _ = pane.close();
+        }
+    }
+    Ok(())
+}
+
 fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -137,7 +149,7 @@ fn main() {
             app.manage(core);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![call, browser_open, browser_place, browser_navigate, browser_go, browser_close])
+        .invoke_handler(tauri::generate_handler![call, browser_open, browser_place, browser_navigate, browser_go, browser_close, browser_reset])
         .build(tauri::generate_context!())
         .expect("the app starts");
     app.run(|app, event| {

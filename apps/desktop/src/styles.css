@@ -20,6 +20,13 @@
   --remove-strong: rgba(229, 83, 75, 0.42);
   --change: #c69026;
   --info: #539bf5;
+  --syn-keyword: #c678dd;
+  --syn-string: #7ec699;
+  --syn-number: #e0a15e;
+  --syn-function: #6cb6ff;
+  --syn-type: #e6c07b;
+  --syn-property: #7dc4e4;
+  --syn-tag: #e5727a;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Noto Sans Mono CJK JP', monospace;
   --sans: -apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Noto Sans JP', 'Segoe UI', sans-serif;
   --bar: 38px;
@@ -52,6 +59,13 @@
     --remove-strong: rgba(207, 34, 46, 0.26);
     --change: #9a6700;
     --info: #0969da;
+    --syn-keyword: #8250df;
+    --syn-string: #116329;
+    --syn-number: #953800;
+    --syn-function: #0550ae;
+    --syn-type: #7d4e00;
+    --syn-property: #1b7c83;
+    --syn-tag: #cf222e;
   }
 }
 
@@ -110,7 +124,8 @@ textarea.input { height: auto; padding: 6px 8px; resize: none; line-height: 1.45
 .rail-button[aria-pressed='true'] { color: var(--text); background: var(--raised); }
 .rail-badge { position: absolute; top: 1px; right: 0; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 8px; background: var(--accent); color: var(--accent-text); font-size: 10px; font-weight: 700; line-height: 15px; text-align: center; }
 .side { flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-right: 1px solid var(--border); }
-.center { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.center { flex: 1; display: flex; flex-direction: column; min-width: 340px; min-height: 0; background: var(--panel); }
+.tools { flex: none; display: flex; flex-direction: column; min-width: 0; min-height: 0; max-width: calc(100% - 420px); border-left: 1px solid var(--border); }
 .main { flex: 1; display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--panel); }
 .dock { flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-top: 1px solid var(--border); }
 .dock[data-full] { flex: 1; }
@@ -309,9 +324,18 @@ textarea.input { height: auto; padding: 6px 8px; resize: none; line-height: 1.45
 .script .row-dim { font-family: var(--mono); font-size: 11.5px; }
 
 /* The agent's panel. */
-.chat-head { flex: none; display: flex; align-items: center; gap: 2px; height: 34px; padding: 0 6px; border-bottom: 1px solid var(--border); background: var(--bg); }
+.session { height: 30px; padding: 0 6px 0 12px; }
+.session-time { flex: none; color: var(--faint); font-size: 11px; }
+.session:hover .session-time { display: none; }
 .chat-body { flex: 1; min-height: 0; min-width: 0; position: relative; display: flex; flex-direction: column; user-select: text; -webkit-user-select: text; }
 .chat-body > * { flex: 1; min-height: 0; }
 
 /* The chat's own colours, brought to the app's: its ground is the panel's, and what it stresses is the app's accent. */
-.chat-body .t3chat { --background: var(--panel); --card: var(--raised); --popover: var(--raised); --surface-raised: var(--raised); --primary: var(--accent); --primary-foreground: var(--accent-text); --ring: var(--accent); }
+.center .chat-body .t3chat.t3chat { --background: var(--panel); --card: var(--raised); --popover: var(--raised); --surface-raised: var(--raised); --primary: var(--accent); --primary-foreground: var(--accent-text); --ring: var(--accent); }
+
+/* The browser pane. */
+.browser { position: absolute; inset: 0; display: flex; flex-direction: column; }
+.browser-bar { flex: none; display: flex; align-items: center; gap: 2px; padding: 4px 8px; border-bottom: 1px solid var(--border); }
+.browser-bar .input { height: 26px; margin-left: 4px; }
+.browser-place { flex: 1; min-height: 0; background: var(--bg); }
+.browser-place iframe { width: 100%; height: 100%; border: 0; background: #fff; }
