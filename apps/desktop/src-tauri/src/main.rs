@@ -141,9 +141,93 @@ async fn browser_reset(app: AppHandle, webview: Webview) -> Result<(), String> {
     Ok(())
 }
 
+/// The menu bar of a Mac. A key held with ⌘ is offered to the menu bar before the screen hears
+/// it, and the menu Tauri puts there when given none closes the window at ⌘W, which ends the app
+/// and every terminal and agent with it. So the window's own commands are the menu's items: one
+/// chosen, by pointer or by key, is told to the screen by its name (`menu`), and the screen does
+/// it (`src/keys.ts`). Copying, pasting, and undoing stay the system's own.
+#[cfg(target_os = "macos")]
+fn menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu, WINDOW_SUBMENU_ID};
+
+    let item = |name: &str, text: &str, keys: &str| MenuItem::with_id(app, name, text, true, Some(keys));
+    let line = || PredefinedMenuItem::separator(app);
+    let own = Submenu::with_items(
+        app,
+        "OrangeDesk",
+        true,
+        &[
+            &PredefinedMenuItem::about(app, Some("OrangeDesk について"), None)?,
+            &line()?,
+            &PredefinedMenuItem::services(app, Some("サービス"))?,
+            &line()?,
+            &PredefinedMenuItem::hide(app, Some("OrangeDesk を隠す"))?,
+            &PredefinedMenuItem::hide_others(app, Some("ほかを隠す"))?,
+            &PredefinedMenuItem::show_all(app, Some("すべてを表示"))?,
+            &line()?,
+            &PredefinedMenuItem::quit(app, Some("OrangeDesk を終了"))?,
+        ],
+    )?;
+    let file = Submenu::with_items(
+        app,
+        "ファイル",
+        true,
+        &[
+            &item("thread", "新しい会話", "CmdOrCtrl+N")?,
+            &item("terminal", "新しいターミナル", "CmdOrCtrl+T")?,
+            &line()?,
+            &item("finder", "ファイルを開く…", "CmdOrCtrl+P")?,
+            &line()?,
+            &item("close", "タブを閉じる", "CmdOrCtrl+W")?,
+        ],
+    )?;
+    let edit = Submenu::with_items(
+        app,
+        "編集",
+        true,
+        &[
+            &PredefinedMenuItem::undo(app, Some("取り消す"))?,
+            &PredefinedMenuItem::redo(app, Some("やり直す"))?,
+            &line()?,
+            &PredefinedMenuItem::cut(app, Some("カット"))?,
+            &PredefinedMenuItem::copy(app, Some("コピー"))?,
+            &PredefinedMenuItem::paste(app, Some("ペースト"))?,
+            &PredefinedMenuItem::select_all(app, Some("すべてを選択"))?,
+        ],
+    )?;
+    let view = Submenu::with_items(
+        app,
+        "表示",
+        true,
+        &[
+            &item("side", "サイドバー", "CmdOrCtrl+B")?,
+            &item("tools", "右のパネル", "CmdOrCtrl+L")?,
+            &item("dock", "ターミナル", "CmdOrCtrl+J")?,
+            &line()?,
+            &item("files", "ファイル", "CmdOrCtrl+Shift+E")?,
+            &item("search", "プロジェクト全体を検索", "CmdOrCtrl+Shift+F")?,
+            &item("git", "Git", "CmdOrCtrl+Shift+G")?,
+            &line()?,
+            &PredefinedMenuItem::fullscreen(app, Some("フルスクリーン"))?,
+        ],
+    )?;
+    let window = Submenu::with_id_and_items(
+        app,
+        WINDOW_SUBMENU_ID,
+        "ウィンドウ",
+        true,
+        &[&PredefinedMenuItem::minimize(app, Some("しまう"))?, &PredefinedMenuItem::maximize(app, Some("拡大／縮小"))?],
+    )?;
+    Menu::with_items(app, &[&own, &file, &edit, &view, &window])
+}
+
 fn main() {
-    let app = tauri::Builder::default()
-        .plugin(tauri_plugin_dialog::init())
+    let builder = tauri::Builder::default().plugin(tauri_plugin_dialog::init());
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(menu).on_menu_event(|app, event| {
+        let _ = app.emit_to(SCREEN, "menu", event.id().as_ref());
+    });
+    let app = builder
         .setup(|app| {
             let core = Arc::new(Core::new(Arc::new(Screen(app.handle().clone()))));
             app.manage(core);
