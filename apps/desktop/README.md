@@ -19,7 +19,7 @@ OrangeAgent の Worker には入りません。Cloudflare にも何も置きま�
 
 ## 必要なもの
 
-- macOS（Linux でもビルドでき、開発中の確認は Linux で行っています）
+- macOS（Linux でもビルドできます）
 - Node 26 以上、Rust（`rustup`）、Xcode Command Line Tools
 - エージェントを使うなら Claude Code（`claude`）。ログインを済ませておきます
 
@@ -108,7 +108,8 @@ npm run dev -w @mail/desktop
 
 ## いまの制限
 
-- **macOS での動作はまだ確かめていません。** 確認は Linux で、実際の core と Tauri のウィンドウ（WebKitGTK）に対して行いました。
+- **配る `.app` と `.dmg` には署名していません。** ビルドした Mac ではそのまま開きます。ほかの Mac に渡すと Gatekeeper が止めるので、「システム設定 > プライバシーとセキュリティ」の「このまま開く」で開きます。
+- macOS では、日本語入力（変換中の表示）と、認証が要るリモートへの fetch / pull / push をまだ確かめていません。
 - 1つのウィンドウに開けるプロジェクトは1つです。
 - 開いたファイルに補完や定義ジャンプ（LSP）はありません。エディタとして使うものではありません。
 - Claude Code の選択式の質問には答えられません。文章で聞き直すよう返します。
