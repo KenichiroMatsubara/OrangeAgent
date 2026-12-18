@@ -16,7 +16,8 @@ import { Files } from './files';
 import { Finder } from './finder';
 import { NO_STATUS, readStatus, status } from './git';
 import { History } from './history';
-import { connected, native } from './host';
+import { connected, listen, native } from './host';
+import { type Command, commandOf, isCommand } from './keys';
 import { fail } from './notice';
 import { menuUnder, setFinder } from './overlay';
 import { Review } from './review';
@@ -157,28 +158,35 @@ const Project = ({ root }: { readonly root: string }): ReactElement => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessions]);
 
+  const run = (command: Command): void => {
+    if (command === 'finder') return setFinder(true);
+    if (command === 'search') return change({ side: true, activity: 'search' });
+    if (command === 'files') return change({ side: true, activity: 'files' });
+    if (command === 'git') return change({ side: true, activity: 'git' });
+    if (command === 'side') return change({ side: !layout.side });
+    if (command === 'dock') return change(layout.tools ? { dock: !layout.dock } : { tools: true, dock: true });
+    if (command === 'tools') return change({ tools: !layout.tools });
+    if (command === 'thread') return wantThread(null);
+    if (command === 'terminal') return void startTerminal({ cwd: root });
+    const front = tabs.get().active;
+    if (front !== null) closeTab(front);
+  };
   useEffect(() => {
     const keys = (event: KeyboardEvent): void => {
-      const command = event.metaKey || event.ctrlKey;
-      if (!command) return;
-      const key = event.key.toLowerCase();
-      const act = (work: () => void): void => {
-        event.preventDefault();
-        work();
-      };
-      if (key === 'p' && !event.shiftKey) return act(() => setFinder(true));
-      if (key === 'f' && event.shiftKey) return act(() => change({ side: true, activity: 'search' }));
-      if (key === 'e' && event.shiftKey) return act(() => change({ side: true, activity: 'files' }));
-      if (key === 'g' && event.shiftKey) return act(() => change({ side: true, activity: 'git' }));
-      if (key === 'b' && !event.shiftKey) return act(() => change({ side: !layout.side }));
-      if (key === 'j' && !event.shiftKey) return act(() => change(layout.tools ? { dock: !layout.dock } : { tools: true, dock: true }));
-      if (key === 'l' && !event.shiftKey) return act(() => change({ tools: !layout.tools }));
-      if (key === 'n' && !event.shiftKey && event.metaKey) return act(() => wantThread(null));
-      if (key === 't' && !event.shiftKey && event.metaKey) return act(() => startTerminal({ cwd: root }));
-      if (key === 'w' && !event.shiftKey && event.metaKey) return act(() => { const front = tabs.get().active; if (front !== null) closeTab(front); });
+      const command = commandOf(event, platform === 'macos');
+      if (command === null) return;
+      event.preventDefault();
+      run(command);
     };
     window.addEventListener('keydown', keys, true);
-    return () => window.removeEventListener('keydown', keys, true);
+    // On a Mac the menu bar takes these keys before the screen hears them, and says which command was asked for.
+    const stopMenu = listen<string>('menu', (name) => {
+      if (isCommand(name)) run(name);
+    });
+    return () => {
+      window.removeEventListener('keydown', keys, true);
+      stopMenu();
+    };
   });
 
   const choose = async (): Promise<void> => {
