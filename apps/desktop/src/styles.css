@@ -220,7 +220,8 @@ textarea.input { height: auto; padding: 6px 8px; resize: none; line-height: 1.45
 .notice[data-kind='error'] { border-color: var(--remove); }
 
 /* The screen before a project is opened. */
-.welcome { display: grid; place-items: center; height: 100%; padding: 24px; }
+.welcome { position: relative; display: grid; place-items: center; height: 100%; padding: 24px; }
+.welcome-bar { position: absolute; inset: 0 0 auto; height: var(--bar); }
 .welcome-card { width: min(560px, 100%); }
 .welcome h1 { margin: 0 0 4px; font-size: 22px; }
 .welcome p { margin: 0 0 18px; color: var(--muted); }
