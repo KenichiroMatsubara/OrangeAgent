@@ -9,8 +9,20 @@
  * client has already applied is skipped, so a transport may replay freely.
  */
 
-import type { ModelEffort, ModelEfforts } from '@mail/domain';
 import type { Ref } from 'react';
+
+/**
+ * How hard a model thinks before it answers, by the name the server gives the level. The chat
+ * offers the levels the server says a model takes and reads each by the product's words
+ * (words.ts); it knows no level of its own.
+ */
+export type ChatEffort = string;
+
+/** The levels one model takes, the lightest first, and the one it thinks at when none is named, when that is known. */
+export interface ChatEfforts {
+  readonly levels: ReadonlyArray<ChatEffort>;
+  readonly default: ChatEffort | null;
+}
 
 /** How a person answers a write that waits for approval. */
 export type ChatDecision = 'accept' | 'acceptForSession' | 'acceptAlways' | 'decline' | 'cancel';
@@ -37,7 +49,7 @@ export interface ChatSendOptions {
   /** One of the models the server offers to answer with; left out, its default. */
   readonly model?: string;
   /** One of the levels of effort the server says the model takes; left out, the model's own. */
-  readonly effort?: ModelEffort;
+  readonly effort?: ChatEffort;
 }
 
 /** What the chat offers a person besides writing, as the server says. */
@@ -45,7 +57,7 @@ export interface ChatCapabilities {
   /** The models a message may be answered by, the default first; a choice is offered only among two or more. */
   readonly models: ReadonlyArray<string>;
   /** The levels of effort each model takes, the lightest first, and the one it thinks at when none is named; a model left out offers no choice of effort. */
-  readonly efforts: Readonly<Record<string, ModelEfforts>>;
+  readonly efforts: Readonly<Record<string, ChatEfforts>>;
   /** Whether Google Picker is configured: a Drive file can be attached, and a file saved in a Drive folder the person chooses. */
   readonly drivePicker: boolean;
 }
@@ -92,7 +104,7 @@ export interface ChatTransport {
    * and then the `files` added: the answer it began and every answer after it are taken back.
    * Rejects, in words a person reads, when it was not.
    */
-  rewind(messageId: string, text: string, options?: { readonly model?: string; readonly effort?: ModelEffort; readonly drop?: ReadonlyArray<string>; readonly files?: ReadonlyArray<File> }): Promise<void>;
+  rewind(messageId: string, text: string, options?: { readonly model?: string; readonly effort?: ChatEffort; readonly drop?: ReadonlyArray<string>; readonly files?: ReadonlyArray<File> }): Promise<void>;
   /** Continues the conversation from the answer of `runId` as a new conversation, and resolves with its id. */
   fork(runId: string): Promise<string>;
   /**
@@ -108,9 +120,9 @@ export interface ChatTransport {
   /** Remembers the model chosen, for the next message and the next screen. */
   chooseModel?(model: string): void;
   /** The level of effort this browser last chose, or null. */
-  chosenEffort?(): ModelEffort | null;
+  chosenEffort?(): ChatEffort | null;
   /** Remembers the level of effort chosen, for the next message and the next screen. */
-  chooseEffort?(effort: ModelEffort): void;
+  chooseEffort?(effort: ChatEffort): void;
   /**
    * Saves a file of the conversation to Drive, in a folder the person chooses each time; there is no
    * default folder. Resolves with where it was saved, or null when the person chose no folder.

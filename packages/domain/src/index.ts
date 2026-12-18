@@ -100,7 +100,6 @@ export type { Tool, ToolName, ToolNeed, ToolRun, ToolWrites } from './tools';
 export { LOCAL_PING, LOCAL_PONG } from './local';
 export type { LocalAnswer, LocalAsk } from './local';
 export {
-  ARTIFACT_CARD_TYPE,
   ARTIFACT_COMPARISONS,
   ARTIFACT_CONDITIONS,
   ARTIFACT_DATA_BYTES,

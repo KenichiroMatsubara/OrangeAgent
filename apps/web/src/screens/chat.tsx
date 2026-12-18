@@ -12,7 +12,7 @@ import { browserDevice, mockDevice, type Device } from '../push';
 import { pendingKey, usePendingOperations } from '../pending';
 import { prepareFiles } from '../photos';
 import { accountUrl } from '../router';
-import { createStarterSource } from '../threads';
+import { createStarterSource, effortOf } from '../threads';
 import { momentLabel, timeLabel } from '../time';
 import { Button } from '../ui/button';
 import { Deferred, later } from '../ui/deferred';
@@ -150,7 +150,7 @@ const ChatScreen = () => {
       await run(pendingKey.chatThreadCreate, async () => {
         const prepared = await prepareFiles(options.files ?? []);
         const thread = await api.createChatThread(accountId, options.mode ? { mode: options.mode } : undefined);
-        await api.sendChatThreadMessage(accountId, thread.id, { text, ...(options.model ? { model: options.model } : {}), ...(options.effort ? { effort: options.effort } : {}) }, prepared);
+        await api.sendChatThreadMessage(accountId, thread.id, { text, ...(options.model ? { model: options.model } : {}), ...effortOf(options.effort) }, prepared);
         started = true;
         void navigate(encodeURIComponent(thread.id));
       });

@@ -1,5 +1,5 @@
 import * as DateTime from "effect/DateTime";
-import { TOOL_LABELS } from "@mail/domain";
+import { chatWords } from "../../../chat/words.ts";
 import { orangeAgentToolSentence } from "@t3tools/client-runtime/work-log/orangeagent.ts";
 import { msg } from "gt-react";
 import { worktreeSetupAgentStarted } from "@t3tools/client-runtime/worktreeSetup.ts";
@@ -111,7 +111,7 @@ function productToolSentence(entry: WorkLogEntry, fallbackStatus?: "completed"):
   const item = entry.structuredPayload;
   if (item?.type !== "dynamic_tool" || !item.toolName) return null;
   return orangeAgentToolSentence(
-    TOOL_LABELS[item.toolName],
+    chatWords().toolLabels[item.toolName],
     entry.toolLifecycleStatus ?? fallbackStatus,
     item.output,
   );
