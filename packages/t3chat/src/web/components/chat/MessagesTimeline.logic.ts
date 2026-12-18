@@ -110,8 +110,9 @@ function workEntryIsActiveTurnActivity(entry: WorkLogEntry): boolean {
 function productToolSentence(entry: WorkLogEntry, fallbackStatus?: "completed"): string | null {
   const item = entry.structuredPayload;
   if (item?.type !== "dynamic_tool" || !item.toolName) return null;
+  const words = chatWords();
   return orangeAgentToolSentence(
-    chatWords().toolLabels[item.toolName],
+    words.callLabel?.(item.toolName, item.input) ?? words.toolLabels[item.toolName],
     entry.toolLifecycleStatus ?? fallbackStatus,
     item.output,
   );

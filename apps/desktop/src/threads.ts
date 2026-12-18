@@ -1,0 +1,91 @@
+/**
+ * The conversations with the agent, kept in the app's own folder: each as the chat's own record
+ * of it, with what is needed to go on with the agent's session, and a list of all of them.
+ */
+import { decodeProjection, encodeProjection, type ChatMode, type Projection } from '@mail/t3chat/wire';
+
+import { call } from './host';
+import { createStore, type Store } from './store';
+
+/** Where the agent's session stood around one answer, by the ids the agent gives its messages. */
+export interface Anchor {
+  /** The last message before the answer's own; null for a session's first. */
+  readonly before: string | null;
+  /** The last message of the answer; null until it ended. */
+  after: string | null;
+}
+
+export interface ThreadMeta {
+  readonly id: string;
+  /** The project's folder, which the agent works in. */
+  readonly root: string;
+  title: string;
+  readonly createdAt: number;
+  updatedAt: number;
+  /** The agent's session to go on with; null before the first answer. */
+  session: string | null;
+  /** The message of that session to go on from, when the conversation was rewound or continued from an answer. */
+  resumeAt: string | null;
+  /** Whether going on starts a session of its own, leaving the one named as it is. */
+  fork: boolean;
+  mode: ChatMode;
+  anchors: Record<string, Anchor>;
+  /** The agent's latest message. */
+  last: string | null;
+}
+
+export interface Summary {
+  readonly id: string;
+  readonly root: string;
+  readonly title: string;
+  readonly updatedAt: number;
+}
+
+interface Kept {
+  readonly meta: ThreadMeta;
+  readonly projection: string;
+}
+
+const INDEX = 'threads.json';
+const fileOf = (id: string): string => `thread-${id}.json`;
+
+/** Every conversation kept, the latest first; null until the list was read. */
+export const threads: Store<ReadonlyArray<Summary> | null> = createStore<ReadonlyArray<Summary> | null>(null);
+
+const sorted = (list: ReadonlyArray<Summary>): ReadonlyArray<Summary> => [...list].sort((a, b) => b.updatedAt - a.updatedAt);
+
+export const loadThreads = async (): Promise<void> => {
+  const text = await call<string | null>('store.read', { name: INDEX });
+  try {
+    threads.set(sorted(text === null ? [] : (JSON.parse(text) as Summary[])));
+  } catch {
+    threads.set([]);
+  }
+};
+
+const keepIndex = (list: ReadonlyArray<Summary>): Promise<unknown> => {
+  threads.set(sorted(list));
+  return call('store.write', { name: INDEX, text: JSON.stringify(threads.get()) });
+};
+
+export const saveThread = async (meta: ThreadMeta, projection: Projection): Promise<void> => {
+  const kept: Kept = { meta, projection: encodeProjection(projection) };
+  await call('store.write', { name: fileOf(meta.id), text: JSON.stringify(kept) });
+  const summary: Summary = { id: meta.id, root: meta.root, title: meta.title, updatedAt: meta.updatedAt };
+  const current = threads.get() ?? [];
+  const before = current.find((entry) => entry.id === meta.id);
+  if (before && before.title === summary.title && before.updatedAt === summary.updatedAt) return;
+  await keepIndex([summary, ...current.filter((entry) => entry.id !== meta.id)]);
+};
+
+export const loadThread = async (id: string): Promise<{ readonly meta: ThreadMeta; readonly projection: Projection } | null> => {
+  const text = await call<string | null>('store.read', { name: fileOf(id) });
+  if (text === null) return null;
+  const kept = JSON.parse(text) as Kept;
+  return { meta: kept.meta, projection: decodeProjection(kept.projection) };
+};
+
+export const removeThread = async (id: string): Promise<void> => {
+  await call('store.remove', { name: fileOf(id) });
+  await keepIndex((threads.get() ?? []).filter((entry) => entry.id !== id));
+};

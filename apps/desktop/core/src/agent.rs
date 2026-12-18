@@ -41,6 +41,10 @@ pub struct Start {
     effort: Option<String>,
     /// The session to go on with, as an earlier run named it.
     resume: Option<String>,
+    /// The message of that session to go on from, by the id the agent gave it; what came after it is left behind.
+    resume_at: Option<String>,
+    /// Goes on as a new session, leaving the one resumed as it is.
+    fork: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -67,7 +71,8 @@ impl Agents {
         }
         let program = start.program.filter(|program| !program.trim().is_empty()).unwrap_or_else(|| "claude".to_string());
         let mut command = process::command(&program, Path::new(&start.cwd));
-        command.args(["-p", "--output-format", "stream-json", "--input-format", "stream-json", "--verbose", "--include-partial-messages", "--permission-prompt-tool", "stdio", "--permission-mode", &start.mode]);
+        // `--replay-user-messages` has each message written back when the agent reads it, which says when one sent while it worked was taken up.
+        command.args(["-p", "--output-format", "stream-json", "--input-format", "stream-json", "--verbose", "--include-partial-messages", "--replay-user-messages", "--permission-prompt-tool", "stdio", "--permission-mode", &start.mode]);
         if let Some(model) = start.model.filter(|model| !model.is_empty()) {
             command.args(["--model", &model]);
         }
@@ -76,6 +81,12 @@ impl Agents {
         }
         if let Some(resume) = start.resume.filter(|resume| !resume.is_empty()) {
             command.args(["--resume", &resume]);
+            if let Some(at) = start.resume_at.filter(|at| !at.is_empty()) {
+                command.args(["--resume-session-at", &at]);
+            }
+            if start.fork == Some(true) {
+                command.arg("--fork-session");
+            }
         }
         let mut child = command
             .stdin(Stdio::piped())
