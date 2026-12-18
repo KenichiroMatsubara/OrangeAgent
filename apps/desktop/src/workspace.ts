@@ -4,7 +4,7 @@
  */
 import { open } from '@tauri-apps/plugin-dialog';
 
-import { call, native } from './host';
+import { call, callWindow, native } from './host';
 import { createStore, keep, kept, type Store } from './store';
 
 export interface Workspace {
@@ -66,6 +66,9 @@ export const chooseFolder = async (): Promise<string | null> => {
 
 /** Reads the machine, and opens the folder the app was started with when it names one. */
 export const startWorkspace = async (): Promise<void> => {
+  // The screen starts knowing no terminal, agent, or browser pane; what an earlier screen left behind is ended.
+  await call('app.reset');
+  await callWindow('browser_reset', {});
   const read = await call<Info>('app.info');
   info.set(read);
   if (read.start) openWorkspace(read.start);
