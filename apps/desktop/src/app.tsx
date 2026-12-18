@@ -288,6 +288,8 @@ const Welcome = (): ReactElement => {
   };
   return (
     <div className="welcome">
+      {/* The window has no title bar of its own on a Mac: with no project's bar above, this is what it is dragged by. */}
+      <div className="welcome-bar" data-tauri-drag-region />
       <div className="welcome-card">
         <h1>OrangeDesk</h1>
         <p>プロジェクトのフォルダを開いてください。ターミナル、Git、エディタ、エージェントがそのフォルダで動きます。</p>
