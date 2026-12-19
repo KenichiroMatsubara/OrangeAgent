@@ -9,7 +9,7 @@ import { t3chat } from '@mail/t3chat/vite';
  * core through the development host (`npm run serve`, then `?host=<the address it prints>`).
  */
 export default defineConfig({
-  plugins: [react(), ...t3chat()],
+  plugins: [...t3chat(), react()],
   clearScreen: false,
   server: { port: 5310, strictPort: true, watch: { ignored: ['**/target/**', '**/src-tauri/**', '**/core/**'] } },
   build: { target: 'safari16', chunkSizeWarningLimit: 4000 },

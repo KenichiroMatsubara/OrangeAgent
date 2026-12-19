@@ -32,6 +32,6 @@ const worker = (): PluginOption[] => [
 
 export default defineConfig(({ command }) => ({
   // The Service Worker is built beside the page as /sw.js, so its scope is the whole site.
-  plugins: [react(), ...t3chat(), precache(), ...(command === 'serve' ? worker() : [])],
+  plugins: [...t3chat(), react(), precache(), ...(command === 'serve' ? worker() : [])],
   server: { port: 8787, strictPort: true },
 }));
