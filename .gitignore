@@ -11,3 +11,7 @@ __pycache__/
 
 # Written by `npm run deploy:config` from the build's variables
 apps/worker/wrangler.deploy.json
+
+# The desktop app's Rust build and what Tauri generates beside it
+apps/desktop/target/
+apps/desktop/src-tauri/gen/

@@ -17,7 +17,7 @@
  * files attached and the folder a file is saved in (picker.ts).
  */
 
-import { CHAT_THREAD_GONE, isModelEffort, type ChatApproval, type ChatDrivePicker, type ModelEffort } from '@mail/domain';
+import { CHAT_THREAD_GONE, isChatMode, isModelEffort, type ChatApproval, type ChatDrivePicker, type ModelEffort } from '@mail/domain';
 import type { ChatDecision, ChatStarterSource, ChatTransport } from '@mail/t3chat';
 
 import { api } from './api';
@@ -151,13 +151,21 @@ export const rememberEffort = (accountId: string, effort: ModelEffort): void => 
   }
 };
 
+/**
+ * The level a message asks for, as the Worker takes it. The chat names a level by the word the
+ * Worker offered it under; a word that is no level is left out, and the model thinks at its own.
+ */
+export const effortOf = (effort: string | undefined): { effort?: ModelEffort } => (isModelEffort(effort) ? { effort } : {});
+
 /** What a conversation and the box a conversation starts from offer alike: the models a message may be answered by, the one this browser chose, and Drive files to attach. */
 const choicesOf = (accountId: string, surroundings: Surroundings): Omit<ChatStarterSource, 'start' | 'modes'> => ({
   capabilities: () => api.chatCapabilities(accountId),
   chosenModel: () => rememberedModel(accountId),
   chooseModel: (model) => rememberModel(accountId, model),
   chosenEffort: () => rememberedEffort(accountId),
-  chooseEffort: (effort) => rememberEffort(accountId, effort),
+  chooseEffort: (effort) => {
+    if (isModelEffort(effort)) rememberEffort(accountId, effort);
+  },
   pickDriveFiles: async () => {
     const picker = await api.chatDrivePicker(accountId);
     if (!picker) throw new Error('Drive からの添付は設定されていません。');
@@ -245,17 +253,19 @@ export const createThreadTransport = (input: { accountId: string; threadId: stri
     },
     modes: async () => (await api.chatThreadModes(accountId, threadId)).modes,
     setMode: async (mode) => {
+      // The chat has a mode OrangeAgent does not (`edits`); it is never offered here, so never chosen.
+      if (!isChatMode(mode)) throw new Error('このモードは選べません。');
       await api.setChatThreadMode(accountId, threadId, { mode });
     },
     send: async (text, options = {}) => {
       const files = await prepareFiles(options.files ?? []);
-      const sent = await api.sendChatThreadMessage(accountId, threadId, { text, ...(options.delivery ? { delivery: options.delivery } : {}), ...(options.model ? { model: options.model } : {}), ...(options.effort ? { effort: options.effort } : {}) }, files);
+      const sent = await api.sendChatThreadMessage(accountId, threadId, { text, ...(options.delivery ? { delivery: options.delivery } : {}), ...(options.model ? { model: options.model } : {}), ...effortOf(options.effort) }, files);
       if (!sent.accepted) throw new Error('メッセージを送れませんでした。もう一度送ってください。');
     },
     rewind: async (messageId, text, options = {}) => {
       const files = await prepareFiles(options.files ?? []);
       const rewound = await api.rewindChatThread(accountId, threadId, {
-        messageId, text, ...(options.model ? { model: options.model } : {}), ...(options.effort ? { effort: options.effort } : {}), ...(options.drop?.length ? { drop: [...options.drop] } : {}),
+        messageId, text, ...(options.model ? { model: options.model } : {}), ...effortOf(options.effort), ...(options.drop?.length ? { drop: [...options.drop] } : {}),
       }, files);
       if (!rewound.accepted) throw new Error('答えを書いている間や、確認を待っている間は編集し直せません。止めてからもう一度どうぞ。');
     },

@@ -33,8 +33,6 @@ import {
 import * as DateTime from 'effect/DateTime';
 import { strToU8, zipSync } from 'fflate';
 
-import { callPreview, toolLabel, type PreviewEvent } from '@mail/domain';
-
 import type { ChatCapabilities, ChatDecision, ChatMode, ChatSuggestion, ChatTransport } from './api.ts';
 import { runtimeModeOf } from './modes.ts';
 import { encodeFrame } from './stream.ts';
@@ -184,14 +182,13 @@ const APPROVAL_OPTIONS: ApprovalItem['options'] = [
 /** Why the sample asks, as a conversation in 要承認 says it. */
 const ASKED = '要承認の会話なので、実行する前に確認します。';
 
-const approval = (id: string, parent: ToolItem, requestId: RuntimeRequestId, second: number, before: PreviewEvent | null = null): ApprovalItem => ({
+const approval = (id: string, parent: ToolItem, requestId: RuntimeRequestId, second: number, prompt: ReadonlyArray<string>): ApprovalItem => ({
   ...base(id, RUN_2, second, null, 'waiting'),
   parentItemId: parent.id,
   type: 'approval_request',
   requestId,
   requestKind: 'permission',
-  // As the Worker describes a waiting call: its tool in words, then what it will do.
-  prompt: [toolLabel(parent.toolName ?? ''), callPreview(parent.toolName ?? '', parent.input as Readonly<Record<string, unknown>>, before) ?? ''].join('\n'),
+  prompt: prompt.join('\n'),
   reason: ASKED,
   options: APPROVAL_OPTIONS,
 });
@@ -264,18 +261,30 @@ const T2_ASSISTANT: AssistantItem = {
     { type: 'file', id: ChatAttachmentId.make('att-workbook'), name: '10月請求一覧.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', sizeBytes: 2_310 },
   ],
 };
-/** The event the change names, as OrangeAgent recorded it. */
-const WEEKLY: PreviewEvent = { title: '週次定例', startsAt: '2026-11-27T10:00:00+09:00', endsAt: '2026-11-27T10:30:00+09:00', location: '第2会議室' };
 const T2_UPDATE = tool('t2-update-event', RUN_2, TURN_2 + 51, null, 'waiting', 'update_scheduled_event', { eventId: 'event-teirei-1127', startsAt: '2026-11-26T15:00:00+09:00', endsAt: '2026-11-26T15:30:00+09:00' });
-const T2_SEND = tool('t2-mail-send', RUN_2, TURN_2 + 52, null, 'waiting', 'mail.send', {
+const MAIL = {
   to: 'tanaka@example.co.jp',
   subject: '【変更】来週の定例は11/26(木)15時です',
   body: '田中さん\n\nお疲れさまです。来週の週次定例を、11/26(木) 15:00〜15:30 に変更しました。場所はこれまでどおり第2会議室です。\n\n議題は先月の請求の確認と、年末の予定のすり合わせです。資料は前日までに共有します。\n\nよろしくお願いします。',
-});
+};
+const T2_SEND = tool('t2-mail-send', RUN_2, TURN_2 + 52, null, 'waiting', 'mail.send', MAIL);
 const UPDATE_REQUEST = RuntimeRequestId.make('req-update-event');
 const SEND_REQUEST = RuntimeRequestId.make('req-mail-send');
-const T2_UPDATE_APPROVAL = approval('t2-approval-update', T2_UPDATE, UPDATE_REQUEST, TURN_2 + 51, WEEKLY);
-const T2_SEND_APPROVAL = approval('t2-approval-send', T2_SEND, SEND_REQUEST, TURN_2 + 52);
+// Each prompt is written out as the Worker describes a waiting call: its tool in words, then what
+// it will do, the change against the event as OrangeAgent recorded it (the 27th, 10:00, 第2会議室).
+const T2_UPDATE_APPROVAL = approval('t2-approval-update', T2_UPDATE, UPDATE_REQUEST, TURN_2 + 51, [
+  'カレンダーの予定を変える',
+  '予定名：週次定例',
+  '日時：2026年11月27日(金) 10:00〜10:30 → 2026年11月26日(木) 15:00〜15:30',
+  '場所：第2会議室',
+]);
+const T2_SEND_APPROVAL = approval('t2-approval-send', T2_SEND, SEND_REQUEST, TURN_2 + 52, [
+  'メールを送る',
+  `宛先：${MAIL.to}`,
+  `件名：${MAIL.subject}`,
+  '本文：',
+  MAIL.body,
+]);
 /** What the answer writes once both writes are made: long enough to reach the composer on a phone. */
 const T2_FINAL = [
   '週次定例を **11/26(木) 15:00〜15:30** に変更し、田中さんにメールでお知らせしました。',

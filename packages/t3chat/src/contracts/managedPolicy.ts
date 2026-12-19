@@ -173,6 +173,7 @@ export function managedPolicyDeniedMessage(organization: string, capability: str
 const RUNTIME_MODE_LABELS: Record<RuntimeMode, string> = {
   "approval-required": "Supervised",
   "auto-accept-edits": "Auto-accept edits",
+  "accept-edits": "Accept edits",
   auto: "Auto",
   "full-access": "Full access",
 };

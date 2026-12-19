@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { TOOL_LABELS } from "@mail/domain";
+import { labelPhrase } from "../../chat/words.ts";
 import {
   codeGroupLabel,
   codePlace,
-  labelPhrase,
   orangeAgentToolPresentation,
   orangeAgentToolSentence,
 } from "./orangeagent.ts";
@@ -124,9 +123,14 @@ describe("a row of OrangeAgent's browser and code calls", () => {
 });
 
 describe("the product's other tools", () => {
-  it("says every tool's label as what the call is doing, did, or failed to do", () => {
-    const unsaid = Object.values(TOOL_LABELS).filter((label) => labelPhrase(label) === null);
-    expect(unsaid).toEqual([]);
+  it("says a label by the verb it ends with, and has no phrase for one that ends with none", () => {
+    expect(labelPhrase("メールを検索する")).toEqual({
+      act: "メールを検索する",
+      running: "メールを検索しています",
+      done: "メールを検索しました",
+      failed: "メールを検索できませんでした",
+    });
+    expect(labelPhrase("notion の search")).toBeNull();
   });
 
   it("conjugates the verb the label ends with, whatever its kind", () => {

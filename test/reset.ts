@@ -19,6 +19,9 @@ afterEach(async () => {
     forgetOpenRouterModels();
     return;
   }
+  // What the chat was handed for as long as the page lives: the product's words for its tools and models.
+  const { NO_WORDS, setChatWords } = await import('../packages/t3chat/src/chat/words');
+  setChatWords(NO_WORDS);
   const { cleanup } = await import('@testing-library/react');
   cleanup();
   // What the chat keeps for as long as the page lives: where each conversation was scrolled, which calls were open.

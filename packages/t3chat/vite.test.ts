@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -41,5 +41,17 @@ describe('the Japanese catalog the chat ships', () => {
       for (const key of keysOf(source)) expect(kept[key]).toBe(japanese[key]);
     }
     expect(Object.keys(kept).length).toBeLessThan(Object.keys(japanese).length / 2);
+  });
+});
+
+describe('the chat as a package of its own', () => {
+  it('reaches for no other package of OrangeAgent, so another product can show it', () => {
+    const source = path.join(import.meta.dirname, 'src');
+    const files = readdirSync(source, { recursive: true, encoding: 'utf8' }).filter((name) => /\.(?:ts|tsx)$/u.test(name));
+    const reaching = files.filter((name) => /(?:from|import)\s*\(?\s*['"]@mail\//u.test(readFileSync(path.join(source, name), 'utf8')));
+    const manifest = JSON.parse(readFileSync(path.join(import.meta.dirname, 'package.json'), 'utf8')) as { readonly dependencies: Readonly<Record<string, string>> };
+
+    expect(reaching).toEqual([]);
+    expect(Object.keys(manifest.dependencies).filter((name) => name.startsWith('@mail/'))).toEqual([]);
   });
 });

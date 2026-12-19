@@ -1,12 +1,15 @@
 /**
  * What a Vite build needs to bundle the chat: the copied sources' own import aliases, applied
- * only to files inside this package, the Japanese catalog cut to what the copy still says
- * (below), Tailwind, whose output chat.css scopes to `.t3chat`, and PDF.js's data (`pdfData`).
+ * only to files inside this package, the React Compiler over those same files (`compiler`), the
+ * Japanese catalog cut to what the copy still says (below), Tailwind, whose output chat.css scopes
+ * to `.t3chat`, and PDF.js's data (`pdfData`). They go before the app's own React plugin, so the
+ * compiler reads the sources as they were written.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
+import { transformAsync } from '@babel/core';
 import tailwindcss from '@tailwindcss/vite';
 import type { Plugin, PluginOption } from 'vite';
 
@@ -213,7 +216,38 @@ const pdfData = (): Plugin => ({
   },
 });
 
-export const t3chat = (): PluginOption[] => [aliases(), catalog(), tailwindcss(), pdfData()];
+/*
+ * t3code is built with the React Compiler, and its components and hooks are written for that: an
+ * object or a function made in a render is expected to be the same one in the next render while
+ * what it was made from is the same. Built without the compiler, such a value is new every time,
+ * and whatever waits for it to settle (an effect, a debounce) never rests. So the copied sources
+ * are compiled as t3code compiles them. Only they are: the apps' own code is written for no compiler.
+ */
+const compiler = (): Plugin => ({
+  name: 'orangeagent-t3chat-compiler',
+  enforce: 'pre',
+  // What compiled code imports is written by the compiler, not by the sources, so a development
+  // server that looks through the sources for what to prepare does not find it. Found only when
+  // the first compiled file is asked for, it is prepared apart from React and the page is loaded
+  // again; until then the chat runs on a second copy of React ('Invalid hook call').
+  config: () => ({ optimizeDeps: { include: ['react/compiler-runtime'] } }),
+  async transform(code, id) {
+    if (!id.startsWith(source) || !/\.tsx?$/u.test(id) || /\.(?:test|d)\.tsx?$/u.test(id)) return null;
+    const result = await transformAsync(code, {
+      filename: id,
+      babelrc: false,
+      configFile: false,
+      sourceMaps: true,
+      // Types and JSX are read and written back as they are; the app's own plugins take them from there.
+      parserOpts: { plugins: id.endsWith('x') ? ['typescript', 'jsx'] : ['typescript'] },
+      plugins: ['babel-plugin-react-compiler'],
+    });
+    if (result?.code == null) return null;
+    return { code: result.code, map: result.map ?? null };
+  },
+});
+
+export const t3chat = (): PluginOption[] => [aliases(), compiler(), catalog(), tailwindcss(), pdfData()];
 
 /** The aliases alone, for a build of the Worker's code or its tests, which import `./wire` and no styles. */
 export const t3chatAliases = (): Plugin => aliases();

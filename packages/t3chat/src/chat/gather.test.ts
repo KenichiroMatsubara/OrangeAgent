@@ -1,9 +1,8 @@
-import { ARTIFACT_CARD_TYPE } from '@mail/domain';
 import { describe, expect, it } from 'vitest';
 
 import type { TimelineEntry } from '~/session-logic';
 
-import { cardArtifact, gatherArtifacts } from './gather.ts';
+import { ARTIFACT_CARD_TYPE, cardArtifact, gatherArtifacts } from './gather.ts';
 
 const answer = (id: string, runId: string, text: string): TimelineEntry =>
   ({ id, kind: 'message', createdAt: '2026-12-01T00:00:00.000Z', message: { id, role: 'assistant', text, runId, streaming: false } }) as unknown as TimelineEntry;
