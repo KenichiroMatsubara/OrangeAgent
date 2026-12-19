@@ -7,6 +7,7 @@ import { FileIcon, GitCompareIcon, HistoryIcon, MinusIcon, PlusIcon, Undo2Icon }
 import { type KeyboardEvent, type ReactElement, useEffect, useState } from 'react';
 
 import { isStaged, isUnstaged, isUntracked, letterLabel, picked, wholePath, type Change, type Status } from './git';
+import { undoable } from './trace';
 import { call } from './host';
 import { attempt, say } from './notice';
 import { askConfirm } from './overlay';
@@ -17,6 +18,7 @@ import { Empty, IconButton } from './ui';
 import { basename, dirname } from './workspace';
 
 const STATES: Readonly<Record<string, string>> = { merge: 'マージの途中です', rebase: 'リベースの途中です', 'cherry-pick': 'チェリーピックの途中です', revert: 'リバートの途中です' };
+const NAMES: Readonly<Record<string, string>> = { merge: 'マージ', rebase: 'リベース', 'cherry-pick': 'チェリーピック', revert: 'リバート' };
 
 /** The message being written for each project, kept while the panel is out of sight. */
 const drafts = new Map<string, string>();
@@ -100,6 +102,24 @@ export const Changes = ({ root, status }: ChangesProps): ReactElement => {
     setAmend(false);
     say(amend ? '直前のコミットを修正しました。' : 'コミットしました。');
   };
+  // What git is in the middle of is ended here: gone on with once nothing conflicts, or put back to where it began.
+  const proceed = async (state: Status['state']): Promise<void> => {
+    if (state === null) return;
+    if (!(await run(() => call('git.continue', { root })))) return;
+    say(`${NAMES[state]}を終えました。`);
+    // What the history began and a conflict stopped can be put back from where it has now come to.
+    const begun = undoable.get();
+    if (begun === null || begun.root !== root || begun.after !== null) return;
+    const now = await call<Status>('git.status', { root }).catch(() => null);
+    undoable.set(now?.oid ? { ...begun, after: now.oid } : null);
+  };
+  const abort = async (state: Status['state']): Promise<void> => {
+    if (state === null) return;
+    const sure = await askConfirm({ title: `${NAMES[state]}を中止しますか？`, body: '始める前の状態に戻します。途中で直した内容は消えます。', action: '中止する', danger: true });
+    if (!sure || !(await run(() => call('git.abort', { root })))) return;
+    say(`${NAMES[state]}を中止しました。`);
+    if (undoable.get()?.after === null) undoable.set(null);
+  };
   const keys = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && canCommit) void commit();
   };
@@ -122,7 +142,13 @@ export const Changes = ({ root, status }: ChangesProps): ReactElement => {
           </button>
         </div>
       </div>
-      {status.state ? <div className="banner"><span>{STATES[status.state]}。競合を直してステージし、ターミナルで続けてください。</span></div> : null}
+      {status.state ? (
+        <div className="banner" data-ends>
+          <span>{STATES[status.state]}。{conflicts.length > 0 ? '競合を直してステージすると、続けられます。' : '続けるか、中止します。'}</span>
+          <button type="button" className="button" data-size="small" data-kind="primary" disabled={busy || conflicts.length > 0} title={conflicts.length > 0 ? '競合が残っています' : undefined} onClick={() => void proceed(status.state)}>続ける</button>
+          <button type="button" className="button" data-size="small" disabled={busy} onClick={() => void abort(status.state)}>中止</button>
+        </div>
+      ) : null}
       <div className="panel-body" role="listbox" aria-label="変更">
         {status.files.length === 0 ? <Empty>変更はありません。</Empty> : null}
         {conflicts.length > 0 ? (

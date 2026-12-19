@@ -2,24 +2,33 @@
  * The editor: one file's text in CodeMirror. It saves with ⌘S, searches the file with ⌘F, and
  * follows the disk: a file changed underneath (by the agent, by git) is read again by itself
  * unless it holds changes not yet saved, in which case the person is asked which to keep.
+ *
+ * Beside the text it shows what git knows of the file: which commit each line comes from, and
+ * which lines the branch has changed since it left the one it is compared with (the same one
+ * the branch comparison uses, the repository's main branch unless another is chosen there).
+ * Both are of the file as saved: an edit moves them with their lines, and saving reads them again.
  */
 import { indentWithTab } from '@codemirror/commands';
 import { HighlightStyle, LanguageDescription, syntaxHighlighting } from '@codemirror/language';
 import { languages } from '@codemirror/language-data';
 import { openSearchPanel } from '@codemirror/search';
-import { Compartment, EditorState, type Extension, type Text } from '@codemirror/state';
-import { EditorView, keymap } from '@codemirror/view';
+import { Compartment, EditorState, RangeSet, RangeSetBuilder, StateEffect, StateField, type Extension, type StateEffectType, type Text } from '@codemirror/state';
+import { EditorView, gutter, GutterMarker, keymap } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
 import { basicSetup } from 'codemirror';
-import { type ReactElement, useEffect, useRef, useState } from 'react';
+import { GitCompareIcon, HistoryIcon, UserIcon } from 'lucide-react';
+import { type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
 
+import { lineMarks, parseDiff, type LineMark } from './diff';
+import { ago, isUntracked, status, type Based, type Blamed, type Patch } from './git';
 import { call, reason } from './host';
 import { fail } from './notice';
 import { pulse, usePulse } from './pulse';
-import { useStore } from './store';
+import { keep, kept, useStore } from './store';
 import { markDirty, tabs, takePlace, type Place } from './tabs';
-import { basename } from './workspace';
-import { Empty } from './ui';
+import { showCommit, showFileHistory } from './trace';
+import { basename, workspace } from './workspace';
+import { Empty, IconButton } from './ui';
 
 interface Contents {
   readonly text: string;
@@ -52,7 +61,116 @@ const look: Extension = EditorView.theme({
   '.cm-search label': { display: 'inline-flex', alignItems: 'center', gap: '3px', color: 'var(--muted)' },
   '.cm-tooltip': { backgroundColor: 'var(--raised)', border: '1px solid var(--border)', borderRadius: '6px', color: 'var(--text)' },
   '.cm-tooltip-autocomplete ul li[aria-selected]': { backgroundColor: 'var(--accent)', color: 'var(--accent-text)' },
+  '.cm-marks .cm-gutterElement': { padding: '0' },
+  '.cm-mark': { width: '8px', height: '100%', boxSizing: 'border-box', borderLeft: '3px solid transparent' },
+  '.cm-mark[data-kind="add"]': { borderLeftColor: 'var(--add)' },
+  '.cm-mark[data-kind="change"]': { borderLeftColor: 'var(--change)' },
+  '.cm-mark[data-kind="gone"]': { borderLeft: 'none', borderTop: '2px solid var(--remove)' },
+  '.cm-blame .cm-gutterElement': { padding: '0' },
+  '.cm-who': { width: '132px', height: '100%', boxSizing: 'border-box', padding: '0 8px', fontFamily: 'var(--sans)', fontSize: '11px', color: 'var(--faint)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', cursor: 'pointer' },
+  '.cm-who:hover': { color: 'var(--text)' },
 });
+
+/** The mark beside a line the branch changed; what was there before is what a pointer resting on it is told. */
+class Changed extends GutterMarker {
+  constructor(private readonly kind: LineMark['kind'], private readonly was: string) {
+    super();
+  }
+
+  override eq(other: GutterMarker): boolean {
+    return other instanceof Changed && other.kind === this.kind && other.was === this.was;
+  }
+
+  override toDOM(): HTMLElement {
+    const element = document.createElement('div');
+    element.className = 'cm-mark';
+    element.dataset['kind'] = this.kind;
+    if (this.was !== '') element.title = `${this.kind === 'gone' ? 'ここにあった行' : '変更前'}：\n${this.was}`;
+    return element;
+  }
+}
+
+/** Who a line comes from, written on the first line of each run from one commit; pressing it goes to the commit. */
+class Who extends GutterMarker {
+  constructor(private readonly text: string, private readonly title: string, readonly hash: string | null) {
+    super();
+  }
+
+  override eq(other: GutterMarker): boolean {
+    return other instanceof Who && other.text === this.text && other.hash === this.hash;
+  }
+
+  override toDOM(): HTMLElement {
+    const element = document.createElement('div');
+    element.className = 'cm-who';
+    element.textContent = this.text;
+    element.title = this.title;
+    return element;
+  }
+}
+
+type Markers = RangeSet<GutterMarker>;
+
+const setMarks: StateEffectType<Markers> = StateEffect.define<Markers>();
+const setBlame: StateEffectType<Markers> = StateEffect.define<Markers>();
+
+/** Markers that stay with their lines as the text is edited, until they are read again. */
+const following = (replaced: StateEffectType<Markers>): StateField<Markers> =>
+  StateField.define<Markers>({
+    create: () => RangeSet.empty,
+    update: (markers, transaction) => {
+      for (const effect of transaction.effects) {
+        if (effect.is(replaced)) return effect.value;
+      }
+      return transaction.docChanged ? markers.map(transaction.changes) : markers;
+    },
+  });
+
+const marksField = following(setMarks);
+const blameField = following(setBlame);
+
+const marksGutter: Extension = [marksField, gutter({ class: 'cm-marks', markers: (view) => view.state.field(marksField) })];
+const blameGutter: Extension = [
+  blameField,
+  gutter({
+    class: 'cm-blame',
+    markers: (view) => view.state.field(blameField),
+    domEventHandlers: {
+      click: (view, line) => {
+        let hash: string | null = null;
+        view.state.field(blameField).between(line.from, line.from, (_from, _to, marker) => {
+          if (marker instanceof Who) hash = marker.hash;
+        });
+        if (hash === null) return false;
+        showCommit(hash);
+        return true;
+      },
+    },
+  }),
+];
+
+/** Markers at the starts of the lines they are for, lines counted from 1 and given in order. */
+const markersAt = (doc: Text, entries: ReadonlyArray<readonly [number, GutterMarker]>): Markers => {
+  const builder = new RangeSetBuilder<GutterMarker>();
+  for (const [line, marker] of entries) {
+    if (line < 1 || line > doc.lines) continue;
+    const at = doc.line(line).from;
+    builder.add(at, at, marker);
+  }
+  return builder.finish();
+};
+
+const NOBODY = /^0+$/u;
+
+/** A marker for every line git knows the commit of; only the first of each run from one commit is written out. */
+const blameMarkers = (doc: Text, blamed: Blamed): Markers =>
+  markersAt(doc, blamed.lines.flatMap((index, line): Array<readonly [number, GutterMarker]> => {
+    const commit = blamed.commits[index];
+    if (!commit) return [];
+    const first = line === 0 || blamed.lines[line - 1] !== index;
+    if (NOBODY.test(commit.hash)) return [[line + 1, new Who(first ? 'まだコミットしていない' : '', 'まだコミットしていない行', null)]];
+    return [[line + 1, new Who(first ? `${commit.author}・${ago(commit.time)}` : '', `${commit.hash.slice(0, 10)} ${commit.summary}\n${commit.author}・${new Date(commit.time * 1000).toLocaleString('ja-JP')}\nクリックで履歴のこのコミットへ`, commit.hash)]];
+  }));
 
 const colors: Extension = syntaxHighlighting(
   HighlightStyle.define([
@@ -96,6 +214,18 @@ export const Editor = ({ id, path, active }: EditorProps): ReactElement => {
   const [problem, setProblem] = useState<string | null>(null);
   const [moved, setMoved] = useState(false);
   const beat = usePulse();
+  const root = useStore(workspace, (current) => current.root);
+  const state = useStore(status, (current) => current);
+  // The file's path from the top of the repository; null for a file in none.
+  const inside = state?.repository && path.startsWith(`${state.top}/`) ? path.slice(state.top.length + 1) : null;
+  const untracked = inside !== null && (state?.files.some((file) => file.path === inside && isUntracked(file)) ?? false);
+  const head = `${state?.oid ?? ''}:${state?.branch ?? ''}`;
+  const [blameOn, setBlameOn] = useState<boolean>(() => kept('desk:editor:blame', true));
+  const [marksOn, setMarksOn] = useState<boolean>(() => kept('desk:editor:marks', true));
+  const [based, setBased] = useState<Based | null>(null);
+  // Counts the times the text became the file as saved (read, saved, read again), which is when git is asked about it.
+  const [version, setVersion] = useState(0);
+  const slots = useMemo(() => ({ blame: new Compartment(), marks: new Compartment() }), []);
 
   useEffect(() => {
     let stale = false;
@@ -107,6 +237,7 @@ export const Editor = ({ id, path, active }: EditorProps): ReactElement => {
           saved.current = text;
           markDirty(id, !editor.state.doc.eq(text));
           setMoved(false);
+          setVersion((count) => count + 1);
           pulse();
         })
         .catch(fail);
@@ -120,7 +251,9 @@ export const Editor = ({ id, path, active }: EditorProps): ReactElement => {
       const state = EditorState.create({
         doc: contents.text,
         extensions: [
+          slots.blame.of([]),
           basicSetup,
+          slots.marks.of([]),
           keymap.of([indentWithTab, { key: 'Mod-s', run: save }]),
           language.of([]),
           look,
@@ -133,6 +266,7 @@ export const Editor = ({ id, path, active }: EditorProps): ReactElement => {
       const editor = new EditorView({ state, parent: place.current });
       saved.current = state.doc;
       view.current = editor;
+      setVersion((count) => count + 1);
       const first = takePlace(id);
       if (first) reveal(editor, first);
       const described = LanguageDescription.matchFilename(languages, basename(path));
@@ -148,6 +282,7 @@ export const Editor = ({ id, path, active }: EditorProps): ReactElement => {
       view.current = null;
       markDirty(id, false);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, path]);
 
   // Brought to the front, or asked to show a place while in front: go there, and take the keys.
@@ -173,6 +308,7 @@ export const Editor = ({ id, path, active }: EditorProps): ReactElement => {
         editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: contents.text }, selection: { anchor: Math.min(selection.anchor, contents.text.length), head: Math.min(selection.head, contents.text.length) } });
         saved.current = editor.state.doc;
         markDirty(id, false);
+        setVersion((count) => count + 1);
       })
       .catch(() => undefined);
     return () => {
@@ -188,11 +324,84 @@ export const Editor = ({ id, path, active }: EditorProps): ReactElement => {
     saved.current = editor.state.doc;
     markDirty(id, false);
     setMoved(false);
+    setVersion((count) => count + 1);
   };
+
+  // The two columns beside the text are there only while they are wanted, and only for a file git can know.
+  useEffect(() => {
+    if (version === 0) return;
+    view.current?.dispatch({ effects: [slots.blame.reconfigure(blameOn && inside !== null ? blameGutter : []), slots.marks.reconfigure(marksOn && inside !== null ? marksGutter : [])] });
+  }, [blameOn, marksOn, inside !== null, version === 0, slots]);
+
+  // What the branch is compared with: the one chosen in the branch comparison, or the repository's main branch.
+  useEffect(() => {
+    if (!active || root === null || inside === null || !marksOn) return;
+    let stale = false;
+    call<Based>('git.base', { root, with: kept<string | null>(`desk:compare:${root}`, null) })
+      .then((read) => {
+        if (!stale) setBased((current) => (JSON.stringify(current) === JSON.stringify(read) ? current : read));
+      })
+      .catch(() => undefined);
+    return () => {
+      stale = true;
+    };
+  }, [active, root, inside !== null, marksOn, head]);
+
+  /** Puts markers beside the text if it is still the file as saved, which is what they were read for. */
+  const put = (effect: StateEffectType<Markers>, make: (doc: Text) => Markers): void => {
+    const editor = view.current;
+    if (editor === null || saved.current === null || !editor.state.doc.eq(saved.current)) return;
+    editor.dispatch({ effects: effect.of(make(editor.state.doc)) });
+  };
+  const fork = based?.fork ?? null;
+  // The lines the branch changed since it left the other, the changes not yet committed among them.
+  useEffect(() => {
+    if (!active || version === 0 || root === null || inside === null) return;
+    if (!marksOn || fork === null) return view.current?.dispatch({ effects: setMarks.of(RangeSet.empty) });
+    let stale = false;
+    call<Patch>('git.range_diff', { root, from: fork, to: null, path: inside, orig: null, untracked })
+      .then((read) => {
+        if (!stale) put(setMarks, (doc) => markersAt(doc, lineMarks(parseDiff(read.patch)).map((mark) => [mark.line, new Changed(mark.kind, mark.was)])));
+      })
+      .catch(() => undefined);
+    return () => {
+      stale = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, version, root, inside, marksOn, fork, untracked, head]);
+  // Which commit each line comes from.
+  useEffect(() => {
+    if (!active || version === 0 || root === null || inside === null) return;
+    if (!blameOn || untracked) return view.current?.dispatch({ effects: setBlame.of(RangeSet.empty) });
+    let stale = false;
+    call<Blamed>('git.blame', { root, path: inside })
+      .then((read) => {
+        if (!stale) put(setBlame, (doc) => blameMarkers(doc, read));
+      })
+      .catch(() => view.current?.dispatch({ effects: setBlame.of(RangeSet.empty) }));
+    return () => {
+      stale = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, version, root, inside, blameOn, untracked, head]);
 
   if (problem !== null) return <Empty>{problem}</Empty>;
   return (
     <div className="editor">
+      {inside !== null ? (
+        <div className="editor-bar">
+          <span className="file-head-path" title={path}><bdi>{inside}</bdi></span>
+          <button type="button" className="chip" aria-pressed={marksOn} title={`${based?.branch ?? '比べる相手のブランチ'} から分かれたあとに変わった行に、印を付けます。印にポインタを置くと、前の内容が出ます。比べる相手は「ブランチ差分」で選びます`} onClick={() => { keep('desk:editor:marks', !marksOn); setMarksOn(!marksOn); }}>
+            <GitCompareIcon size={13} />
+            <span>{based?.branch ? `${based.branch} との差分` : 'ブランチ差分'}</span>
+          </button>
+          <button type="button" className="chip" aria-pressed={blameOn} title="行ごとに、その行を最後に変えたコミットの作者と時期を出します" onClick={() => { keep('desk:editor:blame', !blameOn); setBlameOn(!blameOn); }}>
+            <UserIcon size={13} />
+            <span>行の作者</span>
+          </button>
+          <IconButton label="このファイルの履歴" onClick={() => showFileHistory(inside)}><HistoryIcon size={14} /></IconButton>
+        </div>
+      ) : null}
       {moved ? (
         <div className="banner">
           <span>このファイルはディスク上で変更されています。保存していない変更があります。</span>
@@ -200,7 +409,8 @@ export const Editor = ({ id, path, active }: EditorProps): ReactElement => {
           <button type="button" className="button" data-size="small" onClick={() => setMoved(false)}>このまま編集する</button>
         </div>
       ) : null}
-      <div ref={place} className="editor-place" />
+      {/* The chat takes ⌘S for itself wherever it is pressed; the mark tells it the key is the editor's here. */}
+      <div ref={place} className="editor-place" data-own-keys />
     </div>
   );
 };
