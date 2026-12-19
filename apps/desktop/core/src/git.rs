@@ -5,6 +5,7 @@
 //! paths it answers with are from that top, as git names them.
 
 use std::path::{Path, PathBuf};
+use std::process::Stdio;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -33,6 +34,13 @@ pub fn call(name: &str, args: Value) -> Answer {
         "git.branches" => branches(arguments(args)?),
         "git.checkout" => checkout(arguments(args)?),
         "git.branch_delete" => branch_delete(arguments(args)?),
+        "git.merge" => merge(arguments(args)?),
+        "git.rebase" => rebase(arguments(args)?),
+        "git.cherry_pick" => pick(arguments(args)?, &["cherry-pick"]),
+        "git.revert" => pick(arguments(args)?, &["revert", "--no-edit"]),
+        "git.reset" => reset(arguments(args)?),
+        "git.continue" => resume(arguments(args)?, "--continue"),
+        "git.abort" => resume(arguments(args)?, "--abort"),
         "git.base" => base(arguments(args)?),
         "git.fetch" => remote(arguments(args)?, &["fetch", "--all", "--prune"]),
         "git.pull" => remote(arguments(args)?, &["pull", "--ff-only"]),
@@ -595,7 +603,10 @@ fn checkout(checkout: Checkout) -> Answer {
         }
         return answer(true);
     }
-    git(&top, &["switch", &checkout.name], None)?;
+    // A commit rather than a branch is checked out with no branch, which git asks to be told.
+    let branch = process::run("git", &top, &["show-ref", "--verify", "--quiet", &format!("refs/heads/{}", checkout.name)], None)?.code == 0;
+    let args: &[&str] = if branch { &["switch", &checkout.name] } else { &["switch", "--detach", &checkout.name] };
+    git(&top, args, None)?;
     answer(true)
 }
 
@@ -611,6 +622,98 @@ fn branch_delete(delete: BranchDelete) -> Answer {
     let top = repository(&delete.root)?;
     git(&top, &["branch", if delete.force { "-D" } else { "-d" }, &delete.name], None)?;
     answer(true)
+}
+
+/// Runs a command that makes commits or moves the branch, answered with what git said. No editor
+/// is waited on: a message git would have opened one for is taken as git wrote it. Git's advice on
+/// what to type next at a conflict is left out, since the screen is where it is continued or aborted.
+fn unattended(top: &Path, args: &[&str]) -> Answer {
+    let output = process::command("git", top)
+        .args(["-c", "advice.mergeConflict=false", "-c", "advice.resolveConflict=false"])
+        .args(args)
+        .env("GIT_EDITOR", "true")
+        .env("GIT_SEQUENCE_EDITOR", "true")
+        .env("GIT_MERGE_AUTOEDIT", "no")
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|error| format!("git を起動できませんでした: {error}"))?;
+    // A stop at a conflict names the files on one stream and what went wrong on the other.
+    let said = format!("{}\n{}", text(&output.stdout).trim(), text(&output.stderr).trim()).trim().to_string();
+    if !output.status.success() {
+        return Err(if said.is_empty() { format!("git {} が失敗しました。", args.first().copied().unwrap_or_default()) } else { said });
+    }
+    answer(said)
+}
+
+/// A commit or branch as the screen names it; one that begins with `-` git would read as an option.
+fn named(name: &str) -> Result<&str, String> {
+    if name.is_empty() || name.starts_with('-') {
+        return Err(format!("コミットやブランチの名前として使えません: {name}"));
+    }
+    Ok(name)
+}
+
+#[derive(Deserialize)]
+struct Onto {
+    root: String,
+    /// The branch or commit the current branch is merged with, or rebased onto.
+    target: String,
+}
+
+/// Merges into the branch checked out. A conflict stops it there, to be continued or aborted.
+fn merge(onto: Onto) -> Answer {
+    let top = repository(&onto.root)?;
+    unattended(&top, &["merge", "--no-edit", named(&onto.target)?])
+}
+
+/// Moves the commits of the branch checked out onto the target.
+fn rebase(onto: Onto) -> Answer {
+    let top = repository(&onto.root)?;
+    unattended(&top, &["rebase", named(&onto.target)?])
+}
+
+/// Whether the commit is a merge, which is picked or reverted as its change from its first parent.
+fn merged(top: &Path, hash: &str) -> bool {
+    process::run("git", top, &["rev-list", "--parents", "-n", "1", hash], None).is_ok_and(|output| output.text().split_whitespace().count() > 2)
+}
+
+/// Cherry-picks a commit onto the branch checked out, or reverts it there.
+fn pick(hash: Hash, command: &[&str]) -> Answer {
+    let top = repository(&hash.root)?;
+    let commit = named(&hash.hash)?;
+    let mut args = command.to_vec();
+    if merged(&top, commit) {
+        args.extend(["-m", "1"]);
+    }
+    args.push(commit);
+    unattended(&top, &args)
+}
+
+#[derive(Deserialize)]
+struct Reset {
+    root: String,
+    hash: String,
+    /// `soft` keeps what the commits changed staged, `mixed` keeps it in the files, `hard` throws it away with every change not committed.
+    mode: String,
+}
+
+/// Moves the branch checked out back to a commit.
+fn reset(reset: Reset) -> Answer {
+    let top = repository(&reset.root)?;
+    let mode = match reset.mode.as_str() {
+        "soft" => "--soft",
+        "mixed" => "--mixed",
+        "hard" => "--hard",
+        other => return Err(format!("知らないリセットの種類です: {other}")),
+    };
+    unattended(&top, &["reset", mode, named(&reset.hash)?])
+}
+
+/// Continues or aborts what git is in the middle of (`--continue`, `--abort`).
+fn resume(root: Root, how: &str) -> Answer {
+    let top = repository(&root.root)?;
+    let Some(state) = state(&top) else { return Err("途中の操作はありません。".to_string()) };
+    unattended(&top, &[state, how])
 }
 
 #[derive(Deserialize)]
@@ -755,5 +858,250 @@ refs/remotes/origin/main\x1forigin/main\x1fabc1234\x1f\x1f\x1f1700000000\x1f \x1
         assert!(branches[0].current && (branches[0].ahead, branches[0].behind) == (2, 1));
         assert!(branches[1].gone && !branches[1].current);
         assert!(branches[2].remote);
+    }
+
+    use serde_json::json;
+
+    /// Runs git in a test's repository; what it printed.
+    fn sh(top: &Path, args: &[&str]) -> String {
+        let output = process::run("git", top, args, None).unwrap();
+        assert_eq!(output.code, 0, "git {args:?}: {}", output.stderr);
+        output.text().trim().to_string()
+    }
+
+    /// Writes a file and commits it; the commit's hash.
+    fn save(top: &Path, file: &str, content: &str, subject: &str) -> String {
+        std::fs::write(top.join(file), content).unwrap();
+        sh(top, &["add", "-A"]);
+        sh(top, &["commit", "-q", "-m", subject]);
+        sh(top, &["rev-parse", "HEAD"])
+    }
+
+    /// A repository with one commit on `main`, which the machine's own git settings do not reach.
+    fn repo() -> (tempfile::TempDir, PathBuf, String) {
+        let folder = tempfile::tempdir().unwrap();
+        sh(folder.path(), &["init", "-q", "-b", "main"]);
+        for (key, value) in [("user.name", "Test"), ("user.email", "test@example.com"), ("commit.gpgsign", "false"), ("core.hooksPath", "/dev/null"), ("rerere.enabled", "false"), ("merge.ff", "true"), ("gc.auto", "0"), ("maintenance.auto", "false")] {
+            sh(folder.path(), &["config", key, value]);
+        }
+        let first = save(folder.path(), "a.txt", "one\n", "first");
+        let top = top(&folder.path().to_string_lossy()).unwrap();
+        (folder, top, first)
+    }
+
+    /// The same, where `main` and `side` have each changed the one line of `a.txt` their own way; `main` is checked out.
+    fn diverged() -> (tempfile::TempDir, PathBuf, String, String) {
+        let (folder, top, _) = repo();
+        sh(&top, &["switch", "-q", "-c", "side"]);
+        let side = save(&top, "a.txt", "side\n", "on side");
+        sh(&top, &["switch", "-q", "main"]);
+        let main = save(&top, "a.txt", "main\n", "on main");
+        (folder, top, main, side)
+    }
+
+    fn ask(name: &str, top: &Path, mut args: Value) -> Answer {
+        args["root"] = json!(top.to_string_lossy());
+        call(name, args)
+    }
+
+    fn head(top: &Path) -> String {
+        sh(top, &["rev-parse", "HEAD"])
+    }
+
+    fn parents(top: &Path) -> Vec<String> {
+        sh(top, &["rev-list", "--parents", "-n", "1", "HEAD"]).split(' ').skip(1).map(str::to_string).collect()
+    }
+
+    fn read(top: &Path, file: &str) -> String {
+        std::fs::read_to_string(top.join(file)).unwrap()
+    }
+
+    /// Writes the file as resolved and stages it, as the screen does.
+    fn resolve(top: &Path, content: &str) {
+        std::fs::write(top.join("a.txt"), content).unwrap();
+        ask("git.stage", top, json!({ "paths": ["a.txt"] })).unwrap();
+    }
+
+    #[test]
+    fn merges_a_branch_with_the_message_git_writes() {
+        let (_folder, top, _) = repo();
+        sh(&top, &["switch", "-q", "-c", "side"]);
+        let side = save(&top, "b.txt", "side\n", "on side");
+        sh(&top, &["switch", "-q", "main"]);
+        let main = save(&top, "c.txt", "main\n", "on main");
+
+        ask("git.merge", &top, json!({ "target": "side" })).unwrap();
+        assert_eq!(parents(&top), vec![main, side]);
+        assert_eq!(sh(&top, &["log", "-1", "--format=%s"]), "Merge branch 'side'");
+        assert_eq!(state(&top), None);
+    }
+
+    #[test]
+    fn continues_a_merge_stopped_at_a_conflict_once_it_is_resolved() {
+        let (_folder, top, main, side) = diverged();
+        let said = ask("git.merge", &top, json!({ "target": "side" })).unwrap_err();
+        assert!(said.contains("a.txt"), "{said}");
+        assert_eq!(state(&top), Some("merge"));
+
+        // Not while the conflict is still there.
+        assert!(ask("git.continue", &top, json!({})).is_err());
+        assert_eq!((state(&top), head(&top)), (Some("merge"), main.clone()));
+
+        resolve(&top, "both\n");
+        ask("git.continue", &top, json!({})).unwrap();
+        assert_eq!(state(&top), None);
+        assert_eq!(parents(&top), vec![main, side]);
+        assert_eq!(read(&top, "a.txt"), "both\n");
+    }
+
+    #[test]
+    fn aborts_a_merge_stopped_at_a_conflict() {
+        let (_folder, top, main, _) = diverged();
+        assert!(ask("git.merge", &top, json!({ "target": "side" })).is_err());
+        ask("git.abort", &top, json!({})).unwrap();
+        assert_eq!((state(&top), head(&top)), (None, main));
+        assert_eq!(read(&top, "a.txt"), "main\n");
+        assert_eq!(sh(&top, &["status", "--porcelain"]), "");
+    }
+
+    #[test]
+    fn rebases_the_branch_and_continues_past_a_conflict() {
+        let (_folder, top, main, _) = diverged();
+        sh(&top, &["switch", "-q", "side"]);
+        save(&top, "b.txt", "more\n", "more on side");
+
+        assert!(ask("git.rebase", &top, json!({ "target": "main" })).is_err());
+        assert_eq!(state(&top), Some("rebase"));
+        assert!(ask("git.continue", &top, json!({})).is_err());
+        assert_eq!(state(&top), Some("rebase"));
+
+        resolve(&top, "both\n");
+        ask("git.continue", &top, json!({})).unwrap();
+        assert_eq!(state(&top), None);
+        assert_eq!(sh(&top, &["rev-parse", "--abbrev-ref", "HEAD"]), "side");
+        assert_eq!(sh(&top, &["log", "--format=%s", "main..HEAD"]), "more on side\non side");
+        assert_eq!(sh(&top, &["merge-base", "main", "HEAD"]), main);
+        assert_eq!((read(&top, "a.txt"), read(&top, "b.txt")), ("both\n".to_string(), "more\n".to_string()));
+    }
+
+    #[test]
+    fn aborts_a_rebase_back_to_the_branch_as_it_was() {
+        let (_folder, top, _, side) = diverged();
+        sh(&top, &["switch", "-q", "side"]);
+        assert!(ask("git.rebase", &top, json!({ "target": "main" })).is_err());
+        ask("git.abort", &top, json!({})).unwrap();
+        assert_eq!((state(&top), head(&top)), (None, side));
+        assert_eq!(sh(&top, &["rev-parse", "--abbrev-ref", "HEAD"]), "side");
+    }
+
+    #[test]
+    fn picks_a_commit_and_reverts_one() {
+        let (_folder, top, first) = repo();
+        sh(&top, &["switch", "-q", "-c", "side"]);
+        let side = save(&top, "b.txt", "side\n", "on side");
+        sh(&top, &["switch", "-q", "main"]);
+
+        ask("git.cherry_pick", &top, json!({ "hash": side })).unwrap();
+        assert_eq!(parents(&top), vec![first]);
+        assert_eq!((sh(&top, &["log", "-1", "--format=%s"]), read(&top, "b.txt")), ("on side".to_string(), "side\n".to_string()));
+
+        let picked = head(&top);
+        ask("git.revert", &top, json!({ "hash": picked })).unwrap();
+        assert_eq!(parents(&top), vec![picked]);
+        assert_eq!(sh(&top, &["log", "-1", "--format=%s"]), "Revert \"on side\"");
+        assert!(!top.join("b.txt").exists());
+        assert_eq!(state(&top), None);
+    }
+
+    #[test]
+    fn picks_and_reverts_a_merge_as_its_change_from_its_first_parent() {
+        let (_folder, top, _) = repo();
+        sh(&top, &["switch", "-q", "-c", "x"]);
+        save(&top, "x.txt", "x\n", "on x");
+        sh(&top, &["switch", "-q", "-c", "y", "main"]);
+        save(&top, "y.txt", "y\n", "on y");
+        sh(&top, &["switch", "-q", "x"]);
+        ask("git.merge", &top, json!({ "target": "y" })).unwrap();
+        let merge = head(&top);
+        assert_eq!(parents(&top).len(), 2);
+
+        sh(&top, &["switch", "-q", "main"]);
+        ask("git.cherry_pick", &top, json!({ "hash": merge })).unwrap();
+        assert!(top.join("y.txt").exists() && !top.join("x.txt").exists());
+
+        sh(&top, &["switch", "-q", "x"]);
+        ask("git.revert", &top, json!({ "hash": merge })).unwrap();
+        assert!(top.join("x.txt").exists() && !top.join("y.txt").exists());
+    }
+
+    #[test]
+    fn stops_a_pick_and_a_revert_at_a_conflict_to_be_continued_or_aborted() {
+        let (_folder, top, main, side) = diverged();
+        assert!(ask("git.cherry_pick", &top, json!({ "hash": side })).is_err());
+        assert_eq!(state(&top), Some("cherry-pick"));
+        ask("git.abort", &top, json!({})).unwrap();
+        assert_eq!((state(&top), head(&top)), (None, main.clone()));
+
+        assert!(ask("git.cherry_pick", &top, json!({ "hash": side })).is_err());
+        resolve(&top, "both\n");
+        ask("git.continue", &top, json!({})).unwrap();
+        assert_eq!((state(&top), parents(&top)), (None, vec![main.clone()]));
+        assert_eq!(sh(&top, &["log", "-1", "--format=%s"]), "on side");
+
+        // Taking `main`'s change back out no longer fits what the pick left in the file.
+        let picked = head(&top);
+        assert!(ask("git.revert", &top, json!({ "hash": main })).is_err());
+        assert_eq!(state(&top), Some("revert"));
+        ask("git.abort", &top, json!({})).unwrap();
+        assert_eq!((state(&top), head(&top)), (None, picked.clone()));
+
+        assert!(ask("git.revert", &top, json!({ "hash": main })).is_err());
+        resolve(&top, "one\n");
+        ask("git.continue", &top, json!({})).unwrap();
+        assert_eq!((state(&top), parents(&top)), (None, vec![picked]));
+        assert_eq!(sh(&top, &["log", "-1", "--format=%s"]), "Revert \"on main\"");
+    }
+
+    #[test]
+    fn resets_the_branch_keeping_as_much_as_the_mode_says() {
+        let (_folder, top, first) = repo();
+        let second = save(&top, "a.txt", "two\n", "second");
+        let staged = |top: &Path| sh(top, &["diff", "--cached", "--name-only"]);
+        let changed = |top: &Path| sh(top, &["diff", "--name-only"]);
+
+        ask("git.reset", &top, json!({ "hash": first, "mode": "soft" })).unwrap();
+        assert_eq!((head(&top), staged(&top), read(&top, "a.txt")), (first.clone(), "a.txt".to_string(), "two\n".to_string()));
+
+        sh(&top, &["reset", "-q", "--hard", &second]);
+        ask("git.reset", &top, json!({ "hash": first, "mode": "mixed" })).unwrap();
+        assert_eq!((head(&top), staged(&top), changed(&top), read(&top, "a.txt")), (first.clone(), String::new(), "a.txt".to_string(), "two\n".to_string()));
+
+        sh(&top, &["reset", "-q", "--hard", &second]);
+        std::fs::write(top.join("a.txt"), "not committed\n").unwrap();
+        ask("git.reset", &top, json!({ "hash": first, "mode": "hard" })).unwrap();
+        assert_eq!((head(&top), read(&top, "a.txt"), sh(&top, &["status", "--porcelain"])), (first.clone(), "one\n".to_string(), String::new()));
+        assert_eq!(sh(&top, &["rev-parse", "--abbrev-ref", "HEAD"]), "main");
+
+        assert!(ask("git.reset", &top, json!({ "hash": second, "mode": "keep" })).is_err());
+        assert!(ask("git.reset", &top, json!({ "hash": "--hard", "mode": "soft" })).is_err());
+        assert_eq!(head(&top), first);
+    }
+
+    #[test]
+    fn checks_out_a_commit_with_no_branch_and_a_branch_by_its_name() {
+        let (_folder, top, first) = repo();
+        save(&top, "a.txt", "two\n", "second");
+        ask("git.checkout", &top, json!({ "name": first, "create": false, "from": null, "remote": false })).unwrap();
+        assert_eq!((head(&top), sh(&top, &["rev-parse", "--abbrev-ref", "HEAD"])), (first, "HEAD".to_string()));
+        ask("git.checkout", &top, json!({ "name": "main", "create": false, "from": null, "remote": false })).unwrap();
+        assert_eq!(sh(&top, &["rev-parse", "--abbrev-ref", "HEAD"]), "main");
+    }
+
+    #[test]
+    fn has_nothing_to_continue_or_abort_when_git_is_in_the_middle_of_nothing() {
+        let (_folder, top, first) = repo();
+        assert!(ask("git.continue", &top, json!({})).is_err());
+        assert!(ask("git.abort", &top, json!({})).is_err());
+        assert_eq!(head(&top), first);
     }
 }

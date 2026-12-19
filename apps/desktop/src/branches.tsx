@@ -19,6 +19,18 @@ interface Props {
 
 const REMOTE_LIMIT = 25;
 
+/** Deletes a branch once the person is sure, and once more when git holds back because its commits are nowhere else. */
+export const removeBranch = async (root: string, branch: Branch): Promise<void> => {
+  const sure = await askConfirm({ title: `ブランチ ${branch.name} を削除しますか？`, body: 'ほかのブランチに入っていないコミットがあると、削除は止まります。', action: '削除する', danger: true });
+  if (!sure) return;
+  const done = await attempt(() => call('git.branch_delete', { root, name: branch.name, force: false }));
+  if (done) return pulse();
+  const force = await askConfirm({ title: `${branch.name} を強制的に削除しますか？`, body: 'このブランチにしかないコミットは、たどれなくなります。', action: '強制的に削除する', danger: true });
+  if (!force) return;
+  await attempt(() => call('git.branch_delete', { root, name: branch.name, force: true }));
+  pulse();
+};
+
 export const Branches = ({ root, status }: Props): ReactElement | null => {
   if (!status.repository) return null;
   const run = async (work: () => Promise<unknown>): Promise<void> => {
@@ -30,14 +42,7 @@ export const Branches = ({ root, status }: Props): ReactElement | null => {
     const name = await askText({ title: '新しいブランチ', body: `いまの ${status.branch ?? 'HEAD'} から作って、切り替えます。`, placeholder: 'feature/name', action: '作る' });
     if (name !== null) await run(() => call('git.checkout', { root, name, create: true, from: null, remote: false }));
   };
-  const remove = async (branch: Branch): Promise<void> => {
-    const sure = await askConfirm({ title: `ブランチ ${branch.name} を削除しますか？`, body: 'ほかのブランチに入っていないコミットがあると、削除は止まります。', action: '削除する', danger: true });
-    if (!sure) return;
-    const done = await attempt(() => call('git.branch_delete', { root, name: branch.name, force: false }));
-    if (done) return pulse();
-    const force = await askConfirm({ title: `${branch.name} を強制的に削除しますか？`, body: 'このブランチにしかないコミットは、たどれなくなります。', action: '強制的に削除する', danger: true });
-    if (force) await run(() => call('git.branch_delete', { root, name: branch.name, force: true }));
-  };
+  const remove = (branch: Branch): Promise<void> => removeBranch(root, branch);
   const open = async (element: Element): Promise<void> => {
     const branches = await call<Branch[]>('git.branches', { root });
     const local = branches.filter((branch) => !branch.remote);
