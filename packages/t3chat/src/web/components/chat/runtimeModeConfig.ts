@@ -6,6 +6,7 @@ import { chatModeOf } from "../../../chat/modes.ts";
 import { chatWords } from "../../../chat/words.ts";
 import {
   type LucideIcon,
+  FilePenLineIcon,
   LockIcon,
   PenLineIcon,
   ShieldCheckIcon,
@@ -32,7 +33,8 @@ const worded = (
   icon,
 });
 
-// OrangeAgent's four approval modes on t3code's four runtime modes (chat/modes.ts), read-only first.
+// The chat's approval modes on the runtime modes (chat/modes.ts), read-only first. A product offers
+// the ones it has: OrangeAgent four of them, and an agent that tells edits from commands all five.
 export const runtimeModeConfig: Record<
   RuntimeMode,
   { label: string; description: string; icon: LucideIcon }
@@ -43,6 +45,12 @@ export const runtimeModeConfig: Record<
     "要承認",
     "書き込む前に毎回確認します。ページを開いて読むだけなら確認しません。",
     PenLineIcon,
+  ),
+  "accept-edits": worded(
+    "accept-edits",
+    "編集は自動",
+    "ファイルの編集は確認せずに行い、ほかは確認します。",
+    FilePenLineIcon,
   ),
   auto: worded("auto", "自動", "危ない書き込みだけ確認します。判定できないときも確認します。", ShieldCheckIcon),
   // An open lock reads like a closed one at small sizes; a crossed shield does not.

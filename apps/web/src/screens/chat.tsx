@@ -2,7 +2,7 @@ import { CalendarDays, CircleAlert, Clock, FileSpreadsheet, MessageSquarePlus, M
 import { createContext, lazy, Suspense, useContext, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { useLoaderData, useNavigate, useRevalidator } from 'react-router-dom';
 
-import type { ChatThread, PushSettings } from '@mail/domain';
+import { isChatMode, type ChatThread, type PushSettings } from '@mail/domain';
 import type { ChatStarterHandle, ChatStarterProps, ChatStarterSource } from '@mail/t3chat';
 
 import { api } from '../api';
@@ -149,7 +149,7 @@ const ChatScreen = () => {
       let started = false;
       await run(pendingKey.chatThreadCreate, async () => {
         const prepared = await prepareFiles(options.files ?? []);
-        const thread = await api.createChatThread(accountId, options.mode ? { mode: options.mode } : undefined);
+        const thread = await api.createChatThread(accountId, options.mode && isChatMode(options.mode) ? { mode: options.mode } : undefined);
         await api.sendChatThreadMessage(accountId, thread.id, { text, ...(options.model ? { model: options.model } : {}), ...effortOf(options.effort) }, prepared);
         started = true;
         void navigate(encodeURIComponent(thread.id));

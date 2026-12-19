@@ -25,6 +25,8 @@ export type ProviderSandboxMode = typeof ProviderSandboxMode.Type;
 export const RuntimeMode = Schema.Literals([
   "approval-required",
   "auto-accept-edits",
+  // Not t3code's: edits go unasked and the rest is asked about (chat/modes.ts, `edits`).
+  "accept-edits",
   "auto",
   "full-access",
 ]);
@@ -34,8 +36,9 @@ export const DEFAULT_RUNTIME_MODE: RuntimeMode = "full-access";
 const RUNTIME_MODE_RANK: Record<RuntimeMode, number> = {
   "approval-required": 0,
   "auto-accept-edits": 1,
-  auto: 2,
-  "full-access": 3,
+  "accept-edits": 2,
+  auto: 3,
+  "full-access": 4,
 };
 
 /** Whether `mode` grants the agent more than `ceiling`; no ceiling allows every mode. */
