@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { changedSpan, countLines, hunkPatch, pairLines, parseDiff } from './diff';
+import { changedSpan, countLines, hunkPatch, lineMarks, pairLines, parseDiff } from './diff';
 
 const PATCH = [
   'diff --git a/src/a.ts b/src/a.ts',
@@ -80,5 +80,23 @@ describe('a file\'s diff', () => {
     expect([...pairLines(hunk)]).toEqual([[0, 2], [2, 0], [1, 3], [3, 1]]);
     expect(changedSpan('const total = count + 1;', 'const total = count + 2;')).toEqual({ before: { start: 22, end: 23 }, after: { start: 22, end: 23 } });
     expect(changedSpan('b', 'B')).toBeNull();
+  });
+});
+
+describe('the lines a change touched', () => {
+  it('tells a line written over from one added, and marks the line after ones taken out', () => {
+    expect(lineMarks(parseDiff(PATCH))).toEqual([
+      { line: 2, kind: 'change', was: 'two' },
+      { line: 3, kind: 'change', was: '' },
+      { line: 5, kind: 'gone', was: 'four' },
+      { line: 22, kind: 'add', was: '' },
+    ]);
+  });
+
+  it('marks the last line when the end of the file was taken out, and every line of a new file', () => {
+    const tail = ['@@ -3,3 +3,1 @@', ' kept', '-gone one', '-gone two', ''].join('\n');
+    expect(lineMarks(parseDiff(tail))).toEqual([{ line: 3, kind: 'gone', was: 'gone one\ngone two' }]);
+    const fresh = ['@@ -0,0 +1,2 @@', '+a', '+b', ''].join('\n');
+    expect(lineMarks(parseDiff(fresh)).map((mark) => [mark.line, mark.kind])).toEqual([[1, 'add'], [2, 'add']]);
   });
 });

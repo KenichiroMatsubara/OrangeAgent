@@ -7,6 +7,7 @@ import { FileIcon, GitCompareIcon, HistoryIcon, MinusIcon, PlusIcon, Undo2Icon }
 import { type KeyboardEvent, type ReactElement, useEffect, useState } from 'react';
 
 import { isStaged, isUnstaged, isUntracked, letterLabel, picked, wholePath, type Change, type Status } from './git';
+import { undoable } from './trace';
 import { call } from './host';
 import { attempt, say } from './notice';
 import { askConfirm } from './overlay';
@@ -104,12 +105,20 @@ export const Changes = ({ root, status }: ChangesProps): ReactElement => {
   // What git is in the middle of is ended here: gone on with once nothing conflicts, or put back to where it began.
   const proceed = async (state: Status['state']): Promise<void> => {
     if (state === null) return;
-    if (await run(() => call('git.continue', { root }))) say(`${NAMES[state]}を終えました。`);
+    if (!(await run(() => call('git.continue', { root })))) return;
+    say(`${NAMES[state]}を終えました。`);
+    // What the history began and a conflict stopped can be put back from where it has now come to.
+    const begun = undoable.get();
+    if (begun === null || begun.root !== root || begun.after !== null) return;
+    const now = await call<Status>('git.status', { root }).catch(() => null);
+    undoable.set(now?.oid ? { ...begun, after: now.oid } : null);
   };
   const abort = async (state: Status['state']): Promise<void> => {
     if (state === null) return;
     const sure = await askConfirm({ title: `${NAMES[state]}を中止しますか？`, body: '始める前の状態に戻します。途中で直した内容は消えます。', action: '中止する', danger: true });
-    if (sure && (await run(() => call('git.abort', { root })))) say(`${NAMES[state]}を中止しました。`);
+    if (!sure || !(await run(() => call('git.abort', { root })))) return;
+    say(`${NAMES[state]}を中止しました。`);
+    if (undoable.get()?.after === null) undoable.set(null);
   };
   const keys = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && canCommit) void commit();
