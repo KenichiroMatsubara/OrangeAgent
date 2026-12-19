@@ -7,6 +7,7 @@
  *
  *   node src/index.ts login <MCP Server address> <Login Code>   once, to sign this computer in
  *   claude --dangerously-load-development-channels server:orangeagent-local
+ *   node src/index.ts browser [Playwright MCP options]          this computer's browser, signed in as the Account's is (`browser.ts`)
  *
  * Standard output is the MCP transport, so everything said to a person goes to
  * standard error.
@@ -17,6 +18,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 
 import { createBridge, INSTRUCTIONS, REPLY_TOOL, type Link } from './bridge.ts';
+import { serveBrowser } from './browser.ts';
 import { configPath, login, readConfig, writeConfig, type Config } from './config.ts';
 
 /** As `@mail/domain` names them; this program reads that package as types alone, so it runs unbuilt. */
@@ -146,4 +148,9 @@ const serve = async (): Promise<number> => {
 };
 
 const [command, ...rest] = process.argv.slice(2);
-process.exitCode = command === 'login' ? await signIn(rest[0], rest[1]) : await serve();
+const run = (): Promise<number> => {
+  if (command === 'login') return signIn(rest[0], rest[1]);
+  if (command === 'browser') return readConfig(configPath()).then((config) => serveBrowser({ config, extra: rest, say }));
+  return serve();
+};
+process.exitCode = await run();

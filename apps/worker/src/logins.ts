@@ -12,10 +12,10 @@
 
 import { asc, eq, sql } from 'drizzle-orm';
 
-import type { BrowserLogin, BrowserSettings, BrowserSignIn } from '@mail/domain';
+import type { BrowserLogin, BrowserSettings, BrowserSignIn, BrowserStorageState, StoredCookie } from '@mail/domain';
 
 import { acquireBrowser, connectBrowser, MAX_KEEP_ALIVE_MS, type BrowserBinding, type Cdp } from './cdp';
-import { browserCookies, liveView, navigate, openPage, pageStorage, type BrowserPage, type LoginState } from './browser';
+import { browserCookies, liveView, navigate, openPage, pageStorage, type BrowserCookie, type BrowserPage, type LoginState } from './browser';
 import { runBrowser, type BrowserKeeper, type LoginStore, type RunBrowser } from './browsing';
 import { decrypt, encrypt, type CipherEnvelope } from './cryptography';
 import { logBrowserSignIn } from './logging';
@@ -130,6 +130,45 @@ export const savedLogins = async (db: AccountDatabase, key: CryptoKey, accountId
     return state ? [{ id: row.id, site: row.site, state }] : [];
   }));
   return states.flat();
+};
+
+const SAME_SITE: Readonly<Record<string, StoredCookie['sameSite']>> = { strict: 'Strict', lax: 'Lax', none: 'None' };
+
+const storedCookie = (cookie: BrowserCookie): StoredCookie => ({
+  name: cookie.name,
+  value: cookie.value,
+  domain: cookie.domain,
+  path: cookie.path,
+  expires: cookie.expires ?? -1,
+  httpOnly: cookie.httpOnly === true,
+  secure: cookie.secure === true,
+  sameSite: SAME_SITE[cookie.sameSite?.toLowerCase() ?? ''] ?? 'Lax',
+});
+
+/**
+ * Saved sign-ins as one Playwright storage state: a cookie two sign-ins both
+ * hold is the later one's, and each origin's localStorage is every item any
+ * sign-in kept there, as a run's browser puts them back.
+ */
+export const storageStateOf = (states: readonly LoginState[]): BrowserStorageState => {
+  const cookies = new Map<string, StoredCookie>();
+  for (const state of states) for (const cookie of state.cookies) cookies.set(`${cookie.domain}\n${cookie.path}\n${cookie.name}`, storedCookie(cookie));
+  const storage: Record<string, Record<string, string>> = {};
+  for (const state of states) for (const [origin, items] of Object.entries(state.storage)) storage[origin] = { ...storage[origin], ...items };
+  return {
+    cookies: [...cookies.values()],
+    origins: Object.entries(storage).map(([origin, items]) => ({ origin, localStorage: Object.entries(items).map(([name, value]) => ({ name, value })) })),
+  };
+};
+
+/**
+ * Every saved sign-in, for a member's computer to start its own browser
+ * with, or null while the Account has not turned its browser on: what the
+ * Account's runs may not use, no computer takes either.
+ */
+export const exportedLogins = async (db: AccountDatabase, key: CryptoKey, accountId: string): Promise<BrowserStorageState | null> => {
+  if (!await browserEnabled(db)) return null;
+  return storageStateOf((await savedLogins(db, key, accountId)).map(({ state }) => state));
 };
 
 /** Writes back what a run's browser left of one sign-in. */

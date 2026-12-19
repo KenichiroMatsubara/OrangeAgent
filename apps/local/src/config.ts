@@ -72,7 +72,9 @@ export const login = async (input: { serverUrl: string; code: string; fetch: typ
     body: JSON.stringify({ code: input.code }),
   });
   if (!response.ok) throw new Error(`OrangeAgent did not accept the Login Code (${response.status}). Show a new one on the 接続 screen; each works once, for ten minutes.`);
-  const granted = await response.json() as { token?: unknown; expiresAt?: unknown };
+  // OrangeAgent answers inside `data`, as every route of its own does.
+  const answered = await response.json() as { data?: { token?: unknown; expiresAt?: unknown }; token?: unknown; expiresAt?: unknown };
+  const granted = answered.data ?? answered;
   if (typeof granted.token !== 'string' || typeof granted.expiresAt !== 'string') throw new Error('OrangeAgent answered without an Operator Token.');
   return { url: addresses.local, token: granted.token, expiresAt: granted.expiresAt };
 };
