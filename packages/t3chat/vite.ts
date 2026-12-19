@@ -226,6 +226,11 @@ const pdfData = (): Plugin => ({
 const compiler = (): Plugin => ({
   name: 'orangeagent-t3chat-compiler',
   enforce: 'pre',
+  // What compiled code imports is written by the compiler, not by the sources, so a development
+  // server that looks through the sources for what to prepare does not find it. Found only when
+  // the first compiled file is asked for, it is prepared apart from React and the page is loaded
+  // again; until then the chat runs on a second copy of React ('Invalid hook call').
+  config: () => ({ optimizeDeps: { include: ['react/compiler-runtime'] } }),
   async transform(code, id) {
     if (!id.startsWith(source) || !/\.tsx?$/u.test(id) || /\.(?:test|d)\.tsx?$/u.test(id)) return null;
     const result = await transformAsync(code, {
