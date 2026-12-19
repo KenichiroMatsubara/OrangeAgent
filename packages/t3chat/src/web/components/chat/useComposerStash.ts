@@ -801,7 +801,10 @@ export function useComposerStash(input: {
       {
         capture: true,
         context: readShortcutContext,
-        when: (event) => !isInSideChatPane(event.target),
+        // A host's own editor (marked `data-own-keys`) saves with the same key, which is left to it.
+        when: (event) =>
+          !isInSideChatPane(event.target) &&
+          !(event.target instanceof Element && event.target.closest("[data-own-keys]") !== null),
       },
     );
   }, [backgroundThread, handleStashShortcut, readShortcutContext]);
