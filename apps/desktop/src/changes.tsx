@@ -17,6 +17,7 @@ import { Empty, IconButton } from './ui';
 import { basename, dirname } from './workspace';
 
 const STATES: Readonly<Record<string, string>> = { merge: 'マージの途中です', rebase: 'リベースの途中です', 'cherry-pick': 'チェリーピックの途中です', revert: 'リバートの途中です' };
+const NAMES: Readonly<Record<string, string>> = { merge: 'マージ', rebase: 'リベース', 'cherry-pick': 'チェリーピック', revert: 'リバート' };
 
 /** The message being written for each project, kept while the panel is out of sight. */
 const drafts = new Map<string, string>();
@@ -100,6 +101,16 @@ export const Changes = ({ root, status }: ChangesProps): ReactElement => {
     setAmend(false);
     say(amend ? '直前のコミットを修正しました。' : 'コミットしました。');
   };
+  // What git is in the middle of is ended here: gone on with once nothing conflicts, or put back to where it began.
+  const proceed = async (state: Status['state']): Promise<void> => {
+    if (state === null) return;
+    if (await run(() => call('git.continue', { root }))) say(`${NAMES[state]}を終えました。`);
+  };
+  const abort = async (state: Status['state']): Promise<void> => {
+    if (state === null) return;
+    const sure = await askConfirm({ title: `${NAMES[state]}を中止しますか？`, body: '始める前の状態に戻します。途中で直した内容は消えます。', action: '中止する', danger: true });
+    if (sure && (await run(() => call('git.abort', { root })))) say(`${NAMES[state]}を中止しました。`);
+  };
   const keys = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && canCommit) void commit();
   };
@@ -122,7 +133,13 @@ export const Changes = ({ root, status }: ChangesProps): ReactElement => {
           </button>
         </div>
       </div>
-      {status.state ? <div className="banner"><span>{STATES[status.state]}。競合を直してステージし、ターミナルで続けてください。</span></div> : null}
+      {status.state ? (
+        <div className="banner" data-ends>
+          <span>{STATES[status.state]}。{conflicts.length > 0 ? '競合を直してステージすると、続けられます。' : '続けるか、中止します。'}</span>
+          <button type="button" className="button" data-size="small" data-kind="primary" disabled={busy || conflicts.length > 0} title={conflicts.length > 0 ? '競合が残っています' : undefined} onClick={() => void proceed(status.state)}>続ける</button>
+          <button type="button" className="button" data-size="small" disabled={busy} onClick={() => void abort(status.state)}>中止</button>
+        </div>
+      ) : null}
       <div className="panel-body" role="listbox" aria-label="変更">
         {status.files.length === 0 ? <Empty>変更はありません。</Empty> : null}
         {conflicts.length > 0 ? (
