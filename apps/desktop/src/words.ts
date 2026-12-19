@@ -96,7 +96,8 @@ export const words: ChatWords = {
   modes: {
     read_only: { label: 'プラン', description: '計画だけを立てます。ファイルは変えず、コマンドも実行しません。' },
     ask: { label: '要承認', description: 'ファイルを変える前とコマンドを実行する前に、毎回確認します。' },
-    auto: { label: '編集を自動承認', description: 'ファイルの編集は確認せずに行い、コマンドの実行は確認します。' },
+    edits: { label: '編集を自動承認', description: 'ファイルの編集は確認せずに行い、コマンドの実行は確認します。' },
+    auto: { label: '自動', description: '確認せずに進めます。Claude Code が危ないと判定した操作だけ止めます。' },
     unrestricted: { label: '無制限', description: '確認せずにファイルを変え、コマンドを実行します。' },
   },
 };

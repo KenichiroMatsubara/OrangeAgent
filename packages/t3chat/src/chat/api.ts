@@ -28,7 +28,7 @@ export interface ChatEfforts {
 export type ChatDecision = 'accept' | 'acceptForSession' | 'acceptAlways' | 'decline' | 'cancel';
 
 /** A conversation's approval mode: no writes offered, ask before each, let a judge decide (where the server can ask one), or never ask. */
-export type ChatMode = 'read_only' | 'ask' | 'auto' | 'unrestricted';
+export type ChatMode = 'read_only' | 'ask' | 'edits' | 'auto' | 'unrestricted';
 
 /** How a message sent while an answer is being written reaches it: handed to it at its next step, or queued after it. */
 export type ChatDelivery = 'steer' | 'queue';

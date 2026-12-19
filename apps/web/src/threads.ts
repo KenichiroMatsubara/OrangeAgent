@@ -17,7 +17,7 @@
  * files attached and the folder a file is saved in (picker.ts).
  */
 
-import { CHAT_THREAD_GONE, isModelEffort, type ChatApproval, type ChatDrivePicker, type ModelEffort } from '@mail/domain';
+import { CHAT_THREAD_GONE, isChatMode, isModelEffort, type ChatApproval, type ChatDrivePicker, type ModelEffort } from '@mail/domain';
 import type { ChatDecision, ChatStarterSource, ChatTransport } from '@mail/t3chat';
 
 import { api } from './api';
@@ -253,6 +253,8 @@ export const createThreadTransport = (input: { accountId: string; threadId: stri
     },
     modes: async () => (await api.chatThreadModes(accountId, threadId)).modes,
     setMode: async (mode) => {
+      // The chat has a mode OrangeAgent does not (`edits`); it is never offered here, so never chosen.
+      if (!isChatMode(mode)) throw new Error('このモードは選べません。');
       await api.setChatThreadMode(accountId, threadId, { mode });
     },
     send: async (text, options = {}) => {

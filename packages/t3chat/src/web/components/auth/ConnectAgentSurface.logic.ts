@@ -20,7 +20,8 @@ export function resolveMcpAccess(
   return access !== "read-only" &&
     ceiling !== undefined &&
     isRuntimeModeAbove(access, ceiling.maxRuntimeMode)
-    ? ceiling.maxRuntimeMode
+    ? // An agent's access has no level for `accept-edits`, which is not t3code's: its nearest stands for it.
+      ceiling.maxRuntimeMode === "accept-edits" ? "auto-accept-edits" : ceiling.maxRuntimeMode
     : access;
 }
 

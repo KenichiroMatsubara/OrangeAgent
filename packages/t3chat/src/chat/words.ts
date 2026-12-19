@@ -30,7 +30,7 @@ export interface ChatWords {
    * The product's own words for the approval modes, where its modes mean something else than the
    * chat's own words say; a mode left out keeps the chat's.
    */
-  readonly modes?: Readonly<Partial<Record<'read_only' | 'ask' | 'auto' | 'unrestricted', { readonly label: string; readonly description: string }>>>;
+  readonly modes?: Readonly<Partial<Record<'read_only' | 'ask' | 'edits' | 'auto' | 'unrestricted', { readonly label: string; readonly description: string }>>>;
 }
 
 const own = (name: string): string => name;

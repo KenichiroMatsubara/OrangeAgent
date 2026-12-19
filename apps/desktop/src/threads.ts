@@ -2,7 +2,7 @@
  * The conversations with the agent, kept in the app's own folder: each as the chat's own record
  * of it, with what is needed to go on with the agent's session, and a list of all of them.
  */
-import { decodeProjection, encodeProjection, type ChatMode, type Projection } from '@mail/t3chat/wire';
+import { decodeProjection, encodeProjection, runtimeModeOf, type ChatMode, type Projection } from '@mail/t3chat/wire';
 
 import { call } from './host';
 import { createStore, type Store } from './store';
@@ -44,7 +44,19 @@ export interface Summary {
 interface Kept {
   readonly meta: ThreadMeta;
   readonly projection: string;
+  /** How its mode is written: left out by a conversation kept before the agent's own `auto` could be chosen. */
+  readonly modes?: number;
 }
+
+/** How modes are written now. */
+const MODES = 2;
+
+/**
+ * A mode kept before the agent's own `auto` could be chosen, read as it was meant: `auto` then
+ * stood for edits unasked, which is `edits` now. So no conversation comes to ask less than its
+ * person chose.
+ */
+export const formerMode = (mode: ChatMode): ChatMode => (mode === 'auto' ? 'edits' : mode);
 
 const INDEX = 'threads.json';
 const fileOf = (id: string): string => `thread-${id}.json`;
@@ -69,7 +81,7 @@ const keepIndex = (list: ReadonlyArray<Summary>): Promise<unknown> => {
 };
 
 export const saveThread = async (meta: ThreadMeta, projection: Projection): Promise<void> => {
-  const kept: Kept = { meta, projection: encodeProjection(projection) };
+  const kept: Kept = { meta, projection: encodeProjection(projection), modes: MODES };
   await call('store.write', { name: fileOf(meta.id), text: JSON.stringify(kept) });
   const summary: Summary = { id: meta.id, root: meta.root, title: meta.title, updatedAt: meta.updatedAt };
   const current = threads.get() ?? [];
@@ -82,7 +94,10 @@ export const loadThread = async (id: string): Promise<{ readonly meta: ThreadMet
   const text = await call<string | null>('store.read', { name: fileOf(id) });
   if (text === null) return null;
   const kept = JSON.parse(text) as Kept;
-  return { meta: kept.meta, projection: decodeProjection(kept.projection) };
+  const projection = decodeProjection(kept.projection);
+  if (kept.modes === MODES || kept.meta.mode === formerMode(kept.meta.mode)) return { meta: kept.meta, projection };
+  const meta: ThreadMeta = { ...kept.meta, mode: formerMode(kept.meta.mode) };
+  return { meta, projection: { ...projection, thread: { ...projection.thread, runtimeMode: runtimeModeOf(meta.mode) } } };
 };
 
 export const removeThread = async (id: string): Promise<void> => {

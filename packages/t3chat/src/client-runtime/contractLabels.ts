@@ -104,6 +104,8 @@ export function managedRuntimeModeCeilingMessage(
   switch (ceiling) {
     case "approval-required":
       return resolve(msg("{organization} limits threads to Supervised.", { organization }));
+    // `accept-edits` is not t3code's and no organization's policy names it; it is said as its nearest.
+    case "accept-edits":
     case "auto-accept-edits":
       return resolve(msg("{organization} limits threads to Auto-accept edits.", { organization }));
     case "auto":

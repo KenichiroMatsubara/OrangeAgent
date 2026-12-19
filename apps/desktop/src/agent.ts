@@ -19,7 +19,7 @@ import { call, listen, reason } from './host';
 import { fail } from './notice';
 import { pulse } from './pulse';
 import { keep, kept } from './store';
-import { loadThread, saveThread, type ThreadMeta } from './threads';
+import { formerMode, loadThread, saveThread, type ThreadMeta } from './threads';
 import {
   abandoned, addReasoning, addText, answerTurn, emptyProjection, endTool, finishTurn, forkOf, holdTurn, itemEvent, readSteer, recordUsage, requestEvent, requestInterrupt, rewindTo,
   runEvent, startTool, startTurn, steerItem, threadEvent, threadOf, UNTITLED, type Change, type Held, type Turn, type TurnEnd,
@@ -27,8 +27,9 @@ import {
 import { callPrompt, EFFORT_CHOICES, MODEL_CHOICES, words } from './words';
 
 /** Claude Code's permission mode for each of the chat's approval modes. */
-const CLI_MODES: Readonly<Record<ChatMode, string>> = { read_only: 'plan', ask: 'manual', auto: 'acceptEdits', unrestricted: 'bypassPermissions' };
-const CHAT_MODES: Readonly<Record<string, ChatMode>> = { plan: 'read_only', manual: 'ask', default: 'ask', acceptEdits: 'auto', bypassPermissions: 'unrestricted' };
+const CLI_MODES: Readonly<Record<ChatMode, string>> = { read_only: 'plan', ask: 'manual', edits: 'acceptEdits', auto: 'auto', unrestricted: 'bypassPermissions' };
+// `dontAsk`, which refuses what it would have asked about, cannot be chosen here; told of it, the chat shows the mode that asks.
+const CHAT_MODES: Readonly<Record<string, ChatMode>> = { plan: 'read_only', manual: 'ask', default: 'ask', dontAsk: 'ask', acceptEdits: 'edits', auto: 'auto', bypassPermissions: 'unrestricted' };
 
 /** How long the agent's process is kept after an answer; it is started again, in the same session, by the next message. */
 const IDLE = 10 * 60 * 1000;
@@ -125,6 +126,9 @@ const base64 = async (file: File): Promise<string> => {
 };
 
 const MODEL_KEY = 'desk:agent:model';
+/** The mode a new conversation starts in. Kept under another name before the agent's own `auto` could be chosen (`formerMode`). */
+const MODE_KEY = 'desk:agent:mode2';
+const FORMER_MODE_KEY = 'desk:agent:mode';
 const EFFORT_KEY = 'desk:agent:effort';
 
 const capabilities: ChatCapabilities = {
@@ -506,11 +510,11 @@ const create = (meta: ThreadMeta, loaded: Projection): Conversation => {
       };
     },
     respond,
-    modes: async () => ['read_only', 'ask', 'auto', 'unrestricted'],
+    modes: async () => ['read_only', 'ask', 'edits', 'auto', 'unrestricted'],
     setMode: async (mode) => {
       setMode(mode);
       // A new conversation starts in the mode last chosen.
-      keep('desk:agent:mode', mode);
+      keep(MODE_KEY, mode);
       if (running) await write({ type: 'control_request', request_id: crypto.randomUUID(), request: { subtype: 'set_permission_mode', mode: CLI_MODES[mode] } });
     },
     send,
@@ -570,7 +574,7 @@ export const openConversation = (id: string): Promise<Conversation | null> => {
 export const startConversation = async (root: string): Promise<Conversation> => {
   const id = crypto.randomUUID();
   const at = Date.now();
-  const mode = kept<ChatMode>('desk:agent:mode', 'ask');
+  const mode = kept<ChatMode | null>(MODE_KEY, null) ?? formerMode(kept<ChatMode>(FORMER_MODE_KEY, 'ask'));
   const meta: ThreadMeta = { id, root, title: UNTITLED, createdAt: at, updatedAt: at, session: null, resumeAt: null, fork: false, mode, anchors: {}, last: null };
   const conversation = create(meta, emptyProjection(threadOf({ id, title: meta.title, createdAt: at, updatedAt: at, mode })));
   open.set(id, Promise.resolve(conversation));
