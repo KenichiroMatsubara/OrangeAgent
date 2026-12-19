@@ -1,0 +1,91 @@
+//! What the desktop app does on the machine. The window (Tauri) and the development host
+//! (`serve`) both reach it the same way: a command by name with JSON arguments, answered with
+//! JSON, and events it emits on its own (a terminal's output, the agent's lines).
+
+pub mod agent;
+pub mod environment;
+pub mod files;
+pub mod git;
+pub mod process;
+pub mod pty;
+pub mod scripts;
+pub mod search;
+pub mod store;
+
+use std::sync::Arc;
+
+use serde::de::DeserializeOwned;
+use serde::Serialize;
+use serde_json::Value;
+
+/// Where the core's events go: the window, or a development host's socket.
+pub trait Sink: Send + Sync + 'static {
+    fn emit(&self, event: &str, payload: Value);
+}
+
+/// A command's answer, or why it failed, in words a person reads.
+pub type Answer = Result<Value, String>;
+
+pub struct Core {
+    ptys: pty::Ptys,
+    agents: agent::Agents,
+    searches: search::Searches,
+}
+
+/// Reads a command's arguments into the shape it takes.
+pub fn arguments<T: DeserializeOwned>(args: Value) -> Result<T, String> {
+    serde_json::from_value(args).map_err(|error| format!("引数が正しくありません: {error}"))
+}
+
+/// A command's answer as JSON.
+pub fn answer<T: Serialize>(value: T) -> Answer {
+    serde_json::to_value(value).map_err(|error| error.to_string())
+}
+
+impl Core {
+    pub fn new(sink: Arc<dyn Sink>) -> Self {
+        Self { ptys: pty::Ptys::new(sink.clone()), agents: agent::Agents::new(sink), searches: search::Searches::default() }
+    }
+
+    /// Runs one command to its answer. It blocks for as long as the command takes, so a caller
+    /// runs it off the thread that draws.
+    pub fn call(&self, command: &str, args: Value) -> Answer {
+        match command {
+            "app.info" => environment::info(),
+            // A screen that starts knows no terminal or agent: whatever an earlier screen left running is ended.
+            "app.reset" => {
+                self.shutdown();
+                answer(true)
+            }
+            "pty.open" => self.ptys.open(arguments(args)?),
+            "pty.write" => self.ptys.write(arguments(args)?),
+            "pty.resize" => self.ptys.resize(arguments(args)?),
+            "pty.close" => self.ptys.close(arguments(args)?),
+            "files.list" => files::list(arguments(args)?),
+            "files.all" => files::all(arguments(args)?),
+            "files.read" => files::read(arguments(args)?),
+            "files.write" => files::write(arguments(args)?),
+            "files.create" => files::create(arguments(args)?),
+            "files.rename" => files::rename(arguments(args)?),
+            "files.remove" => files::remove(arguments(args)?),
+            "search.run" => self.searches.run(arguments(args)?),
+            "scripts.list" => scripts::list(arguments(args)?),
+            "agent.start" => self.agents.start(arguments(args)?),
+            "agent.send" => self.agents.send(arguments(args)?),
+            "agent.stop" => self.agents.stop(arguments(args)?),
+            "store.read" => store::read(arguments(args)?),
+            "store.write" => store::write(arguments(args)?),
+            "store.append" => store::append(arguments(args)?),
+            "store.remove" => store::remove(arguments(args)?),
+            "store.list" => store::list(arguments(args)?),
+            name if name.starts_with("git.") => git::call(name, args),
+            other => Err(format!("知らないコマンドです: {other}")),
+        }
+    }
+
+    /// Ends every process the core started, when the window closes.
+    pub fn shutdown(&self) {
+        self.ptys.close_all();
+        self.agents.stop_all();
+    }
+}

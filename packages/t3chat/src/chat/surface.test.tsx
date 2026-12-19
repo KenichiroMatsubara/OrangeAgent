@@ -1,16 +1,17 @@
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ExcelJS from 'exceljs';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // t3code's i18n runs in the browser build only; Node would resolve its server entry.
 
 import ChatSurface from './surface.tsx';
-import type { ModelEffort } from '@mail/domain';
-import type { ChatCapabilities, ChatMode, ChatTransport } from './api.ts';
+import type { ChatCapabilities, ChatEffort, ChatMode, ChatTransport } from './api.ts';
+import { SAMPLE_WORDS } from './sample.ts';
 import { forgetThreads } from './stream.ts';
 import { forgetSuggestions } from './suggestion.ts';
 import { startI18n, whenLocaleReady } from '~/i18n/runtime';
+import { setChatWords } from './words.ts';
 import { encodeFrame, ids, utc, type DomainEvent, type Projection, type Run, type RuntimeRequest, type TurnItem } from './wire.ts';
 
 const THREAD_ID = 'thread-new';
@@ -123,6 +124,9 @@ const transportOf = (events: readonly DomainEvent[] = [], modes: ReadonlyArray<C
 });
 
 // jsdom has no media queries, font loading, or layout; the chat and its editor read them as a desktop browser answers.
+// The chat keeps no words of a product's; each test hands it the sample's, and test/reset.ts takes them back.
+beforeEach(() => setChatWords(SAMPLE_WORDS));
+
 beforeAll(async () => {
   // The chat is Japanese once its catalog has loaded; a test asks for its controls by their Japanese names.
   startI18n();
@@ -708,6 +712,21 @@ describe('what the chat shows', () => {
     expect(container.querySelector('[data-tool-name="true"]')?.textContent).toBe('ツール名 mail.search');
   }, 30_000);
 
+  it('says a call by what it was asked when the product gives the call a label of its own', async () => {
+    setChatWords({ ...SAMPLE_WORDS, callLabel: (name, input) => (name === 'Bash' ? `${(input as { readonly command: string }).command} を実行する` : null) });
+    const done: DomainEvent[] = [
+      event('run.created', run('running')),
+      event('turn-item.updated', toolItem('tool-1', 1, { toolName: 'Bash', status: 'failed', input: { command: 'npm test' }, output: '1 failed' })),
+    ];
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    restore = shortRows();
+    const { container } = render(<ChatSurface threadId={THREAD_ID} transport={transportOf(done)} />);
+
+    await waitFor(() => expect(container.querySelector('[data-work-entry-id="tool-1"]') ?? container.querySelector('[data-timeline-row-kind="thinking"]')).not.toBeNull(), { timeout: 10_000 });
+    const row = await openCall(user, container, 'tool-1');
+    expect(row.textContent).toContain('npm test を実行できませんでした');
+  }, 30_000);
+
   it('folds the calls of an answer that failed into one line, as it does those of any answer, and says the failure apart', async () => {
     const reads = ['tool-1', 'tool-2', 'tool-3', 'tool-4'];
     const failed: DomainEvent[] = [
@@ -938,7 +957,7 @@ describe('what the chat shows', () => {
       chosenModel: () => null,
       chooseModel: () => undefined,
       chosenEffort: () => null,
-      chooseEffort: (effort: ModelEffort) => {
+      chooseEffort: (effort: ChatEffort) => {
         chosen.push(effort);
       },
     };

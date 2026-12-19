@@ -7,7 +7,6 @@
 import { replaceComposerContextReferences } from '@t3tools/shared/composerContextReferences.ts';
 import { EnvironmentId, type ModelSelection } from '@t3tools/contracts';
 import { DEFAULT_RESOLVED_KEYBINDINGS } from '@t3tools/shared/keybindings.ts';
-import { EFFORT_LABELS, modelLabel, shortModelLabel, type ModelEffort } from '@mail/domain';
 import { ChevronDownIcon, CpuIcon, HardDriveIcon, SlidersHorizontalIcon } from 'lucide-react';
 import { type ReactElement, type ReactNode, useEffect, useState } from 'react';
 
@@ -20,8 +19,9 @@ import { Menu, MenuGroup, MenuGroupLabel, MenuItem, MenuPopup, MenuRadioGroup, M
 import { toastManager } from '~/components/ui/toast';
 import type { ShortcutMatchContext } from '~/keybindings';
 
-import type { ChatCapabilities, ChatTransport } from './api.ts';
+import type { ChatCapabilities, ChatEffort, ChatTransport } from './api.ts';
 import { ORANGEAGENT_SETTINGS } from './provider.ts';
+import { chatWords } from './words.ts';
 
 /** Every conversation is OrangeAgent's own; t3code's environment is a single local one. */
 export const ENVIRONMENT_ID = EnvironmentId.make('orangeagent');
@@ -29,7 +29,7 @@ export const NO_MODEL: ModelSelection | null = null;
 export const noop = (): void => {};
 /** Until the server says, the chat offers no choice of model and nothing of Drive. */
 const NO_CAPABILITIES: ChatCapabilities = { models: [], efforts: {}, drivePicker: false };
-const NO_EFFORTS: ReadonlyArray<ModelEffort> = [];
+const NO_EFFORTS: ReadonlyArray<ChatEffort> = [];
 
 /** Says what the transport refused, in its own words; what happened otherwise arrives as the conversation's events. */
 export const failed = (title: string, error: unknown): void => {
@@ -128,15 +128,15 @@ function ModelChoice({ models, model, onChange, onManage }: {
         render={
           <ComposerControl
             data-chat-model-choice="true"
-            aria-label={`答えるモデル: ${modelLabel(model)}`}
-            title={`答えるモデル: ${modelLabel(model)}`}
+            aria-label={`答えるモデル: ${chatWords().modelLabel(model)}`}
+            title={`答えるモデル: ${chatWords().modelLabel(model)}`}
             className="ps-1.5 pe-1"
           />
         }
       >
         <ComposerControlIcon icon={CpuIcon} />
         {/* On a phone the model shows as its icon, as the approval mode does, and is named in its menu. */}
-        <span data-composer-control-label className="max-w-28 truncate sm:max-w-48 @max-[480px]/composer-surface:hidden">{shortModelLabel(model)}</span>
+        <span data-composer-control-label className="max-w-28 truncate sm:max-w-48 @max-[480px]/composer-surface:hidden">{chatWords().shortModelLabel(model)}</span>
         <ChevronDownIcon aria-hidden data-composer-control-chevron className="size-3.5 text-muted-foreground" />
       </MenuTrigger>
       <MenuPopup align="start" className="min-w-64" {...floating}>
@@ -149,10 +149,10 @@ function ModelChoice({ models, model, onChange, onManage }: {
                   <span className="flex size-4 shrink-0 items-center justify-center"><MenuRadioItemIndicator /></span>
                   <span className="flex min-w-0 flex-col">
                     <span className="truncate">
-                      {modelLabel(entry)}
+                      {chatWords().modelLabel(entry)}
                       {index === 0 ? <span className="ms-1.5 text-muted-foreground text-xs">既定</span> : null}
                     </span>
-                    {modelLabel(entry) === entry ? null : <span className="truncate text-muted-foreground text-xs">{entry}</span>}
+                    {chatWords().modelLabel(entry) === entry ? null : <span className="truncate text-muted-foreground text-xs">{entry}</span>}
                   </span>
                 </span>
               </MenuRadioItem>
@@ -180,14 +180,14 @@ function ModelChoice({ models, model, onChange, onManage }: {
  * that takes two or more; until one is chosen for a model whose default is not known, it reads 既定.
  */
 function EffortChoice({ efforts, fallback, effort, onChange }: {
-  readonly efforts: ReadonlyArray<ModelEffort>;
-  readonly fallback: ModelEffort | null;
-  readonly effort: ModelEffort | null;
-  readonly onChange: (effort: ModelEffort) => void;
+  readonly efforts: ReadonlyArray<ChatEffort>;
+  readonly fallback: ChatEffort | null;
+  readonly effort: ChatEffort | null;
+  readonly onChange: (effort: ChatEffort) => void;
 }): ReactElement {
   const floating = useComposerMenuProps();
   const [open, setOpen] = useComposerMenuState();
-  const label = effort === null ? '既定' : EFFORT_LABELS[effort];
+  const label = effort === null ? '既定' : chatWords().effortLabel(effort);
   const filled = effort === null ? 0 : efforts.indexOf(effort) + 1;
   return (
     <Menu open={open} onOpenChange={setOpen}>
@@ -208,14 +208,14 @@ function EffortChoice({ efforts, fallback, effort, onChange }: {
       <MenuPopup align="start" className="min-w-48" {...floating}>
         <MenuGroup>
           <MenuGroupLabel>考える深さ</MenuGroupLabel>
-          <MenuRadioGroup value={effort ?? ''} onValueChange={(next: ModelEffort) => onChange(next)}>
+          <MenuRadioGroup value={effort ?? ''} onValueChange={(next: ChatEffort) => onChange(next)}>
             {efforts.map((entry, index) => (
               <MenuRadioItem key={entry} value={entry} className="min-h-11 sm:min-h-9">
                 <span className="flex min-w-0 items-center gap-2">
                   <span className="flex size-4 shrink-0 items-center justify-center"><MenuRadioItemIndicator /></span>
                   <EffortGlyph count={efforts.length} filled={index + 1} />
                   <span className="truncate">
-                    {EFFORT_LABELS[entry]}
+                    {chatWords().effortLabel(entry)}
                     {entry === fallback ? <span className="ms-1.5 text-muted-foreground text-xs">既定</span> : null}
                   </span>
                 </span>
@@ -260,7 +260,7 @@ type ChoiceSource = Pick<ChatTransport, 'capabilities' | 'chosenModel' | 'choose
 
 /** The model and the level of effort a message is sent with, each left out when it is the default, and the composer's controls that choose them. */
 export interface ModelChoices {
-  readonly choice: { readonly model?: string; readonly effort?: ModelEffort };
+  readonly choice: { readonly model?: string; readonly effort?: ChatEffort };
   /** Whether Google Picker is configured, so a file can be saved in a Drive folder the person chooses. */
   readonly drivePicker: boolean;
   readonly extraControls: ReactNode;
@@ -276,7 +276,7 @@ export interface ModelChoices {
 export const useModelChoices = (source: ChoiceSource, onManageModels: (() => void) | undefined): ModelChoices => {
   const [capabilities, setCapabilities] = useState<ChatCapabilities>(NO_CAPABILITIES);
   const [picked, setPicked] = useState<string | null>(() => source.chosenModel?.() ?? null);
-  const [pickedEffort, setPickedEffort] = useState<ModelEffort | null>(() => source.chosenEffort?.() ?? null);
+  const [pickedEffort, setPickedEffort] = useState<ChatEffort | null>(() => source.chosenEffort?.() ?? null);
   useEffect(() => {
     let current = true;
     source.capabilities?.().then((read) => {
@@ -297,7 +297,7 @@ export const useModelChoices = (source: ChoiceSource, onManageModels: (() => voi
     setPicked(next);
     source.chooseModel?.(next);
   };
-  const chooseEffort = (next: ModelEffort): void => {
+  const chooseEffort = (next: ChatEffort): void => {
     setPickedEffort(next);
     source.chooseEffort?.(next);
   };

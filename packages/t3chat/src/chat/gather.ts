@@ -6,8 +6,6 @@
  * carry it. Once the answer has written words after a file, the file moves under the last of
  * them; a message left with neither words nor files is dropped.
  */
-import { ARTIFACT_CARD_TYPE } from '@mail/domain';
-
 import type { TimelineEntry } from '~/session-logic';
 import type { ChatAttachment } from '~/types';
 
@@ -53,6 +51,9 @@ export const gatherAnswerFiles = (entries: ReadonlyArray<TimelineEntry>): Readon
     return [{ ...entry, message: { ...entry.message, attachments: files } }];
   });
 };
+
+/** The type an Artifact is shown in a conversation under, as a card that opens it. */
+export const ARTIFACT_CARD_TYPE = 'application/vnd.orangeagent.artifact';
 
 const ARTIFACT_PREFIX = 'artifact:';
 

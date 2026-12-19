@@ -35,7 +35,7 @@ import type {
 import * as Cause from "effect/Cause";
 import * as Schema from "effect/Schema";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { m, type MessageResolver } from "../i18n/messages";
 import { appAtomRegistry } from "../rpc/atomRegistry";
@@ -311,13 +311,14 @@ export function useProjectPathSearch(
   resolve: MessageResolver = m,
 ) {
   const allowEmptyQuery = options?.allowEmptyQuery === true;
-  const normalizedTarget = {
-    environmentId: target.environmentId,
-    cwd: target.cwd,
-    query: target.query == null ? null : target.query.trim(),
-    kind: target.kind,
-    imageOnly: target.imageOnly,
-  };
+  const query = target.query == null ? null : target.query.trim();
+  // The same target while its parts are the same. t3code is built with the React Compiler, which
+  // keeps this object from one render to the next; this copy is not, and a target made anew by
+  // every render never settles: the debounce publishes it, which renders, which makes another.
+  const normalizedTarget = useMemo(
+    () => ({ environmentId: target.environmentId, cwd: target.cwd, query, kind: target.kind, imageOnly: target.imageOnly }),
+    [target.environmentId, target.cwd, query, target.kind, target.imageOnly],
+  );
   const debouncedTarget = useDebouncedValue(normalizedTarget, PROJECT_PATH_SEARCH_DEBOUNCE_MS);
   const fileAccess = useFilesystemReadAccess(debouncedTarget.environmentId, resolve);
   const { canReadFiles } = fileAccess;
