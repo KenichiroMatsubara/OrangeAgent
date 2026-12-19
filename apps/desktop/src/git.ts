@@ -70,6 +70,20 @@ export interface Based {
   readonly fork: string | null;
 }
 
+/** Where a branch is before something moves it (`git.mark`). */
+export interface Marked {
+  readonly head: string;
+  readonly branch: string | null;
+  readonly snapshot: string | null;
+}
+
+/** Which commit each line of a file comes from (`git.blame`). */
+export interface Blamed {
+  readonly commits: ReadonlyArray<{ readonly hash: string; readonly author: string; readonly time: number; readonly summary: string }>;
+  /** For each line, in order, which of the commits it comes from. */
+  readonly lines: ReadonlyArray<number>;
+}
+
 /** The tree with nothing in it, which a repository's first commit is compared against. */
 export const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
 

@@ -106,6 +106,47 @@ export const hunkPatch = (file: FileDiff, hunk: Hunk, chosen: ReadonlySet<number
   return `${[...file.header, head, ...body].join('\n')}\n`;
 };
 
+/** A line of the file as it is now that the change touched: added, written over, or the line after ones taken out. */
+export interface LineMark {
+  /** The line in the file as it is now, from 1. */
+  readonly line: number;
+  readonly kind: 'add' | 'change' | 'gone';
+  /** The lines that were there before, for a line written over or after ones taken out. */
+  readonly was: string;
+}
+
+/** The lines of the file as it is now that a change touched, to mark beside the file's own text. */
+export const lineMarks = (file: FileDiff): ReadonlyArray<LineMark> => {
+  const marks: LineMark[] = [];
+  for (const hunk of file.hunks) {
+    let removed: string[] = [];
+    let changing = false;
+    let last = Math.max(1, hunk.newStart - 1);
+    for (const line of hunk.lines) {
+      if (line.kind === 'note') continue;
+      if (line.kind === 'remove') {
+        removed.push(line.text);
+        changing = false;
+        continue;
+      }
+      const at = line.new ?? last;
+      last = at;
+      if (line.kind === 'add') {
+        marks.push({ line: at, kind: removed.length > 0 || changing ? 'change' : 'add', was: removed.join('\n') });
+        changing = changing || removed.length > 0;
+        removed = [];
+        continue;
+      }
+      if (removed.length > 0) marks.push({ line: at, kind: 'gone', was: removed.join('\n') });
+      removed = [];
+      changing = false;
+    }
+    // Lines taken out at the very end have no line after them: the last line there is carries the mark.
+    if (removed.length > 0) marks.push({ line: last, kind: 'gone', was: removed.join('\n') });
+  }
+  return marks;
+};
+
 /** How many lines a file's change adds and removes. */
 export const countLines = (file: FileDiff): { readonly added: number; readonly removed: number } => {
   let added = 0;

@@ -41,6 +41,11 @@ pub fn call(name: &str, args: Value) -> Answer {
         "git.reset" => reset(arguments(args)?),
         "git.continue" => resume(arguments(args)?, "--continue"),
         "git.abort" => resume(arguments(args)?, "--abort"),
+        "git.mark" => mark(arguments(args)?),
+        "git.undo" => undo(arguments(args)?),
+        "git.stashes" => stashes(arguments(args)?),
+        "git.stash_at" => stash_at(arguments(args)?),
+        "git.blame" => blame(arguments(args)?),
         "git.base" => base(arguments(args)?),
         "git.fetch" => remote(arguments(args)?, &["fetch", "--all", "--prune"]),
         "git.pull" => remote(arguments(args)?, &["pull", "--ff-only"]),
@@ -341,6 +346,8 @@ struct Log {
     all: bool,
     /// Only commits that changed this path.
     path: Option<String>,
+    /// Only commits whose message or author holds these words, whatever their case.
+    search: Option<String>,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -377,8 +384,38 @@ fn parse_log(output: &str) -> Vec<Entry> {
         .collect()
 }
 
+/// The commits whose message holds the words and those whose author does, as one list, newest first.
+/// Git has no "either" between the two, so each is asked for and the answers are put together.
+fn searched(top: &Path, log: &Log, words: &str) -> Answer {
+    let reach = format!("--max-count={}", log.limit.clamp(1, 2000) + log.skip);
+    let mut found: Vec<Entry> = Vec::new();
+    for by in [format!("--grep={words}"), format!("--author={words}")] {
+        let mut args = vec!["log", "--date-order", LOG_FORMAT, &reach, "-i", "--fixed-strings", &by];
+        if log.all {
+            args.extend(["--exclude=refs/stash", "--all"]);
+        }
+        if let Some(path) = &log.path {
+            args.extend(["--", path]);
+        }
+        let output = process::run("git", top, &args, None)?;
+        if output.code != 0 {
+            continue;
+        }
+        for entry in parse_log(&output.text()) {
+            if !found.iter().any(|known| known.hash == entry.hash) {
+                found.push(entry);
+            }
+        }
+    }
+    found.sort_by(|a, b| b.time.cmp(&a.time));
+    answer(found.into_iter().skip(log.skip as usize).take(log.limit.clamp(1, 2000) as usize).collect::<Vec<_>>())
+}
+
 fn log(log: Log) -> Answer {
     let top = repository(&log.root)?;
+    if let Some(words) = log.search.as_deref().map(str::trim).filter(|words| !words.is_empty()) {
+        return searched(&top, &log, words);
+    }
     let limit = format!("--max-count={}", log.limit.clamp(1, 2000));
     let skip = format!("--skip={}", log.skip);
     let mut args = vec!["log", "--date-order", LOG_FORMAT, &limit, &skip];
@@ -714,6 +751,159 @@ fn resume(root: Root, how: &str) -> Answer {
     let top = repository(&root.root)?;
     let Some(state) = state(&top) else { return Err("途中の操作はありません。".to_string()) };
     unattended(&top, &[state, how])
+}
+
+#[derive(Deserialize)]
+struct Mark {
+    root: String,
+    /// Keeps the changes not committed too, for something that throws them away (a hard reset).
+    snapshot: bool,
+}
+
+#[derive(Serialize)]
+struct Marked {
+    head: String,
+    branch: Option<String>,
+    /// The changes not committed, as a commit no branch holds; None when there are none or they were not asked for.
+    snapshot: Option<String>,
+}
+
+/// Where the branch is before something moves it, so that it can be put back there (`git.undo`).
+fn mark(mark: Mark) -> Answer {
+    let top = repository(&mark.root)?;
+    let head = git(&top, &["rev-parse", "HEAD"], None)?.text().trim().to_string();
+    let named = process::run("git", &top, &["symbolic-ref", "--short", "--quiet", "HEAD"], None)?;
+    let branch = (named.code == 0).then(|| named.text().trim().to_string());
+    let snapshot = if mark.snapshot { Some(git(&top, &["stash", "create"], None)?.text().trim().to_string()).filter(|hash| !hash.is_empty()) } else { None };
+    answer(Marked { head, branch, snapshot })
+}
+
+#[derive(Deserialize)]
+struct Undo {
+    root: String,
+    /// The branch that was moved, and where it was before and after: nothing is undone once it has moved again.
+    branch: String,
+    before: String,
+    after: String,
+    /// `soft` and `mixed` put back a reset of that kind; `keep` puts the files back too, and stops rather than lose a change made since.
+    mode: String,
+    snapshot: Option<String>,
+}
+
+/// Puts the branch back where a mark found it, with the changes the mark kept.
+fn undo(undo: Undo) -> Answer {
+    let top = repository(&undo.root)?;
+    if state(&top).is_some() {
+        return Err("途中の操作があるので、取り消せません。".to_string());
+    }
+    let branch = git(&top, &["rev-parse", "--abbrev-ref", "HEAD"], None)?.text().trim().to_string();
+    let head = git(&top, &["rev-parse", "HEAD"], None)?.text().trim().to_string();
+    if branch != undo.branch || head != undo.after {
+        return Err("そのあとにブランチが動いたので、取り消せません。".to_string());
+    }
+    let mode = match undo.mode.as_str() {
+        "soft" => "--soft",
+        "mixed" => "--mixed",
+        "keep" => "--keep",
+        other => return Err(format!("知らない取り消しの種類です: {other}")),
+    };
+    unattended(&top, &["reset", mode, named(&undo.before)?])?;
+    if let Some(snapshot) = &undo.snapshot {
+        unattended(&top, &["stash", "apply", "--index", named(snapshot)?])?;
+    }
+    answer(true)
+}
+
+/// The changes put aside, newest first, each as the commit git keeps it in: its first parent is where it was made.
+fn stashes(root: Root) -> Answer {
+    let top = repository(&root.root)?;
+    let output = process::run("git", &top, &["stash", "list", LOG_FORMAT], None)?;
+    if output.code != 0 {
+        return answer(Vec::<Entry>::new());
+    }
+    answer(parse_log(&output.text()))
+}
+
+#[derive(Deserialize)]
+struct StashAt {
+    root: String,
+    /// The commit of the changes put aside; their place in the list moves as others come and go.
+    hash: String,
+    /// `apply` keeps them in the list, `pop` takes them out of it, `drop` throws them away.
+    action: String,
+}
+
+fn stash_at(stash: StashAt) -> Answer {
+    let top = repository(&stash.root)?;
+    let action = match stash.action.as_str() {
+        "apply" => "apply",
+        "pop" => "pop",
+        "drop" => "drop",
+        other => return Err(format!("知らない操作です: {other}")),
+    };
+    let listed = git(&top, &["stash", "list", "--format=%H"], None)?.text();
+    let Some(index) = listed.lines().position(|hash| hash == stash.hash) else { return Err("その退避は、もうありません。".to_string()) };
+    unattended(&top, &["stash", action, &format!("stash@{{{index}}}")])
+}
+
+#[derive(Deserialize)]
+struct Blame {
+    root: String,
+    path: String,
+}
+
+#[derive(Serialize, Debug, PartialEq, Default)]
+struct Author {
+    hash: String,
+    author: String,
+    /// Seconds since 1970.
+    time: i64,
+    summary: String,
+}
+
+#[derive(Serialize, Debug, PartialEq, Default)]
+struct Blamed {
+    /// The commits the file's lines come from; a hash of zeros is the changes not committed.
+    commits: Vec<Author>,
+    /// For each line of the file, in order, which of the commits it comes from.
+    lines: Vec<usize>,
+}
+
+/// Reads `git blame --porcelain`: a commit is described where it first appears, and each line of the file follows a tab.
+fn parse_blame(output: &str) -> Blamed {
+    let mut blamed = Blamed::default();
+    let mut current: Option<usize> = None;
+    for line in output.lines() {
+        if line.starts_with('\t') {
+            if let Some(at) = current {
+                blamed.lines.push(at);
+            }
+            continue;
+        }
+        let (key, value) = line.split_once(' ').unwrap_or((line, ""));
+        if key.len() >= 40 && key.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            let known = blamed.commits.iter().position(|commit| commit.hash == key);
+            current = Some(known.unwrap_or_else(|| {
+                blamed.commits.push(Author { hash: key.to_string(), ..Author::default() });
+                blamed.commits.len() - 1
+            }));
+            continue;
+        }
+        let Some(commit) = current.and_then(|at| blamed.commits.get_mut(at)) else { continue };
+        match key {
+            "author" => commit.author = value.to_string(),
+            "author-time" => commit.time = value.parse().unwrap_or(0),
+            "summary" => commit.summary = value.to_string(),
+            _ => {}
+        }
+    }
+    blamed
+}
+
+/// Which commit each line of a file comes from, the file as it is on the disk.
+fn blame(blame: Blame) -> Answer {
+    let top = repository(&blame.root)?;
+    answer(parse_blame(&git(&top, &["blame", "--porcelain", "--", &blame.path], None)?.text()))
 }
 
 #[derive(Deserialize)]
@@ -1103,5 +1293,146 @@ refs/remotes/origin/main\x1forigin/main\x1fabc1234\x1f\x1f\x1f1700000000\x1f \x1
         assert!(ask("git.continue", &top, json!({})).is_err());
         assert!(ask("git.abort", &top, json!({})).is_err());
         assert_eq!(head(&top), first);
+    }
+
+    #[test]
+    fn puts_a_merge_back_where_it_began_unless_the_branch_has_moved_since() {
+        let (_folder, top, _) = repo();
+        sh(&top, &["switch", "-q", "-c", "side"]);
+        save(&top, "b.txt", "side\n", "on side");
+        sh(&top, &["switch", "-q", "main"]);
+        let main = save(&top, "c.txt", "main\n", "on main");
+        std::fs::write(top.join("note.txt"), "not committed\n").unwrap();
+
+        let marked = ask("git.mark", &top, json!({ "snapshot": false })).unwrap();
+        assert_eq!((marked["head"].as_str(), marked["branch"].as_str(), marked["snapshot"].as_str()), (Some(main.as_str()), Some("main"), None));
+        ask("git.merge", &top, json!({ "target": "side" })).unwrap();
+        let merged = head(&top);
+
+        // Once the branch has moved again, there is nothing to put back.
+        let moved = json!({ "branch": "main", "before": main, "after": main, "mode": "keep", "snapshot": null });
+        assert!(ask("git.undo", &top, moved).is_err());
+        assert_eq!(head(&top), merged);
+
+        ask("git.undo", &top, json!({ "branch": "main", "before": main, "after": merged, "mode": "keep", "snapshot": null })).unwrap();
+        assert_eq!(head(&top), main);
+        assert!(!top.join("b.txt").exists());
+        assert_eq!(read(&top, "note.txt"), "not committed\n");
+    }
+
+    #[test]
+    fn puts_back_a_hard_reset_with_the_changes_it_threw_away() {
+        let (_folder, top, first) = repo();
+        let second = save(&top, "a.txt", "two\n", "second");
+        std::fs::write(top.join("b.txt"), "staged\n").unwrap();
+        sh(&top, &["add", "b.txt"]);
+        std::fs::write(top.join("a.txt"), "not staged\n").unwrap();
+
+        let marked = ask("git.mark", &top, json!({ "snapshot": true })).unwrap();
+        let snapshot = marked["snapshot"].as_str().unwrap().to_string();
+        ask("git.reset", &top, json!({ "hash": first, "mode": "hard" })).unwrap();
+        assert_eq!((head(&top), read(&top, "a.txt"), top.join("b.txt").exists()), (first.clone(), "one\n".to_string(), false));
+
+        ask("git.undo", &top, json!({ "branch": "main", "before": second, "after": first, "mode": "keep", "snapshot": snapshot })).unwrap();
+        assert_eq!((head(&top), read(&top, "a.txt"), read(&top, "b.txt")), (second, "not staged\n".to_string(), "staged\n".to_string()));
+        assert_eq!(sh(&top, &["diff", "--cached", "--name-only"]), "b.txt");
+        assert_eq!(sh(&top, &["diff", "--name-only"]), "a.txt");
+    }
+
+    #[test]
+    fn puts_back_a_soft_and_a_mixed_reset_and_a_rebase() {
+        let (_folder, top, first) = repo();
+        let second = save(&top, "a.txt", "two\n", "second");
+        for mode in ["soft", "mixed"] {
+            ask("git.reset", &top, json!({ "hash": first, "mode": mode })).unwrap();
+            ask("git.undo", &top, json!({ "branch": "main", "before": second, "after": first, "mode": mode, "snapshot": null })).unwrap();
+            assert_eq!((head(&top), sh(&top, &["status", "--porcelain"])), (second.clone(), String::new()));
+        }
+
+        sh(&top, &["switch", "-q", "-c", "side", &first]);
+        let side = save(&top, "b.txt", "side\n", "on side");
+        ask("git.rebase", &top, json!({ "target": "main" })).unwrap();
+        let rebased = head(&top);
+        assert_ne!(rebased, side);
+        ask("git.undo", &top, json!({ "branch": "side", "before": side, "after": rebased, "mode": "keep", "snapshot": null })).unwrap();
+        assert_eq!((head(&top), sh(&top, &["rev-parse", "--abbrev-ref", "HEAD"])), (side, "side".to_string()));
+    }
+
+    #[test]
+    fn lists_the_changes_put_aside_and_applies_pops_and_drops_one_by_its_commit() {
+        let (_folder, top, _) = repo();
+        assert_eq!(ask("git.stashes", &top, json!({})).unwrap(), json!([]));
+        std::fs::write(top.join("a.txt"), "older\n").unwrap();
+        sh(&top, &["stash", "push", "-q", "-m", "older"]);
+        std::fs::write(top.join("a.txt"), "newer\n").unwrap();
+        sh(&top, &["stash", "push", "-q", "-m", "newer"]);
+
+        let listed = ask("git.stashes", &top, json!({})).unwrap();
+        assert_eq!((listed[0]["subject"].as_str(), listed[1]["subject"].as_str()), (Some("On main: newer"), Some("On main: older")));
+        assert_eq!(listed[1]["parents"][0].as_str(), Some(head(&top).as_str()));
+        let (newer, older) = (listed[0]["hash"].as_str().unwrap().to_string(), listed[1]["hash"].as_str().unwrap().to_string());
+
+        // The older one, though it is not at the top of the list.
+        ask("git.stash_at", &top, json!({ "hash": older, "action": "apply" })).unwrap();
+        assert_eq!(read(&top, "a.txt"), "older\n");
+        assert_eq!(ask("git.stashes", &top, json!({})).unwrap().as_array().map(Vec::len), Some(2));
+        sh(&top, &["checkout", "-q", "--", "a.txt"]);
+
+        ask("git.stash_at", &top, json!({ "hash": older, "action": "drop" })).unwrap();
+        assert!(ask("git.stash_at", &top, json!({ "hash": older, "action": "apply" })).is_err());
+        ask("git.stash_at", &top, json!({ "hash": newer, "action": "pop" })).unwrap();
+        assert_eq!(read(&top, "a.txt"), "newer\n");
+        assert_eq!(ask("git.stashes", &top, json!({})).unwrap(), json!([]));
+    }
+
+    #[test]
+    fn searches_the_log_by_message_and_by_author_and_keeps_to_a_path() {
+        let (_folder, top, _) = repo();
+        // Dated apart: the two answers are put together by the commits' times.
+        let commit = |file: &str, name: &str, date: &str, subject: &str| {
+            std::fs::write(top.join(file), subject).unwrap();
+            sh(&top, &["add", "-A"]);
+            sh(&top, &["-c", &format!("user.name={name}"), "commit", "-q", "--date", date, "-m", subject]);
+        };
+        commit("b.txt", "Test", "2030-01-01T00:00:00", "Add the Parser");
+        commit("c.txt", "Parsons", "2030-01-02T00:00:00", "other work");
+        commit("a.txt", "Test", "2030-01-03T00:00:00", "unrelated");
+        let subjects = |args: Value| -> Vec<String> {
+            let mut all = json!({ "limit": 50, "skip": 0, "all": false, "path": null, "search": null });
+            all.as_object_mut().unwrap().extend(args.as_object().unwrap().clone());
+            ask("git.log", &top, all).unwrap().as_array().unwrap().iter().map(|entry| entry["subject"].as_str().unwrap().to_string()).collect()
+        };
+
+        assert_eq!(subjects(json!({ "search": "pars" })), vec!["other work", "Add the Parser"]);
+        assert_eq!(subjects(json!({ "search": "pars", "skip": 1 })), vec!["Add the Parser"]);
+        assert_eq!(subjects(json!({ "search": "nothing like it" })), Vec::<String>::new());
+        assert_eq!(subjects(json!({ "path": "a.txt" })), vec!["unrelated", "first"]);
+        assert_eq!(subjects(json!({ "path": "a.txt", "search": "FIRST" })), vec!["first"]);
+    }
+
+    #[test]
+    fn reads_which_commit_each_line_comes_from() {
+        let zeros = "0".repeat(40);
+        let output = format!("{a} 1 1 2\nauthor Ken\nauthor-mail <ken@example.com>\nauthor-time 1700000000\nauthor-tz +0900\nsummary Add a thing\nfilename a.txt\n\tfirst line\n{a} 2 2\n\tauthor of nothing\n{zeros} 3 3 1\nauthor Not Committed Yet\nauthor-time 1700000100\nsummary Version of a.txt from a.txt\nfilename a.txt\n\t\n", a = "a".repeat(40));
+        let blamed = parse_blame(&output);
+        assert_eq!(blamed.lines, vec![0, 0, 1]);
+        assert_eq!(blamed.commits[0], Author { hash: "a".repeat(40), author: "Ken".into(), time: 1_700_000_000, summary: "Add a thing".into() });
+        assert_eq!(blamed.commits[1].hash, zeros);
+    }
+
+    #[test]
+    fn blames_a_file_with_lines_from_two_commits_and_one_not_committed() {
+        let (_folder, top, first) = repo();
+        std::fs::write(top.join("a.txt"), "one\ntwo\n").unwrap();
+        sh(&top, &["-c", "user.name=Other", "commit", "-q", "-am", "second"]);
+        let second = head(&top);
+        std::fs::write(top.join("a.txt"), "one\ntwo\nthree\n").unwrap();
+
+        let blamed = ask("git.blame", &top, json!({ "path": "a.txt" })).unwrap();
+        let of = |line: usize| blamed["commits"][blamed["lines"][line].as_u64().unwrap() as usize].clone();
+        assert_eq!((of(0)["hash"].as_str(), of(0)["author"].as_str()), (Some(first.as_str()), Some("Test")));
+        assert_eq!((of(1)["hash"].as_str(), of(1)["author"].as_str(), of(1)["summary"].as_str()), (Some(second.as_str()), Some("Other"), Some("second")));
+        assert!(of(2)["hash"].as_str().unwrap().bytes().all(|byte| byte == b'0'));
+        assert_eq!(blamed["lines"].as_array().map(Vec::len), Some(3));
     }
 }
