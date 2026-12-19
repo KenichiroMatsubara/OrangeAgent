@@ -15,7 +15,7 @@ OrangeAgent の Worker には入りません。Cloudflare にも何も置きま�
 | 検索 | プロジェクト全体の検索（正規表現、単語単位、絞り込み）と、⌘P のファイル検索 |
 | スクリプト | `package.json` のスクリプトを一覧にし、クリックでターミナルに流します。workspaces と npm / pnpm / yarn / bun に対応 |
 | ブラウザ | アプリの中の別の WebView。ターミナルに出た URL はここで開きます |
-| エージェント | Claude Code を画面なしで動かし、チャットで操作します。画面は OrangeAgent と同じもの（`packages/t3chat`）です。会話はプロジェクトごとに残り、左の一覧から切り替えます |
+| エージェント | Claude Code を画面なしで動かし、チャットで操作します。画面は OrangeAgent と同じもの（`packages/t3chat`）です。会話はプロジェクトごとに残り、左の一覧から切り替えます。確認のしかたは Claude Code のモードから選びます：プラン（`plan`）、要承認（`manual`）、編集を自動承認（`acceptEdits`）、自動（`auto`）、無制限（`bypassPermissions`） |
 
 ## 必要なもの
 
