@@ -19,7 +19,7 @@ import {
   recordOperatorTokenUse,
   revokeOperatorToken,
 } from '../operator';
-import { keyBrowser } from '../logins';
+import { exportedLogins, keyBrowser } from '../logins';
 import { memoryStoreOf, standingMemories } from '../memory/store';
 import type { Providers } from '../providers';
 import { gone, invalid, noAccess } from '../refusal';
@@ -158,6 +158,34 @@ export const tokenRoutes = (providers: Providers) => {
     }
     await recordOperatorTokenUse({ db, tokenId: operator.id, at });
     return serveLocal({ namespace: env.LOCAL_CALLS, accountId, holder: { tokenId: operator.id, identityId: operator.identityId } });
+  });
+
+  /**
+   * The Account's saved browser sign-ins, for a member's own computer to start
+   * its own browser with (`apps/local`), so its Claude Code browses signed in
+   * without Browser Run (ADR 0207). A plain request rather than an MCP tool,
+   * so the cookies never pass through a model; admitted by the member's
+   * Operator Token alone, as the Local Agent is.
+   */
+  routes.get('/public/organizations/:accountId/browser-logins', async (context) => {
+    const env = context.env;
+    const accountId = context.req.param('accountId');
+    const presented = presentedToken(context.req.raw);
+    if (!presented) return context.text('An Operator Token must be presented in the Authorization header.', 401);
+    const database = await activeAccountDatabase(env, accountId);
+    if (!database) return context.text('This Account is not available.', 503);
+    const db = drizzleAccountDatabase(database);
+    const at = new Date();
+    const operator = await authenticateOperatorToken({ db, presented, at });
+    if (!operator) return context.text('This Operator Token is not recognised, or it has expired.', 401);
+    if (!await isActiveIdentity({ control: env.CONTROL_DB, accountId, identityId: operator.identityId })) {
+      return context.text('The person this Operator Token acts as is no longer in this Account.', 403);
+    }
+    await recordOperatorTokenUse({ db, tokenId: operator.id, at });
+    const state = await exportedLogins(db, await accountKeyFor(env, accountId), accountId);
+    if (!state) return context.text('The Account has not turned its browser on. Turn it on on the ブラウザ screen.', 403);
+    context.header('Cache-Control', 'no-store');
+    return context.json(state);
   });
 
   /**

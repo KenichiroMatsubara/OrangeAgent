@@ -20,3 +20,26 @@ export type LocalAnswer =
 /** What the Local Agent sends to learn its socket is still open, and what OrangeAgent answers without waking. */
 export const LOCAL_PING = 'ping';
 export const LOCAL_PONG = 'pong';
+
+/** One cookie as Playwright's storage state holds it; a cookie that ends with the browser has `expires` -1. */
+export interface StoredCookie {
+  name: string;
+  value: string;
+  domain: string;
+  path: string;
+  expires: number;
+  httpOnly: boolean;
+  secure: boolean;
+  sameSite: 'Strict' | 'Lax' | 'None';
+}
+
+/**
+ * The Account's saved browser sign-ins as a member's computer takes them, in
+ * the shape Playwright reads as a storage state: every cookie, and each
+ * origin's localStorage. The computer's own browser starts with them, so it
+ * is signed in where the Account's browser is without Browser Run.
+ */
+export interface BrowserStorageState {
+  cookies: StoredCookie[];
+  origins: Array<{ origin: string; localStorage: Array<{ name: string; value: string }> }>;
+}

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { masterKey } from './cryptography';
-import { accountBrowser, beginSignIn, browserEnabled, browserSettings, browserTimeZone, cancelSignIn, removeLogin, saveSignIn, savedLogins, setBrowserEnabled, setBrowserTimeZone } from './logins';
+import { accountBrowser, beginSignIn, browserEnabled, browserSettings, browserTimeZone, cancelSignIn, removeLogin, saveSignIn, savedLogins, setBrowserEnabled, setBrowserTimeZone, storageStateOf } from './logins';
 import { accountDatabase } from './storage/database';
 import { fakeBrowser, pageAnswers } from '../test/browser';
 import { createMigratedTestD1, type TestD1Database } from '../test/d1';
@@ -151,5 +151,22 @@ describe("the Account's browser", () => {
 
     await expect(beginSignIn({ db, binding: fakeBrowser().binding, accountId: 'organization-1', url: 'javascript:alert(1)', at: new Date() })).rejects.toMatchObject({ code: 'invalid' });
     await expect(beginSignIn({ db, binding: undefined, accountId: 'organization-1', url: 'https://example.com/', at: new Date() })).rejects.toMatchObject({ code: 'upstream' });
+  });
+});
+
+describe('saved sign-ins as a Playwright storage state', () => {
+  it('keeps the later of two sign-ins\' same cookie, ends a cookie without an expiry with the browser, and merges each origin\'s localStorage', () => {
+    const state = storageStateOf([
+      { cookies: [{ name: 'sid', value: 'old', domain: '.example.com', path: '/' }, { name: 'a', value: '1', domain: 'a.example.com', path: '/', sameSite: 'None', secure: true }], storage: { 'https://a.example.com': { x: '1' } } },
+      { cookies: [{ name: 'sid', value: 'new', domain: '.example.com', path: '/', sameSite: 'strict' }], storage: { 'https://a.example.com': { y: '2' } } },
+    ]);
+
+    expect(state).toEqual({
+      cookies: [
+        { name: 'sid', value: 'new', domain: '.example.com', path: '/', expires: -1, httpOnly: false, secure: false, sameSite: 'Strict' },
+        { name: 'a', value: '1', domain: 'a.example.com', path: '/', expires: -1, httpOnly: false, secure: true, sameSite: 'None' },
+      ],
+      origins: [{ origin: 'https://a.example.com', localStorage: [{ name: 'x', value: '1' }, { name: 'y', value: '2' }] }],
+    });
   });
 });
