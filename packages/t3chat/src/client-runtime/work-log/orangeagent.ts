@@ -25,6 +25,12 @@ export interface OrangeAgentToolPresentation {
 const DECLINED = "拒否したので実行しませんでした。";
 
 const BROWSER: Readonly<Record<string, Phrase>> = {
+  "browser.sites": {
+    act: "ログインしてあるサイトを調べる",
+    running: "ログインしてあるサイトを調べています",
+    done: "ログインしてあるサイトを調べました",
+    failed: "ログインしてあるサイトを調べられませんでした",
+  },
   "browser.open": {
     act: "ブラウザでページを開く",
     running: "ブラウザでページを開いています",

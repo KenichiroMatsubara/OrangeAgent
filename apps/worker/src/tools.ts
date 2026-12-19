@@ -183,8 +183,12 @@ export const TOOL_DESCRIPTIONS: Readonly<Record<ToolName, ToolDescription>> = {
     },
   },
   // A run's browser is Cloudflare Browser Run's, signed in to every site the Account saved a sign-in for on the ブラウザ screen (ADR 0200).
+  'browser.sites': {
+    description: 'List the sites the browser is signed in to: each one a person saved a sign-in for on the ブラウザ screen, with the page they signed in at and when it was last used. Call it before you say you do not know a site, service, or app the person names, or before you ask for its URL: it may be one of these, and its page is where to start.',
+    parameters: { type: 'object', properties: {}, additionalProperties: false },
+  },
   'browser.open': {
-    description: `Open a URL in a real Chrome, signed in to every site saved on the ブラウザ screen, for what web.search cannot do: script-drawn pages, pages behind a sign-in, or operating a site. Answers as browser.read does. Every browser action takes effect at once and cannot be undone: be sure you were asked before you submit, buy, send, book, cancel, or delete. Never sign in yourself: when asked to, say the site needs signing in on the ブラウザ screen, and stop.`,
+    description: `Open a URL in a real Chrome, signed in to every site saved on the ブラウザ screen (browser.sites lists them), for what web.search cannot do: script-drawn pages, pages behind a sign-in, or operating a site. Answers as browser.read does. Every browser action takes effect at once and cannot be undone: be sure you were asked before you submit, buy, send, book, cancel, or delete. Never sign in yourself: when asked to, say the site needs signing in on the ブラウザ screen, and stop.`,
     parameters: {
       type: 'object',
       properties: { url: { type: 'string' } },
@@ -705,7 +709,7 @@ export const accountReadHandlers = (database: D1Database): ToolHandlers => {
 };
 
 /** Every tool that writes: what a Planned Write can freeze. */
-export type WriteToolName = Exclude<ToolName, 'mail.search' | 'mail.read' | 'calendar.search' | 'drive.search' | 'drive.read' | 'meet.search' | 'meet.read' | 'tasks.search' | 'query_scheduled_events' | 'query_contacts' | 'artifact.read' | 'artifact.query' | 'activate_skill' | 'read_skill_resource' | 'web.search' | 'memory.search' | 'run.token' | 'file.hand' | 'code.run' | 'agent.run' | 'local.ask' | 'browser.open' | 'browser.read' | 'browser.click' | 'browser.type' | 'browser.select' | 'browser.press'>;
+export type WriteToolName = Exclude<ToolName, 'mail.search' | 'mail.read' | 'calendar.search' | 'drive.search' | 'drive.read' | 'meet.search' | 'meet.read' | 'tasks.search' | 'query_scheduled_events' | 'query_contacts' | 'artifact.read' | 'artifact.query' | 'activate_skill' | 'read_skill_resource' | 'web.search' | 'memory.search' | 'run.token' | 'file.hand' | 'code.run' | 'agent.run' | 'local.ask' | 'browser.sites' | 'browser.open' | 'browser.read' | 'browser.click' | 'browser.type' | 'browser.select' | 'browser.press'>;
 
 export const isWriteTool = (name: string): name is WriteToolName => Boolean(toolNamed(name)?.writes);
 
