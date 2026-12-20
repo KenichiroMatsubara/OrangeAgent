@@ -21,6 +21,7 @@ import {
 } from '@t3tools/contracts';
 import { ArrowLeftIcon, PencilIcon, XIcon } from 'lucide-react';
 import type { LegendListRef } from '@legendapp/list/react';
+import { useRouterState } from '@tanstack/react-router';
 import { createRef, type ReactElement, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { ChatComposer, type ChatComposerHandle } from '~/components/chat/ChatComposer';
@@ -36,11 +37,12 @@ import { derivePendingApprovals } from '~/session-logic';
 import { useQuietThreadProjection, useThreadLastVisitedAt, useThreadUpdatedAt } from '~/state/entities';
 import { useMediaQuery } from '~/hooks/useMediaQuery';
 import type { ComposerFileAttachment, ComposerImageAttachment } from '~/composerDraftStore';
+import { assistantCitationFromLocation } from '~/lib/assistantCitationNavigation';
 import { observeResize } from '~/lib/observeResize';
 import type { TerminalContextDraft } from '~/lib/terminalContext';
 import type { ChatFileAttachment, ChatMessage } from '~/types';
 
-import type { ChatDecision, ChatMode, ChatQueueChange, ChatSurfaceProps, ChatTransport } from './api.ts';
+import type { ChatCommand, ChatDecision, ChatMode, ChatQueueChange, ChatSurfaceProps, ChatTransport } from './api.ts';
 import { COMPOSER_FIXED, DropHint, ENVIRONMENT_ID, failed, NO_MODEL, noop, useFileDrop, useModelChoices, writtenText } from './composer.tsx';
 import { FileContext, FilePreview, type FileCommands, type PreviewedFile, saveFile } from './files.tsx';
 import { ChatFrame } from './frame.tsx';
@@ -205,6 +207,11 @@ interface Sending {
   readonly message: ChatMessage;
 }
 
+/** Until the transport says, no command is offered. */
+const NO_COMMANDS: ReadonlyArray<ChatCommand> = [];
+/** The whole conversation is held here, so an answer a quote names is never on a page still to load. */
+const WHOLE_HISTORY = { _tag: 'found' } as const;
+
 /** How long an accepted message waits for its answer to show before the composer stops waiting. */
 const SENDING_LIMIT_MS = 15_000;
 
@@ -240,6 +247,8 @@ function Conversation({ threadId, transport, onOpenThread, onTitle, onManageMode
 
   // The modes the server offers, which it alone knows: 自動 only where it can ask a judge.
   const [offered, setOffered] = useState<ReadonlyArray<ChatMode> | null>(null);
+  // The commands and Skills the agent takes, offered when `/` is typed.
+  const [commands, setCommands] = useState<ReadonlyArray<ChatCommand>>(NO_COMMANDS);
   // The models a message may be answered by, and whether Drive is reachable through Google Picker.
   const { choice, drivePicker, choiceRow, extraAttachActions } = useModelChoices(transport, onManageModels);
   const fileDrop = useFileDrop(composerRef);
@@ -281,6 +290,23 @@ function Conversation({ threadId, transport, onOpenThread, onTitle, onManageMode
       current = false;
     };
   }, [transport]);
+  useEffect(() => {
+    let current = true;
+    setCommands(NO_COMMANDS);
+    transport.commands?.().then((read) => {
+      if (current) setCommands(read);
+    }, () => undefined);
+    return () => {
+      current = false;
+    };
+  }, [transport]);
+  // A quote pressed, in the composer or in a sent message, names the passage it was taken from; the timeline goes there and marks it.
+  const place = useRouterState({ select: (state) => state.location });
+  const citationRequest = useMemo(() => {
+    const citation = assistantCitationFromLocation(place.href);
+    if (citation === null || citation.threadId !== threadId) return null;
+    return { citation, key: place.state.assistantCitationActivation ?? place.href };
+  }, [place, threadId]);
 
   const structure = useQuietThreadProjection(threadRef);
   const updatedAt = useThreadUpdatedAt(threadRef);
@@ -337,7 +363,7 @@ function Conversation({ threadId, transport, onOpenThread, onTitle, onManageMode
   }), [transport, drivePicker, onOpenArtifact]);
   const runtimeMode = projection?.thread.runtimeMode ?? 'approval-required';
   // Until the server says which modes it offers, the composer offers only the one the conversation is in.
-  const providers = useMemo(() => [orangeagentProvider(offered === null ? [runtimeMode] : offered.map(runtimeModeOf))], [offered, runtimeMode]);
+  const providers = useMemo(() => [orangeagentProvider(offered === null ? [runtimeMode] : offered.map(runtimeModeOf), commands)], [offered, runtimeMode, commands]);
 
   const respond = async (requestId: RuntimeRequestId, decision: ProviderApprovalDecision, feedback?: string): Promise<void> => {
     setResponding((ids) => [...ids, requestId]);
@@ -503,6 +529,10 @@ function Conversation({ threadId, transport, onOpenThread, onTitle, onManageMode
           threadStartCheckpointAvailable
           onRevertToTurnCount={rewindFrom}
           onForkFromRun={forkFromRun}
+          // Words selected in an answer are quoted into the message being written, where the transport tells the model what a quote says.
+          {...(transport.quotes ? { onCiteAssistantText: (citation, anchor) => composerRef.current?.citeAssistantText(citation, anchor) ?? false } : {})}
+          citationRequest={citationRequest}
+          citationHistory={WHOLE_HISTORY}
           isRevertingCheckpoint={rewinding !== null}
           onImageExpand={setExpanded}
           onFileOpen={(file) => {

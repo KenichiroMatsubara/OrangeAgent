@@ -17,11 +17,12 @@
  * writing, waiting for the person, running subagents or programs — is told to the list of
  * conversations (`activity.ts`).
  */
-import type { ChatCapabilities, ChatDecision, ChatSendOptions, ChatTransport } from '@mail/t3chat';
-import { encodeFrame, foldEvent, runtimeModeOf, utc, type ChatAttachment, type ChatMode, type DomainEvent, type Projection, type TurnItem } from '@mail/t3chat/wire';
+import type { ChatCapabilities, ChatCommand, ChatDecision, ChatSendOptions, ChatTransport } from '@mail/t3chat';
+import { encodeFrame, foldEvent, plainText, runtimeModeOf, toldText, utc, type ChatAttachment, type ChatMode, type DomainEvent, type Projection, type TurnItem } from '@mail/t3chat/wire';
 import { ids } from '@mail/t3chat/wire';
 
 import { activityOf, forget, markEnded, markSeen, report, tasksAfter, type Tasks, type Work } from './activity';
+import { askCommands, commandsIn } from './commands';
 import { call, listen, reason } from './host';
 import { fail } from './notice';
 import { pulse } from './pulse';
@@ -31,7 +32,7 @@ import {
   abandoned, addReasoning, addText, answerTurn, emptyProjection, endSubagent, endTool, finishTurn, forkOf, holdTurn, itemEvent, progressSubagent, readSteer, recordUsage, requestEvent, requestInterrupt, rewindTo,
   runEvent, startSubagent, startTool, startTurn, steerItem, threadEvent, threadOf, UNTITLED, type Change, type Held, type SubagentItem, type Turn, type TurnEnd,
 } from './timeline';
-import { callPrompt, EFFORT_CHOICES, MODEL_CHOICES, words } from './words';
+import { callPrompt, EFFORT_CHOICES, MODEL_CHOICES, START_EFFORT, words } from './words';
 
 /** Claude Code's permission mode for each of the chat's approval modes. */
 const CLI_MODES: Readonly<Record<ChatMode, string>> = { read_only: 'plan', ask: 'manual', edits: 'acceptEdits', auto: 'auto', unrestricted: 'bypassPermissions' };
@@ -84,6 +85,8 @@ interface Hold {
 interface Steer {
   readonly id: string;
   readonly text: string;
+  /** The message as the agent was told it, which is how it writes it back. */
+  readonly told: string;
   readonly attachments: ReadonlyArray<ChatAttachment>;
 }
 
@@ -163,9 +166,74 @@ const MODE_KEY = 'desk:agent:mode2';
 const FORMER_MODE_KEY = 'desk:agent:mode';
 const EFFORT_KEY = 'desk:agent:effort';
 
+/** How long an agent started only to list its commands is waited for. */
+const LISTING = 30 * 1000;
+const commandsKey = (root: string): string => `desk:agent:commands:${root}`;
+/** The commands each project's agent listed since the app was opened. */
+const listed = new Map<string, Promise<ReadonlyArray<ChatCommand>>>();
+
+/** Keeps what a project's agent listed, for the conversations opened after and for the next time the app is. */
+const learnCommands = (root: string, commands: ReadonlyArray<ChatCommand>): void => {
+  listed.set(root, Promise.resolve(commands));
+  keep(commandsKey(root), commands);
+};
+
+/**
+ * Starts an agent in the project only to ask what commands it takes, and ends it. It is sent no
+ * message, so no model answers and nothing of a conversation is kept.
+ */
+const listCommands = async (root: string): Promise<ReadonlyArray<ChatCommand>> => {
+  startListening();
+  const { id } = await call<{ id: number }>('agent.start', { cwd: root, program: null, mode: CLI_MODES.read_only, model: null, effort: null, resume: null, resume_at: null, fork: false });
+  try {
+    return await new Promise<ReadonlyArray<ChatCommand>>((resolve, reject) => {
+      const late = window.setTimeout(() => reject(new Error('エージェントがコマンドを答えませんでした。')), LISTING);
+      byProcess.set(id, (event) => {
+        if (event.kind === 'exit') return reject(new Error(event.stderr || 'エージェントが終了しました。'));
+        let found: ReadonlyArray<ChatCommand> | null = null;
+        try {
+          found = commandsIn(record(JSON.parse(event.line)));
+        } catch {
+          return;
+        }
+        if (found === null) return;
+        window.clearTimeout(late);
+        resolve(found);
+      });
+      for (const event of early.get(id) ?? []) byProcess.get(id)?.(event);
+      early.delete(id);
+      call<boolean>('agent.send', { id, line: JSON.stringify(askCommands(crypto.randomUUID())) }).catch(reject);
+    });
+  } finally {
+    byProcess.delete(id);
+    await call('agent.stop', { id }).catch(() => undefined);
+  }
+};
+
+/**
+ * The commands and Skills a project's agent takes. The agent is asked once each time the app is
+ * opened; until it has answered, what it listed the last time is offered, so `/` has something
+ * to offer at once.
+ */
+const commandsOf = (root: string): Promise<ReadonlyArray<ChatCommand>> => {
+  const before = kept<ReadonlyArray<ChatCommand> | null>(commandsKey(root), null);
+  const asked = listed.get(root) ?? listCommands(root).then((found) => {
+    keep(commandsKey(root), found);
+    return found;
+  }, () => before ?? []);
+  listed.set(root, asked);
+  return before === null ? asked : Promise.race([asked, new Promise<ReadonlyArray<ChatCommand>>((resolve) => window.setTimeout(() => resolve(before), 0))]);
+};
+
+/**
+ * A model the chat offers: the one named, or the strongest when none is, or when it was one no
+ * longer offered (`default`, Claude Code's own setting, which named no model on the screen).
+ */
+const offered = (model: string | null): string => (model !== null && MODEL_CHOICES.includes(model) ? model : MODEL_CHOICES[0] ?? 'opus');
+
 const capabilities: ChatCapabilities = {
   models: MODEL_CHOICES,
-  efforts: Object.fromEntries(MODEL_CHOICES.map((model) => [model, { levels: EFFORT_CHOICES, default: null }])),
+  efforts: Object.fromEntries(MODEL_CHOICES.map((model) => [model, { levels: EFFORT_CHOICES, default: START_EFFORT }])),
   drivePicker: false,
 };
 
@@ -418,8 +486,9 @@ const create = (meta: ThreadMeta, loaded: Projection, keptChildren: Children = n
     // The list is ordered by when the person last wrote, so what the agent does does not move it.
     meta.updatedAt = now();
     markSeen(meta.id);
-    if (meta.title === UNTITLED && text.trim()) {
-      meta.title = (text.trim().split('\n')[0] ?? '').slice(0, 60);
+    const said = plainText(text).trim();
+    if (meta.title === UNTITLED && said) {
+      meta.title = (said.split('\n')[0] ?? '').slice(0, 60);
       push(threadEvent({ ...projection.thread, title: meta.title, updatedAt: utc(now()) }, now()));
     }
   };
@@ -517,6 +586,12 @@ const create = (meta: ThreadMeta, loaded: Projection, keptChildren: Children = n
       return;
     }
     if (type === 'control_request') return asked(event);
+    if (type === 'control_response') {
+      // Asked as it started, the agent lists the commands it takes now, a Skill added since the app was opened among them.
+      const found = commandsIn(event);
+      if (found !== null) learnCommands(meta.root, found);
+      return;
+    }
     if (type === 'result') return ended(event);
     if (nested && (type === 'assistant' || type === 'user')) return onNested(parent, type, record(event['message']));
     // The agent writes with no message to answer: something it ran in the background ended, and it goes on by itself.
@@ -543,7 +618,7 @@ const create = (meta: ThreadMeta, loaded: Projection, keptChildren: Children = n
       // A message of the person's, written back as the agent reads it.
       if (uuid && !nested) meta.last = uuid;
       const read = wordsOf(message['content']);
-      const index = steers.findIndex((steer) => read.endsWith(steer.text));
+      const index = steers.findIndex((steer) => read.endsWith(steer.told));
       const [steer] = index < 0 ? [] : steers.splice(index, 1);
       if (steer && turn) apply(readSteer(turn, steer.id, now()));
       return;
@@ -612,6 +687,7 @@ const create = (meta: ThreadMeta, loaded: Projection, keptChildren: Children = n
     });
     running = { id, model, effort, cost: 0 };
     byProcess.set(id, onAgent);
+    void write(askCommands(crypto.randomUUID())).catch(() => undefined);
     for (const event of early.get(id) ?? []) onAgent(event);
     early.delete(id);
   };
@@ -637,22 +713,35 @@ const create = (meta: ThreadMeta, loaded: Projection, keptChildren: Children = n
     return { content, attachments };
   };
 
-  const chosenModel = (): string => kept<string>(MODEL_KEY, 'default');
-  const chosenEffort = (): string | null => kept<string | null>(EFFORT_KEY, null);
+  // Each conversation keeps its own model, so choosing one in another conversation neither changes this one nor ends its agent.
+  const chosenModel = (): string => offered(meta.model ?? kept<string | null>(MODEL_KEY, null));
+  const chosenEffort = (): string => meta.effort ?? kept<string | null>(EFFORT_KEY, null) ?? START_EFFORT;
+  /** Keeps a model or a level for this conversation, and for the conversations started after it. */
+  const choose = (model: string, effort: string | null): void => {
+    meta.model = model;
+    meta.effort = effort;
+    keep(MODEL_KEY, model);
+    keep(EFFORT_KEY, effort);
+    save();
+  };
 
   const send = async (text: string, options: ChatSendOptions = {}): Promise<void> => {
-    const { content, attachments } = await contentOf(text, options.files ?? []);
+    // The record keeps a quote as the person placed it; the agent is told the words it quotes.
+    const told = toldText(text);
+    const { content, attachments } = await contentOf(told, options.files ?? []);
     const line = { type: 'user', message: { role: 'user', content } };
     if (turn !== null) {
       // Handed to the answer being written: the agent reads it at its next step.
       const id = `${turn.runId}:steer:${crypto.randomUUID()}`;
       await write(line);
       apply(steerItem(turn, id, text, attachments, now()));
-      steers.push({ id, text, attachments });
+      steers.push({ id, text, told, attachments });
       return;
     }
     const model = options.model ?? chosenModel();
     const effort = options.effort ?? chosenEffort();
+    meta.model = model;
+    meta.effort = effort;
     await ensure(model, effort);
     begin(text, attachments, model, effort);
     try {
@@ -748,16 +837,18 @@ const create = (meta: ThreadMeta, loaded: Projection, keptChildren: Children = n
       const events = forkOf(projection, runId, id, now());
       const anchor = meta.anchors[runId];
       if (events === null || !anchor?.after || meta.session === null) throw new Error('この答えからは、新しい会話で続けられません。');
-      const copy: ThreadMeta = { id, root: meta.root, title: `${meta.title}（続き）`, createdAt: now(), updatedAt: now(), session: meta.session, resumeAt: anchor.after, fork: true, mode: meta.mode, anchors: { ...meta.anchors }, last: anchor.after };
+      const copy: ThreadMeta = { id, root: meta.root, title: `${meta.title}（続き）`, createdAt: now(), updatedAt: now(), session: meta.session, resumeAt: anchor.after, fork: true, mode: meta.mode, model: chosenModel(), effort: chosenEffort(), anchors: { ...meta.anchors }, last: anchor.after };
       const start = emptyProjection(threadOf({ id, title: copy.title, createdAt: copy.createdAt, updatedAt: copy.updatedAt, mode: copy.mode }));
       await saveThread(copy, events.reduce(foldEvent, start), new Map([...children].map(([child, kept]) => [child, kept.projection])));
       return id;
     },
+    quotes: true,
+    commands: () => commandsOf(meta.root),
     capabilities: async () => capabilities,
     chosenModel,
-    chooseModel: (model) => keep(MODEL_KEY, model),
+    chooseModel: (model) => choose(model, chosenEffort()),
     chosenEffort,
-    chooseEffort: (effort) => keep(EFFORT_KEY, effort),
+    chooseEffort: (effort) => choose(chosenModel(), effort),
     attachmentUrls: urls,
   };
 
@@ -784,7 +875,10 @@ export const startConversation = async (root: string): Promise<Conversation> => 
   const id = crypto.randomUUID();
   const at = Date.now();
   const mode = kept<ChatMode | null>(MODE_KEY, null) ?? formerMode(kept<ChatMode>(FORMER_MODE_KEY, 'ask'));
-  const meta: ThreadMeta = { id, root, title: UNTITLED, createdAt: at, updatedAt: at, session: null, resumeAt: null, fork: false, mode, anchors: {}, last: null };
+  const meta: ThreadMeta = {
+    id, root, title: UNTITLED, createdAt: at, updatedAt: at, session: null, resumeAt: null, fork: false, mode,
+    model: offered(kept<string | null>(MODEL_KEY, null)), effort: kept<string | null>(EFFORT_KEY, null) ?? START_EFFORT, anchors: {}, last: null,
+  };
   const conversation = create(meta, emptyProjection(threadOf({ id, title: meta.title, createdAt: at, updatedAt: at, mode })));
   open.set(id, Promise.resolve(conversation));
   return conversation;

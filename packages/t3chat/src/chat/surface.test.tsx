@@ -141,6 +141,8 @@ beforeAll(async () => {
   Range.prototype.getBoundingClientRect = () => new DOMRect();
   Element.prototype.getClientRects = noRects;
   document.elementFromPoint = () => null;
+  // The composer's menu keeps the highlighted choice in view.
+  Element.prototype.scrollIntoView = () => undefined;
   // The timeline lays out only the rows its viewport has room for.
   for (const name of ['clientHeight', 'offsetHeight', 'clientWidth', 'offsetWidth'] as const) {
     Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get: () => 800 });
@@ -327,6 +329,108 @@ describe('the chat surface', () => {
         addEventListener: () => undefined, removeEventListener: () => undefined,
         addListener: () => undefined, removeListener: () => undefined, dispatchEvent: () => false,
       });
+    }
+  }, 30_000);
+
+  it('offers the commands and Skills the transport lists once / is typed, narrowed by the name, and puts the one chosen in the composer', async () => {
+    const commands = vi.fn(async () => [
+      { name: 'tdd', description: 'テストから書いて進めます' },
+      { name: 'make-pr', description: 'プルリクエストを作ります', hint: '<題>' },
+    ]);
+    const transport = { ...transportOf(), commands };
+    const user = userEvent.setup();
+    render(<ChatSurface threadId={THREAD_ID} transport={transport} />);
+
+    const editor = await screen.findByTestId('composer-editor', {}, { timeout: 10_000 });
+    await waitFor(() => expect(commands).toHaveBeenCalledTimes(1));
+    await user.click(editor);
+    await user.keyboard('/');
+    await screen.findByText('/tdd', {}, { timeout: 10_000 });
+    expect(document.body.textContent).toContain('テストから書いて進めます');
+    expect(document.body.textContent).toContain('/make-pr');
+
+    await user.keyboard('make');
+    await waitFor(() => expect(document.body.textContent).not.toContain('/tdd'));
+    expect(document.body.textContent).toContain('プルリクエストを作ります');
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(editor.textContent?.trim()).toBe('/make-pr'));
+    expect(transport.send).not.toHaveBeenCalled();
+  }, 30_000);
+
+  it('quotes the words selected in an answer into the message being written, where the transport reads quotes, and sends the quote with what is written after it', async () => {
+    const lines = Range.prototype.getClientRects;
+    const box = Range.prototype.getBoundingClientRect;
+    // jsdom lays nothing out; the selected words are somewhere on the screen.
+    const shown = new DOMRect(40, 40, 120, 20);
+    Range.prototype.getBoundingClientRect = () => shown;
+    Range.prototype.getClientRects = () => Object.assign([shown], { item: (index: number) => (index === 0 ? shown : null) }) as unknown as DOMRectList;
+    try {
+      const transport = { ...transportOf(completedAnswer()), quotes: true };
+      const user = userEvent.setup();
+      render(<ChatSurface threadId={THREAD_ID} transport={transport} />);
+
+      const editor = await screen.findByTestId('composer-editor', {}, { timeout: 10_000 });
+      const answer = await screen.findByText('表にしました。', {}, { timeout: 10_000 });
+      const words = document.createTreeWalker(answer, NodeFilter.SHOW_TEXT).nextNode();
+      if (words === null) throw new Error('the answer holds no words');
+      const range = document.createRange();
+      range.setStart(words, 0);
+      range.setEnd(words, 2);
+      await act(async () => {
+        window.getSelection()?.removeAllRanges();
+        window.getSelection()?.addRange(range);
+        document.dispatchEvent(new Event('selectionchange'));
+        await new Promise((done) => setTimeout(done, 50));
+      });
+      const quote = await screen.findByRole('button', { name: '選択範囲を入力欄で引用' }, { timeout: 10_000 });
+      await act(async () => {
+        fireEvent.click(quote);
+      });
+
+      await user.click(editor);
+      await user.keyboard('ここを直して{Enter}');
+      await waitFor(() => expect(transport.send).toHaveBeenCalled());
+      const sent = String(transport.send.mock.calls[0]?.[0]);
+      expect(sent).toContain('[Assistant quote](t3-citation://v1/orangeagent/thread-new/message-2?text=%E8%A1%A8%E3%81%AB');
+      expect(sent).toContain('ここを直して');
+
+      // The message shows the quote as the words quoted, and pressing it goes to the answer they are from.
+      const source = await screen.findByRole('link', { name: /引用された/ }, { timeout: 10_000 });
+      expect(source.textContent).toContain('表に');
+      await act(async () => {
+        fireEvent.click(source);
+        await new Promise((done) => setTimeout(done, 300));
+      });
+      expect(document.body.textContent).not.toContain('Something went wrong');
+      expect(screen.getByTestId('composer-editor')).toBeTruthy();
+      expect(document.body.textContent).toContain('表にしました。');
+    } finally {
+      Range.prototype.getClientRects = lines;
+      Range.prototype.getBoundingClientRect = box;
+    }
+  }, 30_000);
+
+  it('offers no quote of an answer where the transport reads none', async () => {
+    const lines = Range.prototype.getClientRects;
+    const box = Range.prototype.getBoundingClientRect;
+    const shown = new DOMRect(40, 40, 120, 20);
+    Range.prototype.getBoundingClientRect = () => shown;
+    Range.prototype.getClientRects = () => Object.assign([shown], { item: (index: number) => (index === 0 ? shown : null) }) as unknown as DOMRectList;
+    try {
+      render(<ChatSurface threadId={THREAD_ID} transport={transportOf(completedAnswer())} />);
+      const answer = await screen.findByText('表にしました。', {}, { timeout: 10_000 });
+      const range = document.createRange();
+      range.selectNodeContents(answer);
+      await act(async () => {
+        window.getSelection()?.removeAllRanges();
+        window.getSelection()?.addRange(range);
+        document.dispatchEvent(new Event('selectionchange'));
+        await new Promise((done) => setTimeout(done, 300));
+      });
+      expect(screen.queryByRole('button', { name: '選択範囲を入力欄で引用' })).toBeNull();
+    } finally {
+      Range.prototype.getClientRects = lines;
+      Range.prototype.getBoundingClientRect = box;
     }
   }, 30_000);
 
@@ -946,20 +1050,20 @@ describe('what the chat shows', () => {
       });
     };
 
-    await screen.findByRole('button', { name: '答えるモデル: Claude Sonnet 5.5' }, { timeout: 10_000 });
+    await screen.findByRole('button', { name: 'モデル: Claude Sonnet 5.5' }, { timeout: 10_000 });
     expect((screen.getByRole('button', { name: '上のモデルに切り替える' }) as HTMLButtonElement).disabled).toBe(true);
     await press('下のモデルに切り替える');
-    await screen.findByRole('button', { name: '答えるモデル: Claude Opus 5.5' });
+    await screen.findByRole('button', { name: 'モデル: Claude Opus 5.5' });
     expect((screen.getByRole('button', { name: '下のモデルに切り替える' }) as HTMLButtonElement).disabled).toBe(true);
     expect(models).toEqual(['claude-opus-5-5']);
 
-    await press('考える深さを上げる');
-    await screen.findByRole('button', { name: '考える深さ: 最大' });
-    expect((screen.getByRole('button', { name: '考える深さを上げる' }) as HTMLButtonElement).disabled).toBe(true);
-    await press('考える深さを下げる');
-    await press('考える深さを下げる');
-    await screen.findByRole('button', { name: '考える深さ: 低い' });
-    expect((screen.getByRole('button', { name: '考える深さを下げる' }) as HTMLButtonElement).disabled).toBe(true);
+    await press('Effort を上げる');
+    await screen.findByRole('button', { name: 'Effort: 最大' });
+    expect((screen.getByRole('button', { name: 'Effort を上げる' }) as HTMLButtonElement).disabled).toBe(true);
+    await press('Effort を下げる');
+    await press('Effort を下げる');
+    await screen.findByRole('button', { name: 'Effort: 低い' });
+    expect((screen.getByRole('button', { name: 'Effort を下げる' }) as HTMLButtonElement).disabled).toBe(true);
     expect(efforts).toEqual(['max', 'high', 'low']);
   }, 30_000);
 
@@ -970,18 +1074,18 @@ describe('what the chat shows', () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     render(<ChatSurface threadId={THREAD_ID} transport={transport} onManageModels={manage} />);
 
-    const choice = await screen.findByRole('button', { name: '答えるモデル: Claude Sonnet 5.5' }, { timeout: 10_000 });
+    const choice = await screen.findByRole('button', { name: 'モデル: Claude Sonnet 5.5' }, { timeout: 10_000 });
     expect(choice.textContent).toContain('Sonnet 5.5');
     await act(async () => {
       await user.click(choice);
     });
     const options = await screen.findAllByRole('menuitemradio');
-    expect(options.map((option) => option.textContent)).toEqual(['Claude Sonnet 5.5既定claude-sonnet-5-5', 'Claude Opus 5.5claude-opus-5-5', 'gpt-4.1']);
+    expect(options.map((option) => option.textContent)).toEqual(['Claude Sonnet 5.5claude-sonnet-5-5', 'Claude Opus 5.5claude-opus-5-5', 'gpt-4.1']);
     await act(async () => {
       await user.click(options[1] as HTMLElement);
     });
     expect(chosen).toEqual(['claude-opus-5-5']);
-    await screen.findByRole('button', { name: '答えるモデル: Claude Opus 5.5' });
+    await screen.findByRole('button', { name: 'モデル: Claude Opus 5.5' });
     const editor = await screen.findByTestId('composer-editor');
     await user.click(editor);
     await user.keyboard('急ぎで');
@@ -993,7 +1097,7 @@ describe('what the chat shows', () => {
     cleanup();
     forgetThreads();
     render(<ChatSurface threadId={THREAD_ID} transport={{ ...transportOf(), capabilities: async () => ({ models: ['claude-haiku-5-5'], efforts: {}, drivePicker: false }) }} onManageModels={manage} />);
-    const only = await screen.findByRole('button', { name: '答えるモデル: Claude Haiku 5.5' }, { timeout: 10_000 });
+    const only = await screen.findByRole('button', { name: 'モデル: Claude Haiku 5.5' }, { timeout: 10_000 });
     await act(async () => {
       await user.click(only);
     });
@@ -1034,29 +1138,32 @@ describe('what the chat shows', () => {
     };
 
     // Until a level is chosen, the model thinks at its own default, which is named as chosen.
-    const choice = await screen.findByRole('button', { name: '考える深さ: 高い' }, { timeout: 10_000 });
+    const choice = await screen.findByRole('button', { name: 'Effort: 高い' }, { timeout: 10_000 });
     await act(async () => {
       await user.click(choice);
     });
     const levels = await screen.findAllByRole('menuitemradio');
-    expect(levels.map((level) => level.textContent)).toEqual(['低い', 'ふつう', '高い既定', 'とても高い', '最大']);
+    // The highest level is at the top, and no level is marked as the default.
+    expect(levels.map((level) => level.textContent)).toEqual(['最大', 'とても高い', '高い', 'ふつう', '低い']);
+    // The gauge fills from the bottom up to the level shown.
+    expect(choice.querySelector('[data-chat-effort-gauge]')?.getAttribute('data-chat-effort-gauge')).toBe('60');
     await act(async () => {
-      await user.click(levels[4] as HTMLElement);
+      await user.click(levels[0] as HTMLElement);
     });
     expect(chosen).toEqual(['max']);
-    await screen.findByRole('button', { name: '考える深さ: 最大' });
+    await screen.findByRole('button', { name: 'Effort: 最大' });
     await send('よく考えて');
     await waitFor(() => expect(transport.send).toHaveBeenCalledWith('よく考えて', { delivery: 'steer', files: [], effort: 'max' }));
 
     // A model that does not take the level chosen thinks at its default.
     await act(async () => {
-      await user.click(screen.getByRole('button', { name: '答えるモデル: Claude Opus 5.5' }));
+      await user.click(screen.getByRole('button', { name: 'モデル: Claude Opus 5.5' }));
     });
     await act(async () => {
       await user.click(await screen.findByRole('menuitemradio', { name: /Haiku/u }));
     });
-    await screen.findByRole('button', { name: '考える深さ: 高い' });
-    // A model whose default is not known reads 既定 until a level is chosen, and marks none in its menu.
+    await screen.findByRole('button', { name: 'Effort: 高い' });
+    // A model whose level is not known shows an empty gauge until a level is chosen, and marks none in its menu.
     await act(async () => {
       await user.click(await screen.findByRole('menuitemradio', { name: /gpt-5\.5/u }));
     });
@@ -1064,12 +1171,15 @@ describe('what the chat shows', () => {
       await user.keyboard('{Escape}');
     });
     await act(async () => {
-      await user.click(await screen.findByRole('button', { name: '考える深さ: 既定' }));
+      const unknown = await screen.findByRole('button', { name: 'Effort: 未選択' });
+      expect(unknown.querySelector('[data-chat-effort-gauge]')?.getAttribute('data-chat-effort-gauge')).toBe('0');
+      expect(document.body.textContent).not.toContain('既定');
+      await user.click(unknown);
     });
     const gpt = await screen.findAllByRole('menuitemradio');
-    expect(gpt.map((level) => level.textContent)).toEqual(['考えない', '低い', 'ふつう', '高い', 'とても高い']);
+    expect(gpt.map((level) => level.textContent)).toEqual(['とても高い', '高い', 'ふつう', '低い', '考えない']);
     await act(async () => {
-      await user.click(gpt[0] as HTMLElement);
+      await user.click(gpt[4] as HTMLElement);
     });
     await act(async () => {
       await user.keyboard('{Escape}');
@@ -1079,13 +1189,13 @@ describe('what the chat shows', () => {
 
     // A model that takes no level offers no choice.
     await act(async () => {
-      await user.click(screen.getByRole('button', { name: '答えるモデル: gpt-5.5' }));
+      await user.click(screen.getByRole('button', { name: 'モデル: gpt-5.5' }));
     });
     await act(async () => {
       await user.click(await screen.findByRole('menuitemradio', { name: /gpt-4\.1/u }));
     });
-    await screen.findByRole('button', { name: '答えるモデル: gpt-4.1' });
-    expect(screen.queryByRole('button', { name: /考える深さ/u })).toBeNull();
+    await screen.findByRole('button', { name: 'モデル: gpt-4.1' });
+    expect(screen.queryByRole('button', { name: /Effort/u })).toBeNull();
   }, 30_000);
 
   it('attaches a file picked in Drive beside the clip, where Google Picker is configured', async () => {
