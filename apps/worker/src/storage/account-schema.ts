@@ -743,12 +743,14 @@ export const contactListEntries = sqliteTable('contact_list_entries', {
   primaryKey({ columns: [table.listId, table.contactId] }),
 ]);
 
-/** The credential an outside agent presents, carrying one Tool Grant and one Contact List bound. */
+/** A key the 接続 screen issues under a name. It reaches every API the Account has, as the person who issued it. */
 export const accessTokens = sqliteTable('access_tokens', {
   id: text('id').primaryKey(),
   accountId: text('account_id').notNull(),
   name: text('name').notNull(),
   tokenHash: text('token_hash').notNull(),
+  /** The Control Identity who issued the key and whom it acts as; null for one issued before keys recorded it. */
+  identityId: text('identity_id'),
   lastUsedAt: text('last_used_at'),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),

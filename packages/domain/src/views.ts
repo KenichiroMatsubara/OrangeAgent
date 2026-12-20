@@ -563,19 +563,16 @@ export interface AccessToken {
   id: string;
   name: string;
   lastUsedAt: string | null;
-  tools: string[];
 }
 
 export interface AccessTokenInput {
   name: string;
-  tools: string[];
 }
 
 /** The credential exactly once, because only its hash is kept. */
 export interface IssuedAccessToken {
   id: string;
   name: string;
-  tools: string[];
   token: string;
   url: string;
 }

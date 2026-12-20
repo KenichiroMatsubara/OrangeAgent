@@ -2,7 +2,6 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ACCESS_TOKEN_TOOLS } from '@mail/domain';
 
 import { api } from '../api';
 import { fakeApi } from '../fake';
@@ -30,7 +29,7 @@ describe('Connections screen', () => {
     expect(within(services).getByText('inbox@example.com ・ Gmail・カレンダー・Drive・Meet')).toBeTruthy();
     expect(within(services).getByRole('button', { name: /AI/u }).textContent).toContain('未設定');
     expect(await screen.findByText('notion')).toBeTruthy();
-    expect(screen.getByRole('region', { name: '外部エージェント用の鍵' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: '鍵' })).toBeTruthy();
     expect(api.automations).not.toHaveBeenCalled();
   });
 
@@ -249,24 +248,18 @@ describe('Connections screen', () => {
     expect(screen.getByText('taro@example.com ・ PDF を Word と同じ見た目で作ります')).toBeTruthy();
   });
 
-  it('issues a key for an outside agent with its name and the tools it may call, grouped by what they work on, and shows it once', async () => {
-    vi.mocked(api.issueAccessToken).mockResolvedValue({ id: 'token-1', name: 'cowork', tools: ['query_contacts'], token: 'secret-token', url: 'https://orangeagent.example/api/public/organizations/org-1/mcp' });
+  it('issues a key under a name alone, since a key reaches every API, and shows it once', async () => {
+    vi.mocked(api.issueAccessToken).mockResolvedValue({ id: 'token-1', name: 'cowork', token: 'secret-token', url: 'https://orangeagent.example/api/public/organizations/org-1/mcp' });
     const user = userEvent.setup();
     renderScreen('connections', connections);
 
     await user.click(await screen.findByRole('button', { name: '鍵を発行' }));
-    const sheet = await screen.findByRole('dialog', { name: '外部エージェント用の鍵を発行' });
-    expect(within(sheet).queryByRole('combobox')).toBeNull();
-    const mail = within(sheet).getByRole('group', { name: 'メール' });
-    expect(within(mail).getByRole('checkbox', { name: /メールを送る.*相手に届きます/u })).toHaveProperty('checked', true);
-    expect(within(within(sheet).getByRole('group', { name: 'ウェブとブラウザ' })).getByRole('checkbox', { name: /ブラウザでクリックする.*サイトをその場で操作します/u })).toBeTruthy();
+    const sheet = await screen.findByRole('dialog', { name: '鍵を発行' });
+    expect(within(sheet).queryByRole('checkbox')).toBeNull();
     await user.type(within(sheet).getByRole('textbox', { name: '名前' }), 'cowork');
-    await user.click(within(mail).getByRole('checkbox', { name: /メールを送る/u }));
     await user.click(within(sheet).getByRole('button', { name: '発行する' }));
 
-    await waitFor(() => expect(api.issueAccessToken).toHaveBeenCalledWith(ACCOUNT_ID, {
-      name: 'cowork', tools: ACCESS_TOKEN_TOOLS.map((tool) => tool.name).filter((name) => name !== 'mail.send'),
-    }));
+    await waitFor(() => expect(api.issueAccessToken).toHaveBeenCalledWith(ACCOUNT_ID, { name: 'cowork' }));
     expect(await within(sheet).findByDisplayValue('secret-token')).toBeTruthy();
   });
 

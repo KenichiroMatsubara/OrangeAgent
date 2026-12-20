@@ -1,11 +1,9 @@
 import { CircleAlert, KeyRound, Plus } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 
-import { ACCESS_TOKEN_TOOLS, type AccessToken, type IssuedAccessToken } from '@mail/domain';
+import type { AccessToken, IssuedAccessToken } from '@mail/domain';
 
 import { api } from './api';
-import { ToolChecks } from './grant';
-import { tool as toolLabel, word } from './labels';
 import { errorText, useCopied } from './parts';
 import { momentLabel } from './time';
 import { Button } from './ui/button';
@@ -14,17 +12,6 @@ import { List, Row } from './ui/list';
 import { Banner, Empty } from './ui/notice';
 import { Note, Section, Toolbar } from './ui/page';
 import { Sheet } from './ui/sheet';
-
-/** Every tool a key can be granted, all checked when it is first issued: an outside agent does what Operator Chat does unless a person unchecks it. */
-const SERVER_TOOLS: readonly string[] = ACCESS_TOKEN_TOOLS.map((entry) => entry.name);
-
-/** Which tools a key holds, as its row says it: all of them, all but a few by name, or how many. */
-const grantSummary = (tools: readonly string[]): string => {
-  const left = SERVER_TOOLS.filter((name) => !tools.includes(name));
-  if (!left.length) return 'すべてのツール';
-  if (left.length <= 3) return `${left.map((name) => word(toolLabel, name)).join('・')} 以外のすべてのツール`;
-  return `${SERVER_TOOLS.length} 個のうち ${tools.length} 個のツール`;
-};
 
 /** Shows the credential exactly once, because only its hash is stored. */
 export const IssuedTokenNotice = ({ issued }: { issued: IssuedAccessToken }) => {
@@ -37,19 +24,18 @@ export const IssuedTokenNotice = ({ issued }: { issued: IssuedAccessToken }) => 
   </Banner>;
 };
 
-/** Issues a key an outside agent uses this Account with: its name and the tools it may call, nothing else. */
+/** Issues a key under a name. It acts as the person who issues it and reaches every API the Account has. */
 const IssueToken = ({ accountId, reload, onClose }: { accountId: string; reload: () => Promise<void>; onClose: () => void }) => {
   const [issued, setIssued] = useState<IssuedAccessToken | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState('');
-  const [tools, setTools] = useState<string[]>([...SERVER_TOOLS]);
   const submit = async (event: FormEvent): Promise<void> => {
     event.preventDefault();
     setError('');
     setBusy(true);
     try {
-      setIssued(await api.issueAccessToken(accountId, { name: name.trim(), tools }));
+      setIssued(await api.issueAccessToken(accountId, { name: name.trim() }));
       setName('');
       await reload();
     } catch (cause) {
@@ -58,21 +44,20 @@ const IssueToken = ({ accountId, reload, onClose }: { accountId: string; reload:
       setBusy(false);
     }
   };
-  return <Sheet title="外部エージェント用の鍵を発行" onClose={onClose} onSubmit={(event) => void submit(event)}>
+  return <Sheet title="鍵を発行" onClose={onClose} onSubmit={(event) => void submit(event)}>
     {issued
       ? <IssuedTokenNotice issued={issued} />
-      : <Note>Claude Cowork などの外部エージェントに渡す鍵です。外部エージェントは、チェックしたツールを Operator Chat と同じようにこの Account で使えます。ファイルを作って渡すこととコードの実行は、鍵では使えません。</Note>}
+      : <Note>CLI や Claude Cowork などの外部の AI に渡す鍵です。鍵を持つ相手は、発行したあなたとして、この Account の API とツールをすべて使えます。渡す相手を選び、要らなくなったら失効してください。</Note>}
     {error && <Banner tone="danger" icon={<CircleAlert size={18} aria-hidden="true" />}>{error}</Banner>}
     {!issued && <>
       <Field label="名前">{(control) => <input {...control} value={name} onChange={(change) => setName(change.target.value)} placeholder="例: cowork" required />}</Field>
-      <ToolChecks tools={ACCESS_TOKEN_TOOLS} value={tools} onChange={setTools} />
-      <Button type="submit" block busy={busy} disabled={!tools.length}>{busy ? '発行しています…' : '発行する'}</Button>
+      <Button type="submit" block busy={busy}>{busy ? '発行しています…' : '発行する'}</Button>
     </>}
     {issued && <Button variant="secondary" block onClick={onClose}>閉じる</Button>}
   </Sheet>;
 };
 
-/** The keys outside agents hold, and the way to issue and revoke them. */
+/** The keys issued under a name, and the way to issue and revoke them. */
 export const AccessTokens = ({ accountId, tokens, reload }: {
   accountId: string;
   tokens: readonly AccessToken[];
@@ -93,14 +78,14 @@ export const AccessTokens = ({ accountId, tokens, reload }: {
       setRevoking('');
     }
   };
-  return <Section title="外部エージェント用の鍵" lead="Claude Cowork などの外部の AI が、選んだツールをこの Account で使うための鍵です。">
+  return <Section title="鍵" lead="CLI や外部の AI が、発行した本人として、この Account の API とツールをすべて使うための鍵です。">
     {error && <Banner tone="danger" icon={<CircleAlert size={18} aria-hidden="true" />}>{error}</Banner>}
     {tokens.length === 0
       ? <Empty title="発行した鍵はありません" />
       : <List>{tokens.map((token) => <Row
         key={token.id}
         title={token.name}
-        sub={`${grantSummary(token.tools)} ・ ${token.lastUsedAt ? `最後に使われたのは${momentLabel(token.lastUsedAt)}` : 'まだ使われていません'}`}
+        sub={token.lastUsedAt ? `最後に使われたのは${momentLabel(token.lastUsedAt)}` : 'まだ使われていません'}
         aside={<Button variant="quiet" small busy={revoking === token.id} aria-label={`${token.name} を失効`} onClick={() => void revoke(token.id)}>失効</Button>}
         wrap
       />)}</List>}
