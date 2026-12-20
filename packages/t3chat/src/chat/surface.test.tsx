@@ -879,12 +879,15 @@ describe('what the chat shows', () => {
         prompt: '先月の請求を調べて', result: '請求は3件です。',
       } as TurnItem),
     ];
+    // The chat's own width decides, not the window's: the window stays wide while the chat is narrow.
+    const box = HTMLElement.prototype.getBoundingClientRect;
     const open = async (wide: boolean): Promise<HTMLElement> => {
       window.matchMedia = (query: string) => ({
-        matches: wide && query.includes('min-width: 768px'), media: query, onchange: null,
+        matches: query.includes('min-width'), media: query, onchange: null,
         addEventListener: () => undefined, removeEventListener: () => undefined,
         addListener: () => undefined, removeListener: () => undefined, dispatchEvent: () => false,
       });
+      HTMLElement.prototype.getBoundingClientRect = () => new DOMRect(0, 0, wide ? 1000 : 500, 800);
       const user = userEvent.setup({ pointerEventsCheck: 0 });
       const view = render(<ChatSurface threadId={THREAD_ID} transport={transportOf(delegating, WITHOUT_DECIDER, { 'thread-child': child })} />);
       const status = await waitFor(() => {
@@ -911,6 +914,7 @@ describe('what the chat shows', () => {
       cleanup();
       expect((await open(true)).getAttribute('data-subagent-panel')).toBe('side');
     } finally {
+      HTMLElement.prototype.getBoundingClientRect = box;
       window.matchMedia = (query: string) => ({
         matches: false, media: query, onchange: null,
         addEventListener: () => undefined, removeEventListener: () => undefined,
