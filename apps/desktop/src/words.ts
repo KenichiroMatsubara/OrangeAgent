@@ -31,12 +31,18 @@ const TOOLS: Readonly<Record<string, string>> = {
   ToolSearch: 'ツールを探す',
 };
 
-const MODELS: Readonly<Record<string, string>> = { default: '既定のモデル', fable: 'Fable', opus: 'Opus', sonnet: 'Sonnet', haiku: 'Haiku' };
+const MODELS: Readonly<Record<string, string>> = { fable: 'Fable', opus: 'Opus', sonnet: 'Sonnet', haiku: 'Haiku' };
 const EFFORTS: Readonly<Record<string, string>> = { low: '低い', medium: 'ふつう', high: '高い', xhigh: 'とても高い', max: '最大' };
 
-/** The models a message may be answered by: the one Claude Code is set to, then its aliases. */
-export const MODEL_CHOICES: ReadonlyArray<string> = ['default', 'fable', 'opus', 'sonnet', 'haiku'];
+/**
+ * The models a message may be answered by, by Claude Code's aliases, the strongest at the top. A
+ * conversation always names one, so the model shown is the model that answers.
+ */
+export const MODEL_CHOICES: ReadonlyArray<string> = ['fable', 'opus', 'sonnet', 'haiku'];
+/** The levels of effort Claude Code takes, the lowest first. */
 export const EFFORT_CHOICES: ReadonlyArray<string> = ['low', 'medium', 'high', 'xhigh', 'max'];
+/** The level a conversation starts at until one is chosen; it is always passed, so the level shown is the level it thinks at. */
+export const START_EFFORT = 'high';
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
 

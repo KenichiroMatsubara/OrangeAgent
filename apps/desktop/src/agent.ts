@@ -32,7 +32,7 @@ import {
   abandoned, addReasoning, addText, answerTurn, emptyProjection, endSubagent, endTool, finishTurn, forkOf, holdTurn, itemEvent, progressSubagent, readSteer, recordUsage, requestEvent, requestInterrupt, rewindTo,
   runEvent, startSubagent, startTool, startTurn, steerItem, threadEvent, threadOf, UNTITLED, type Change, type Held, type SubagentItem, type Turn, type TurnEnd,
 } from './timeline';
-import { callPrompt, EFFORT_CHOICES, MODEL_CHOICES, words } from './words';
+import { callPrompt, EFFORT_CHOICES, MODEL_CHOICES, START_EFFORT, words } from './words';
 
 /** Claude Code's permission mode for each of the chat's approval modes. */
 const CLI_MODES: Readonly<Record<ChatMode, string>> = { read_only: 'plan', ask: 'manual', edits: 'acceptEdits', auto: 'auto', unrestricted: 'bypassPermissions' };
@@ -225,9 +225,15 @@ const commandsOf = (root: string): Promise<ReadonlyArray<ChatCommand>> => {
   return before === null ? asked : Promise.race([asked, new Promise<ReadonlyArray<ChatCommand>>((resolve) => window.setTimeout(() => resolve(before), 0))]);
 };
 
+/**
+ * A model the chat offers: the one named, or the strongest when none is, or when it was one no
+ * longer offered (`default`, Claude Code's own setting, which named no model on the screen).
+ */
+const offered = (model: string | null): string => (model !== null && MODEL_CHOICES.includes(model) ? model : MODEL_CHOICES[0] ?? 'opus');
+
 const capabilities: ChatCapabilities = {
   models: MODEL_CHOICES,
-  efforts: Object.fromEntries(MODEL_CHOICES.map((model) => [model, { levels: EFFORT_CHOICES, default: null }])),
+  efforts: Object.fromEntries(MODEL_CHOICES.map((model) => [model, { levels: EFFORT_CHOICES, default: START_EFFORT }])),
   drivePicker: false,
 };
 
@@ -708,8 +714,8 @@ const create = (meta: ThreadMeta, loaded: Projection, keptChildren: Children = n
   };
 
   // Each conversation keeps its own model, so choosing one in another conversation neither changes this one nor ends its agent.
-  const chosenModel = (): string => meta.model ?? kept<string>(MODEL_KEY, 'default');
-  const chosenEffort = (): string | null => (meta.effort === undefined ? kept<string | null>(EFFORT_KEY, null) : meta.effort);
+  const chosenModel = (): string => offered(meta.model ?? kept<string | null>(MODEL_KEY, null));
+  const chosenEffort = (): string => meta.effort ?? kept<string | null>(EFFORT_KEY, null) ?? START_EFFORT;
   /** Keeps a model or a level for this conversation, and for the conversations started after it. */
   const choose = (model: string, effort: string | null): void => {
     meta.model = model;
@@ -871,7 +877,7 @@ export const startConversation = async (root: string): Promise<Conversation> => 
   const mode = kept<ChatMode | null>(MODE_KEY, null) ?? formerMode(kept<ChatMode>(FORMER_MODE_KEY, 'ask'));
   const meta: ThreadMeta = {
     id, root, title: UNTITLED, createdAt: at, updatedAt: at, session: null, resumeAt: null, fork: false, mode,
-    model: kept<string>(MODEL_KEY, 'default'), effort: kept<string | null>(EFFORT_KEY, null), anchors: {}, last: null,
+    model: offered(kept<string | null>(MODEL_KEY, null)), effort: kept<string | null>(EFFORT_KEY, null) ?? START_EFFORT, anchors: {}, last: null,
   };
   const conversation = create(meta, emptyProjection(threadOf({ id, title: meta.title, createdAt: at, updatedAt: at, mode })));
   open.set(id, Promise.resolve(conversation));

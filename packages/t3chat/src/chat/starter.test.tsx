@@ -82,7 +82,7 @@ describe('the box a conversation starts from', () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     render(<ChatStarter source={source} busy={false} />);
 
-    const choice = await screen.findByRole('button', { name: '答えるモデル: Claude Sonnet 5.5' }, { timeout: 10_000 });
+    const choice = await screen.findByRole('button', { name: 'モデル: Claude Sonnet 5.5' }, { timeout: 10_000 });
     await act(async () => {
       await user.click(choice);
     });
