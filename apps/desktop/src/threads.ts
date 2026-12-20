@@ -21,6 +21,7 @@ export interface ThreadMeta {
   readonly root: string;
   title: string;
   readonly createdAt: number;
+  /** When the person last wrote to it, which the list is ordered by: what the agent does in between does not move it. */
   updatedAt: number;
   /** The agent's session to go on with; null before the first answer. */
   session: string | null;
@@ -44,6 +45,8 @@ export interface Summary {
 interface Kept {
   readonly meta: ThreadMeta;
   readonly projection: string;
+  /** Each subagent's own conversation, by its id; left out by a conversation kept before subagents had one. */
+  readonly children?: Readonly<Record<string, string>>;
   /** How its mode is written: left out by a conversation kept before the agent's own `auto` could be chosen. */
   readonly modes?: number;
 }
@@ -80,8 +83,11 @@ const keepIndex = (list: ReadonlyArray<Summary>): Promise<unknown> => {
   return call('store.write', { name: INDEX, text: JSON.stringify(threads.get()) });
 };
 
-export const saveThread = async (meta: ThreadMeta, projection: Projection): Promise<void> => {
-  const kept: Kept = { meta, projection: encodeProjection(projection), modes: MODES };
+/** Each subagent's own conversation, by its id. */
+export type Children = ReadonlyMap<string, Projection>;
+
+export const saveThread = async (meta: ThreadMeta, projection: Projection, children: Children = new Map()): Promise<void> => {
+  const kept: Kept = { meta, projection: encodeProjection(projection), children: Object.fromEntries([...children].map(([id, child]) => [id, encodeProjection(child)])), modes: MODES };
   await call('store.write', { name: fileOf(meta.id), text: JSON.stringify(kept) });
   const summary: Summary = { id: meta.id, root: meta.root, title: meta.title, updatedAt: meta.updatedAt };
   const current = threads.get() ?? [];
@@ -90,14 +96,21 @@ export const saveThread = async (meta: ThreadMeta, projection: Projection): Prom
   await keepIndex([summary, ...current.filter((entry) => entry.id !== meta.id)]);
 };
 
-export const loadThread = async (id: string): Promise<{ readonly meta: ThreadMeta; readonly projection: Projection } | null> => {
+export interface Loaded {
+  readonly meta: ThreadMeta;
+  readonly projection: Projection;
+  readonly children: Children;
+}
+
+export const loadThread = async (id: string): Promise<Loaded | null> => {
   const text = await call<string | null>('store.read', { name: fileOf(id) });
   if (text === null) return null;
   const kept = JSON.parse(text) as Kept;
   const projection = decodeProjection(kept.projection);
-  if (kept.modes === MODES || kept.meta.mode === formerMode(kept.meta.mode)) return { meta: kept.meta, projection };
+  const children: Children = new Map(Object.entries(kept.children ?? {}).map(([child, text]) => [child, decodeProjection(text)]));
+  if (kept.modes === MODES || kept.meta.mode === formerMode(kept.meta.mode)) return { meta: kept.meta, projection, children };
   const meta: ThreadMeta = { ...kept.meta, mode: formerMode(kept.meta.mode) };
-  return { meta, projection: { ...projection, thread: { ...projection.thread, runtimeMode: runtimeModeOf(meta.mode) } } };
+  return { meta, projection: { ...projection, thread: { ...projection.thread, runtimeMode: runtimeModeOf(meta.mode) } }, children };
 };
 
 export const removeThread = async (id: string): Promise<void> => {

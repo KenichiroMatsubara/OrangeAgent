@@ -9,20 +9,27 @@
  * `stream_event` carries words as they are written; `assistant` carries each finished part of a
  * message, a tool call among them; `user` carries a tool's result, or a message of the person's
  * written back when the agent reads it; `control_request` asks before a call it has no leave
- * for; `result` ends the answer.
+ * for; `result` ends the answer. A line with `parent_tool_use_id` is a subagent's, a step of
+ * the work the call named started; `system` lines say which tasks (subagents, commands) are running.
+ *
+ * A subagent is shown as a card in the answer that started it, over a conversation of its own
+ * holding every step it took, which the chat opens beside this one. What the agent is doing —
+ * writing, waiting for the person, running subagents or programs — is told to the list of
+ * conversations (`activity.ts`).
  */
 import type { ChatCapabilities, ChatDecision, ChatSendOptions, ChatTransport } from '@mail/t3chat';
 import { encodeFrame, foldEvent, runtimeModeOf, utc, type ChatAttachment, type ChatMode, type DomainEvent, type Projection, type TurnItem } from '@mail/t3chat/wire';
 import { ids } from '@mail/t3chat/wire';
 
+import { activityOf, forget, markEnded, markSeen, report, tasksAfter, type Tasks, type Work } from './activity';
 import { call, listen, reason } from './host';
 import { fail } from './notice';
 import { pulse } from './pulse';
 import { keep, kept } from './store';
-import { formerMode, loadThread, saveThread, type ThreadMeta } from './threads';
+import { formerMode, loadThread, saveThread, type Children, type ThreadMeta } from './threads';
 import {
-  abandoned, addReasoning, addText, answerTurn, emptyProjection, endTool, finishTurn, forkOf, holdTurn, itemEvent, readSteer, recordUsage, requestEvent, requestInterrupt, rewindTo,
-  runEvent, startTool, startTurn, steerItem, threadEvent, threadOf, UNTITLED, type Change, type Held, type Turn, type TurnEnd,
+  abandoned, addReasoning, addText, answerTurn, emptyProjection, endSubagent, endTool, finishTurn, forkOf, holdTurn, itemEvent, progressSubagent, readSteer, recordUsage, requestEvent, requestInterrupt, rewindTo,
+  runEvent, startSubagent, startTool, startTurn, steerItem, threadEvent, threadOf, UNTITLED, type Change, type Held, type SubagentItem, type Turn, type TurnEnd,
 } from './timeline';
 import { callPrompt, EFFORT_CHOICES, MODEL_CHOICES, words } from './words';
 
@@ -40,6 +47,12 @@ const TEXT_LIMIT = 300 * 1024;
 
 const ASKED = 'このモードでは、実行する前に確認します。';
 const NO_QUESTIONS = 'この画面では選択式の質問に答えられません。質問は文章で書いてください。';
+/** What stands where the person's message would, over an answer the agent began by itself. */
+const RESUMED = '（裏で動かしていた作業が終わったので、エージェントが続きを書きました）';
+const SUBAGENT = 'サブエージェント';
+/** The tools that start a subagent, and the one that runs a program. */
+const SUBAGENT_TOOLS: ReadonlySet<string> = new Set(['Task', 'Agent']);
+const PROGRAM_TOOL = 'Bash';
 
 type Json = Readonly<Record<string, unknown>>;
 
@@ -72,6 +85,25 @@ interface Steer {
   readonly id: string;
   readonly text: string;
   readonly attachments: ReadonlyArray<ChatAttachment>;
+}
+
+/** A subagent the answer started: its card, and the answer it is writing in its own conversation. */
+interface Sub {
+  readonly call: string;
+  /** Its own conversation. */
+  readonly thread: string;
+  item: SubagentItem;
+  /** Null once it ended. */
+  turn: Turn | null;
+  /** Whether it works on after the call that started it was answered. */
+  background: boolean;
+}
+
+/** A subagent's own conversation, as the chat follows it. */
+interface Child {
+  projection: Projection;
+  sequence: number;
+  readonly sinks: Set<(frame: string) => void>;
 }
 
 interface Tokens {
@@ -137,7 +169,7 @@ const capabilities: ChatCapabilities = {
   drivePicker: false,
 };
 
-const create = (meta: ThreadMeta, loaded: Projection): Conversation => {
+const create = (meta: ThreadMeta, loaded: Projection, keptChildren: Children = new Map()): Conversation => {
   let projection = loaded;
   let sequence = 1;
   let turn: Turn | null = null;
@@ -151,6 +183,14 @@ const create = (meta: ThreadMeta, loaded: Projection): Conversation => {
   const tokens = new Map<string, Tokens>();
   const stream = new Map<string, TurnItem>();
   const urls = new Map<string, string>();
+  /** The subagents and commands the agent says are running. */
+  let tasks: Tasks = new Map();
+  const subs = new Map<string, Sub>();
+  /** A subagent's own call that started another, by the call that started the first: its lines are shown with the first's. */
+  const within = new Map<string, string>();
+  const children = new Map<string, Child>([...keptChildren].map(([id, child]) => [id, { projection: child, sequence: 1, sinks: new Set<(frame: string) => void>() }]));
+  /** What each command the answer ran is called, by its call. */
+  const programs = new Map<string, string>();
   let streamTimer: number | null = null;
   let saveTimer: number | null = null;
   let idleTimer: number | null = null;
@@ -159,15 +199,36 @@ const create = (meta: ThreadMeta, loaded: Projection): Conversation => {
   const save = (): void => {
     if (saveTimer !== null) window.clearTimeout(saveTimer);
     saveTimer = null;
-    void saveThread(meta, projection).catch(() => undefined);
+    void saveThread(meta, projection, new Map([...children].map(([id, child]) => [id, child.projection]))).catch(() => undefined);
+  };
+  const saveSoon = (): void => {
+    saveTimer ??= window.setTimeout(save, 1500);
   };
   const push = (event: DomainEvent): void => {
     sequence += 1;
     projection = foldEvent(projection, event);
     const frame = encodeFrame({ kind: 'event', sequence, event });
     for (const sink of sinks) sink(frame);
-    meta.updatedAt = now();
-    if (saveTimer === null) saveTimer = window.setTimeout(save, 1500);
+    saveSoon();
+  };
+  const pushChild = (thread: string, event: DomainEvent): void => {
+    const child = children.get(thread);
+    if (!child) return;
+    child.sequence += 1;
+    child.projection = foldEvent(child.projection, event);
+    const frame = encodeFrame({ kind: 'event', sequence: child.sequence, event });
+    for (const sink of child.sinks) sink(frame);
+    saveSoon();
+  };
+
+  /** Tells the list of conversations what this one is doing now. */
+  const tell = (): void => {
+    const calls: Work[] = [];
+    for (const [id, tool] of turn?.tools ?? []) if (tool.status === 'running' && tool.toolName === PROGRAM_TOOL) calls.push({ id, kind: 'program', label: programs.get(id) ?? '' });
+    for (const sub of subs.values()) if (sub.turn !== null) calls.push({ id: sub.call, kind: 'subagent', label: sub.item.title ?? SUBAGENT });
+    // A command is named as the answer's own call names it, in the background as before.
+    const named: Tasks = new Map([...tasks].map(([id, task]) => [id, { ...task, label: (task.call === null ? undefined : programs.get(task.call)) ?? task.label }]));
+    report(meta.id, activityOf({ answering: turn !== null, asking: holds.size > 0, calls, tasks: named }));
   };
   const flush = (): void => {
     if (streamTimer !== null) window.clearTimeout(streamTimer);
@@ -194,6 +255,84 @@ const create = (meta: ThreadMeta, loaded: Projection): Conversation => {
     if (!sent) throw new Error('エージェントが動いていません。もう一度送ってください。');
   };
 
+  /** Writes one change of a subagent's own conversation. */
+  const applyChild = (sub: Sub, changes: ReadonlyArray<Change>): void => {
+    for (const change of changes) pushChild(sub.thread, itemEvent(change.item, now()));
+  };
+
+  /** A call that starts a subagent: its card in this answer, and a conversation of its own that begins with what it was asked. */
+  const startSub = (answering: Turn, id: string, name: string, input: unknown): void => {
+    if (subs.has(id)) return;
+    const asked = record(input);
+    const title = string(asked['description'])?.trim() || SUBAGENT;
+    const prompt = string(asked['prompt']) ?? '';
+    const thread = `${meta.id}:${id}`;
+    const started = startSubagent(answering, { id, name, input, title, prompt }, thread, now());
+    apply(started.changes);
+    const empty = emptyProjection(threadOf({ id: thread, title, createdAt: now(), updatedAt: now(), mode: meta.mode }));
+    children.set(thread, { projection: empty, sequence: 1, sinks: new Set() });
+    const begun = startTurn({ projection: empty, runId: crypto.randomUUID(), text: prompt, attachments: [], model: answering.model, effort: null, at: now() });
+    pushChild(thread, runEvent('run.created', begun.run, now()));
+    pushChild(thread, itemEvent(begun.user, now()));
+    subs.set(id, { call: id, thread, item: started.item, turn: begun.turn, background: false });
+  };
+
+  const showSub = (sub: Sub, item: SubagentItem): void => {
+    sub.item = item;
+    flush();
+    push(itemEvent(item, now()));
+  };
+
+  const endSub = (sub: Sub, status: 'completed' | 'failed' | 'interrupted', result: string | null): void => {
+    const writing = sub.turn;
+    if (writing === null) return;
+    sub.turn = null;
+    const done = finishTurn(writing, status === 'completed' ? { kind: 'completed' } : status === 'failed' ? { kind: 'failed', message: result ?? '' } : { kind: 'interrupted' }, now());
+    applyChild(sub, done.changes);
+    pushChild(sub.thread, runEvent('run.updated', done.run, now()));
+    showSub(sub, endSubagent(sub.item, status, result, now()));
+  };
+
+  /** One line of a subagent's: a step it took, written into its own conversation. */
+  const onNested = (parent: string, type: string | null, message: Json): void => {
+    const sub = subs.get(within.get(parent) ?? parent);
+    const writing = sub?.turn;
+    if (!sub || !writing) return;
+    for (const part of list(message['content'])) {
+      const block = record(part);
+      if (type === 'assistant' && block['type'] === 'text') applyChild(sub, addText(writing, string(block['text']) ?? '', now()));
+      if (type === 'assistant' && block['type'] === 'thinking') applyChild(sub, addReasoning(writing, string(block['thinking']) ?? '', now()));
+      if (type === 'assistant' && block['type'] === 'tool_use') {
+        const name = string(block['name']) ?? '';
+        const id = string(block['id']) ?? crypto.randomUUID();
+        if (SUBAGENT_TOOLS.has(name)) within.set(id, sub.call);
+        applyChild(sub, startTool(writing, { id, name, input: block['input'], title: words.callLabel?.(name, block['input']) ?? words.toolLabel(name) }, now()));
+      }
+      if (type === 'user' && block['type'] === 'tool_result') applyChild(sub, endTool(writing, string(block['tool_use_id']) ?? '', wordsOf(block['content']), block['is_error'] === true, now()));
+    }
+  };
+
+  /** What the agent says of its tasks: which run, how far a subagent is, and how one ended. */
+  const onTask = (event: Json): void => {
+    tasks = tasksAfter(tasks, event);
+    const sub = subs.get(string(event['tool_use_id']) ?? '');
+    if (!sub) return;
+    const subtype = event['subtype'];
+    if (subtype === 'task_started' && event['is_backgrounded'] === true) sub.background = true;
+    if (subtype === 'task_progress' && sub.turn !== null && string(event['description'])) showSub(sub, progressSubagent(sub.item, string(event['description']) ?? '', now()));
+    if (subtype !== 'task_notification') return;
+    const status = string(event['status']);
+    endSub(sub, status === 'completed' ? 'completed' : status === 'failed' ? 'failed' : 'interrupted', string(event['summary']));
+  };
+
+  /** The agent's process is gone, and with it every subagent and program it ran. */
+  const dropWork = (): void => {
+    tasks = new Map();
+    for (const sub of subs.values()) endSub(sub, 'interrupted', null);
+    within.clear();
+    tell();
+  };
+
   const rest = async (): Promise<void> => {
     if (idleTimer !== null) window.clearTimeout(idleTimer);
     idleTimer = null;
@@ -203,6 +342,17 @@ const create = (meta: ThreadMeta, loaded: Projection): Conversation => {
     running = null;
     byProcess.delete(process.id);
     await call('agent.stop', { id: process.id }).catch(() => undefined);
+    dropWork();
+  };
+
+  /** Ends the agent's process once it has been idle long enough; a subagent or a program still running keeps it. */
+  const restWhenIdle = (): void => {
+    idleTimer = window.setTimeout(() => {
+      idleTimer = null;
+      if (turn !== null) return;
+      if (tasks.size > 0) return restWhenIdle();
+      void rest();
+    }, IDLE);
   };
 
   const setMode = (mode: ChatMode): void => {
@@ -225,6 +375,8 @@ const create = (meta: ThreadMeta, loaded: Projection): Conversation => {
     holds.clear();
     streamed.clear();
     tokens.clear();
+    // A subagent the answer was waiting for ends with it; one sent to the background works on.
+    for (const sub of subs.values()) if (!sub.background) endSub(sub, outcome.kind === 'failed' ? 'failed' : 'interrupted', null);
     // The agent keeps a message it has not read and answers it next: it begins the next answer here too.
     const [next, ...later] = running === null ? [] : steers;
     steers = [];
@@ -240,17 +392,32 @@ const create = (meta: ThreadMeta, loaded: Projection): Conversation => {
     // Files may have changed under the editor and the Git panel.
     pulse();
     if (idleTimer !== null) window.clearTimeout(idleTimer);
-    idleTimer = turn === null ? window.setTimeout(() => void rest(), IDLE) : null;
+    idleTimer = null;
+    if (turn === null) {
+      restWhenIdle();
+      if (outcome.kind !== 'interrupted') markEnded(meta.id, outcome.kind);
+    }
+    tell();
   };
 
-  /** Starts the record of an answer to a message the agent has, or is about to be, given. */
-  const begin = (text: string, attachments: ReadonlyArray<ChatAttachment>, model: string, effort: string | null, itemId?: string): void => {
+  /**
+   * Starts the record of an answer to a message the agent has, or is about to be, given; or
+   * (`by` `system`) of one the agent began by itself, when something it ran in the background ended.
+   */
+  const begin = (text: string, attachments: ReadonlyArray<ChatAttachment>, model: string, effort: string | null, itemId?: string, by: 'user' | 'system' = 'user'): void => {
     const runId = crypto.randomUUID();
-    const started = startTurn({ projection, runId, text, attachments, model, effort, at: now(), ...(itemId === undefined ? {} : { itemId }) });
+    const started = startTurn({ projection, runId, text, attachments, model, effort, at: now(), by, ...(itemId === undefined ? {} : { itemId }) });
     turn = started.turn;
+    if (idleTimer !== null) window.clearTimeout(idleTimer);
+    idleTimer = null;
     meta.anchors[runId] = { before: meta.last, after: null };
     push(runEvent('run.created', started.run, now()));
     push(itemEvent(started.user, now()));
+    tell();
+    if (by === 'system') return;
+    // The list is ordered by when the person last wrote, so what the agent does does not move it.
+    meta.updatedAt = now();
+    markSeen(meta.id);
     if (meta.title === UNTITLED && text.trim()) {
       meta.title = (text.trim().split('\n')[0] ?? '').slice(0, 60);
       push(threadEvent({ ...projection.thread, title: meta.title, updatedAt: utc(now()) }, now()));
@@ -319,7 +486,7 @@ const create = (meta: ThreadMeta, loaded: Projection): Conversation => {
     const suggestions = list(request['permission_suggestions']);
     const held: Held = { callId, requestId: id, prompt: callPrompt(name, request['input']), reason: ASKED, always: suggestions.length > 0, createdAt: now() };
     holds.set(id, { held, input: request['input'], suggestions });
-    apply(startTool(turn, { id: callId, name, input: request['input'], title: words.callLabel?.(name, request['input']) ?? words.toolLabel(name) }, now()));
+    if (!subs.has(callId)) apply(startTool(turn, { id: callId, name, input: request['input'], title: words.callLabel?.(name, request['input']) ?? words.toolLabel(name) }, now()));
     const waiting = holdTurn(turn, held, now());
     apply(waiting.changes);
     push(requestEvent(meta.id, waiting.request, now()));
@@ -334,9 +501,11 @@ const create = (meta: ThreadMeta, loaded: Projection): Conversation => {
       return;
     }
     const type = string(event['type']);
-    // What a subagent does is its own conversation; this one shows the call that started it and what it answered.
-    const nested = event['parent_tool_use_id'] != null;
+    // What a subagent does is its own conversation; this one shows its card.
+    const parent = string(event['parent_tool_use_id']);
+    const nested = parent !== null;
     if (type === 'system') {
+      onTask(event);
       const mode = CHAT_MODES[string(event['permissionMode']) ?? ''];
       if (mode) setMode(mode);
       if (event['subtype'] !== 'init') return;
@@ -349,6 +518,10 @@ const create = (meta: ThreadMeta, loaded: Projection): Conversation => {
     }
     if (type === 'control_request') return asked(event);
     if (type === 'result') return ended(event);
+    if (nested && (type === 'assistant' || type === 'user')) return onNested(parent, type, record(event['message']));
+    // The agent writes with no message to answer: something it ran in the background ended, and it goes on by itself.
+    const speaking = type === 'assistant' || (type === 'stream_event' && record(event['event'])['type'] === 'message_start');
+    if (turn === null && !nested && speaking && running !== null) begin(RESUMED, [], running.model, running.effort, undefined, 'system');
     if (type === 'stream_event') {
       if (turn === null || nested) return;
       const inner = record(event['event']);
@@ -385,7 +558,14 @@ const create = (meta: ThreadMeta, loaded: Projection): Conversation => {
         if (block['type'] === 'thinking' && whole) apply(addReasoning(turn, string(block['thinking']) ?? '', now()));
         if (block['type'] !== 'tool_use') continue;
         const name = string(block['name']) ?? '';
-        apply(startTool(turn, { id: string(block['id']) ?? crypto.randomUUID(), name, input: block['input'], title: words.callLabel?.(name, block['input']) ?? words.toolLabel(name) }, now()));
+        const id = string(block['id']) ?? crypto.randomUUID();
+        if (SUBAGENT_TOOLS.has(name)) {
+          startSub(turn, id, name, block['input']);
+          continue;
+        }
+        const title = words.callLabel?.(name, block['input']) ?? words.toolLabel(name);
+        if (name === PROGRAM_TOOL) programs.set(id, string(record(block['input'])['description']) || title);
+        apply(startTool(turn, { id, name, input: block['input'], title }, now()));
       }
       usage(message);
       return;
@@ -394,13 +574,27 @@ const create = (meta: ThreadMeta, loaded: Projection): Conversation => {
       const block = record(part);
       // A call cut short by a stop says nothing of its own: it ends as stopped, with the answer.
       if (block['type'] !== 'tool_result' || interrupting) continue;
+      const sub = subs.get(string(block['tool_use_id']) ?? '');
+      if (sub) {
+        // A subagent sent to the background is answered at once, with nothing it found: it ends when the agent says its task did.
+        if (!sub.background) endSub(sub, block['is_error'] === true ? 'failed' : 'completed', wordsOf(block['content']));
+        continue;
+      }
       apply(endTool(turn, string(block['tool_use_id']) ?? '', wordsOf(block['content']), block['is_error'] === true, now()));
     }
   };
 
   const onAgent = (event: AgentEvent): void => {
-    if (event.kind === 'line') return onLine(event.line);
+    if (event.kind === 'line') {
+      try {
+        onLine(event.line);
+      } finally {
+        tell();
+      }
+      return;
+    }
     running = null;
+    dropWork();
     if (turn === null) return;
     if (interrupting) return finish({ kind: 'interrupted' });
     finish({ kind: 'failed', message: event.stderr || `エージェントが途中で終了しました${event.code === null ? '' : `（${event.code}）`}。` });
@@ -481,6 +675,7 @@ const create = (meta: ThreadMeta, loaded: Projection): Conversation => {
     apply(answered.changes);
     push(requestEvent(meta.id, answered.request, now()));
     push(runEvent('run.updated', answered.run, now()));
+    tell();
   };
 
   const interrupt = async (): Promise<void> => {
@@ -497,7 +692,20 @@ const create = (meta: ThreadMeta, loaded: Projection): Conversation => {
   };
 
   const transport: ChatTransport = {
-    subscribe: (_threadId, afterSequence, onFrame) => {
+    subscribe: (threadId, afterSequence, onFrame) => {
+      if (threadId !== meta.id) {
+        // A subagent's own conversation; one this conversation does not keep is shown empty rather than loading for ever.
+        const child = children.get(threadId) ?? { projection: emptyProjection(threadOf({ id: threadId, title: SUBAGENT, createdAt: now(), updatedAt: now(), mode: meta.mode })), sequence: 1, sinks: new Set<(frame: string) => void>() };
+        child.sinks.add(onFrame);
+        queueMicrotask(() => {
+          if (!child.sinks.has(onFrame)) return;
+          if (afterSequence !== child.sequence) onFrame(encodeFrame({ kind: 'snapshot', snapshotSequence: child.sequence, projection: child.projection }));
+          onFrame(encodeFrame({ kind: 'synchronized' }));
+        });
+        return () => {
+          child.sinks.delete(onFrame);
+        };
+      }
       sinks.add(onFrame);
       queueMicrotask(() => {
         if (!sinks.has(onFrame)) return;
@@ -542,7 +750,7 @@ const create = (meta: ThreadMeta, loaded: Projection): Conversation => {
       if (events === null || !anchor?.after || meta.session === null) throw new Error('この答えからは、新しい会話で続けられません。');
       const copy: ThreadMeta = { id, root: meta.root, title: `${meta.title}（続き）`, createdAt: now(), updatedAt: now(), session: meta.session, resumeAt: anchor.after, fork: true, mode: meta.mode, anchors: { ...meta.anchors }, last: anchor.after };
       const start = emptyProjection(threadOf({ id, title: copy.title, createdAt: copy.createdAt, updatedAt: copy.updatedAt, mode: copy.mode }));
-      await saveThread(copy, events.reduce(foldEvent, start));
+      await saveThread(copy, events.reduce(foldEvent, start), new Map([...children].map(([child, kept]) => [child, kept.projection])));
       return id;
     },
     capabilities: async () => capabilities,
@@ -553,8 +761,9 @@ const create = (meta: ThreadMeta, loaded: Projection): Conversation => {
     attachmentUrls: urls,
   };
 
-  // Answers the app was closed in the middle of are no longer being written.
+  // Answers the app was closed in the middle of are no longer being written, by the agent or by a subagent of its.
   for (const event of abandoned(projection, now())) push(event);
+  for (const child of children.values()) child.projection = abandoned(child.projection, now()).reduce(foldEvent, child.projection);
 
   return { id: meta.id, transport, busy: () => turn !== null, rest };
 };
@@ -565,7 +774,7 @@ const open = new Map<string, Promise<Conversation | null>>();
 export const openConversation = (id: string): Promise<Conversation | null> => {
   const before = open.get(id);
   if (before) return before;
-  const loading = loadThread(id).then((kept) => (kept === null ? null : create(kept.meta, kept.projection)));
+  const loading = loadThread(id).then((kept) => (kept === null ? null : create(kept.meta, kept.projection, kept.children)));
   open.set(id, loading);
   return loading;
 };
@@ -586,6 +795,7 @@ export const closeConversation = async (id: string): Promise<void> => {
   const conversation = await open.get(id);
   open.delete(id);
   await conversation?.rest();
+  forget(id);
 };
 
 /** Ends every agent's process, when the project is closed. Each conversation is kept. */
