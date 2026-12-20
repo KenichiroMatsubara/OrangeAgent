@@ -72,6 +72,7 @@ html, body, #root { height: 100%; margin: 0; }
 body { font-family: var(--sans); font-size: 13px; line-height: 1.45; background: var(--bg); color: var(--text); overflow: hidden; -webkit-font-smoothing: antialiased; user-select: none; -webkit-user-select: none; cursor: default; }
 body[data-resizing='x'] * { cursor: col-resize !important; }
 body[data-resizing='y'] * { cursor: row-resize !important; }
+body[data-resizing] * { user-select: none !important; -webkit-user-select: none !important; }
 body[data-resizing] iframe, body[data-resizing] .terminal-screen { pointer-events: none; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: default; }
 input, textarea { font: inherit; color: inherit; }
@@ -120,6 +121,11 @@ textarea.input { height: auto; padding: 6px 8px; resize: none; line-height: 1.45
 .rail-button { position: relative; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 7px; color: var(--muted); }
 .rail-button:hover { background: var(--hover); color: var(--text); }
 .rail-button[aria-pressed='true'] { color: var(--text); background: var(--raised); }
+/* A new build waits: at the bottom of the rail, in the accent colour, named in a word under its icon. */
+.rail-update { margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 2px; width: 34px; padding: 5px 0 4px; border-radius: 8px; background: var(--accent); color: var(--accent-text); font-size: 10px; font-weight: 700; line-height: 1; animation: rail-update-in 0.3s ease-out; }
+.rail-update:hover { filter: brightness(1.08); }
+.rail-update:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+@keyframes rail-update-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .rail-badge { position: absolute; top: 1px; right: 0; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 8px; background: var(--accent); color: var(--accent-text); font-size: 10px; font-weight: 700; line-height: 15px; text-align: center; }
 .side { flex: 0 1 auto; min-width: 180px; display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-right: 1px solid var(--border); }
 /* The agent keeps its width; in a window too narrow for all three, the panels beside it give way. */

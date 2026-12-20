@@ -109,6 +109,16 @@ export const callWindow = async (command: string, args: Record<string, unknown>)
   }
 };
 
+/** Asks the window itself for an answer, which only the app has; null in a browser. */
+export const askWindow = async <T>(command: string, args: Record<string, unknown> = {}): Promise<T | null> => {
+  if (!native) return null;
+  try {
+    return await invoke<T>(command, args);
+  } catch (error) {
+    throw new Error(message(error));
+  }
+};
+
 const heard = new Set<string>();
 
 /** Hears one of the core's events until the returned function is called. */
