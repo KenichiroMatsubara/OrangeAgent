@@ -8,6 +8,8 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod update;
+
 use std::sync::Arc;
 
 use desk_core::{Core, Sink};
@@ -141,6 +143,23 @@ async fn browser_reset(app: AppHandle, webview: Webview) -> Result<(), String> {
     Ok(())
 }
 
+/// The version running, and the version of a newer build put where it was started from, if any.
+#[tauri::command]
+async fn app_update(webview: Webview, running: State<'_, update::Running>) -> Result<update::Update, String> {
+    own(&webview)?;
+    Ok(update::check(running.inner()))
+}
+
+/// Ends this app and starts the build on disk in its place. Terminals and agents end with it, as
+/// when the app is quit; conversations are kept.
+#[tauri::command]
+async fn app_relaunch(app: AppHandle, webview: Webview, running: State<'_, update::Running>) -> Result<(), String> {
+    own(&webview)?;
+    update::relaunch(running.inner())?;
+    app.exit(0);
+    Ok(())
+}
+
 /// The menu bar of a Mac. A key held with ⌘ is offered to the menu bar before the screen hears
 /// it, and the menu Tauri puts there when given none closes the window at ⌘W, which ends the app
 /// and every terminal and agent with it. So the window's own commands are the menu's items: one
@@ -231,9 +250,10 @@ fn main() {
         .setup(|app| {
             let core = Arc::new(Core::new(Arc::new(Screen(app.handle().clone()))));
             app.manage(core);
+            app.manage(update::Running::new(app.package_info().version.to_string()));
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![call, browser_open, browser_place, browser_navigate, browser_go, browser_close, browser_reset])
+        .invoke_handler(tauri::generate_handler![call, browser_open, browser_place, browser_navigate, browser_go, browser_close, browser_reset, app_update, app_relaunch])
         .build(tauri::generate_context!())
         .expect("the app starts");
     app.run(|app, event| {

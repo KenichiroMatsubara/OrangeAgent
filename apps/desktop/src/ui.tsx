@@ -63,6 +63,8 @@ export const Resizer = ({ axis, size, reverse = false, onSize }: ResizerProps): 
       role="separator"
       aria-orientation={axis === 'x' ? 'vertical' : 'horizontal'}
       onPointerDown={(event) => {
+        // Without this the press also starts a text selection, which the drag then spreads over the chat and the editor.
+        event.preventDefault();
         // The panel as it is drawn: in a narrow window it is smaller than the size kept for it, and the drag starts from what is seen.
         const panel = reverse ? event.currentTarget.nextElementSibling : event.currentTarget.previousElementSibling;
         const drawn = panel?.getBoundingClientRect();

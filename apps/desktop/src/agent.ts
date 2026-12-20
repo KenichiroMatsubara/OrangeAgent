@@ -123,6 +123,8 @@ export interface Conversation {
   readonly busy: () => boolean;
   /** Ends the agent's process; the conversation is kept and goes on when next written to. */
   readonly rest: () => Promise<void>;
+  /** Keeps the conversation now, rather than a moment after its last change. */
+  readonly keepNow: () => Promise<void>;
 }
 
 type AgentEvent = { readonly kind: 'line'; readonly line: string } | { readonly kind: 'exit'; readonly code: number | null; readonly stderr: string };
@@ -856,7 +858,13 @@ const create = (meta: ThreadMeta, loaded: Projection, keptChildren: Children = n
   for (const event of abandoned(projection, now())) push(event);
   for (const child of children.values()) child.projection = abandoned(child.projection, now()).reduce(foldEvent, child.projection);
 
-  return { id: meta.id, transport, busy: () => turn !== null, rest };
+  const keepNow = async (): Promise<void> => {
+    if (saveTimer !== null) window.clearTimeout(saveTimer);
+    saveTimer = null;
+    await saveThread(meta, projection, new Map([...children].map(([id, child]) => [id, child.projection]))).catch(() => undefined);
+  };
+
+  return { id: meta.id, transport, busy: () => turn !== null, rest, keepNow };
 };
 
 const open = new Map<string, Promise<Conversation | null>>();
@@ -890,6 +898,14 @@ export const closeConversation = async (id: string): Promise<void> => {
   open.delete(id);
   await conversation?.rest();
   forget(id);
+};
+
+/** How many conversations have an answer being written or waiting for the person. */
+export const busyCount = async (): Promise<number> => (await Promise.all(open.values())).filter((conversation) => conversation?.busy() === true).length;
+
+/** Keeps every open conversation now, before the app ends. */
+export const keepAll = async (): Promise<void> => {
+  for (const conversation of await Promise.all(open.values())) await conversation?.keepNow();
 };
 
 /** Ends every agent's process, when the project is closed. Each conversation is kept. */
