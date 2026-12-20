@@ -32,9 +32,6 @@
   --bar: 38px;
   /* The chat's own type, which it reads under this name. */
   --fc-font: var(--sans);
-  font-family: var(--sans);
-  font-size: 13px;
-  line-height: 1.45;
 }
 
 @media (prefers-color-scheme: light) {
@@ -71,7 +68,8 @@
 
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
-body { background: var(--bg); color: var(--text); overflow: hidden; -webkit-font-smoothing: antialiased; user-select: none; -webkit-user-select: none; cursor: default; }
+/* The app's own type is set here, not on the root: the chat sizes its words in rem, and reads at the size it does in a browser. */
+body { font-family: var(--sans); font-size: 13px; line-height: 1.45; background: var(--bg); color: var(--text); overflow: hidden; -webkit-font-smoothing: antialiased; user-select: none; -webkit-user-select: none; cursor: default; }
 body[data-resizing='x'] * { cursor: col-resize !important; }
 body[data-resizing='y'] * { cursor: row-resize !important; }
 body[data-resizing] iframe, body[data-resizing] .terminal-screen { pointer-events: none; }
@@ -123,9 +121,10 @@ textarea.input { height: auto; padding: 6px 8px; resize: none; line-height: 1.45
 .rail-button:hover { background: var(--hover); color: var(--text); }
 .rail-button[aria-pressed='true'] { color: var(--text); background: var(--raised); }
 .rail-badge { position: absolute; top: 1px; right: 0; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 8px; background: var(--accent); color: var(--accent-text); font-size: 10px; font-weight: 700; line-height: 15px; text-align: center; }
-.side { flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-right: 1px solid var(--border); }
-.center { flex: 1; display: flex; flex-direction: column; min-width: 340px; min-height: 0; background: var(--panel); }
-.tools { flex: none; display: flex; flex-direction: column; min-width: 0; min-height: 0; max-width: calc(100% - 420px); border-left: 1px solid var(--border); }
+.side { flex: 0 1 auto; min-width: 180px; display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-right: 1px solid var(--border); }
+/* The agent keeps its width; in a window too narrow for all three, the panels beside it give way. */
+.center { flex: 1 0 340px; display: flex; flex-direction: column; min-width: 340px; min-height: 0; background: var(--panel); }
+.tools { flex: 0 1 auto; display: flex; flex-direction: column; min-width: 240px; min-height: 0; border-left: 1px solid var(--border); }
 .main { flex: 1; display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--panel); }
 .dock { flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-top: 1px solid var(--border); }
 .dock[data-full] { flex: 1; }
@@ -362,3 +361,6 @@ button.tag:hover { background: var(--hover); color: var(--text); }
 .browser-bar .input { height: 26px; margin-left: 4px; }
 .browser-place { flex: 1; min-height: 0; background: var(--bg); }
 .browser-place iframe { width: 100%; height: 100%; border: 0; background: #fff; }
+/* In a narrow column the chat keeps the small margins it has on a narrow screen, so the words and the composer take the column's width. */
+.chat-body[data-narrow] .t3chat .chat-composer-lane { padding-inline: 0.75rem; }
+.chat-body[data-narrow] .t3chat [data-chat-canvas] .messages-timeline-scroll { padding-inline: calc(0.75rem - var(--chat-timeline-gutter, 0px)); }
