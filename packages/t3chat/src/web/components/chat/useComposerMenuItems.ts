@@ -254,14 +254,8 @@ export function useComposerMenuItems({
       ];
     }
     if (composerTrigger.kind === "slash-command") {
+      // OrangeAgent: no `/model`. The model is chosen under the composer, not in t3code's picker.
       const builtInSlashCommandItems = [
-        {
-          id: "slash:model",
-          type: "slash-command",
-          command: "model",
-          label: "/model",
-          description: gt("Switch response model for this thread"),
-        },
         ...(sideChatAvailable
           ? ([
               {

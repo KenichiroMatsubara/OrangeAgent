@@ -141,6 +141,8 @@ beforeAll(async () => {
   Range.prototype.getBoundingClientRect = () => new DOMRect();
   Element.prototype.getClientRects = noRects;
   document.elementFromPoint = () => null;
+  // The composer's menu keeps the highlighted choice in view.
+  Element.prototype.scrollIntoView = () => undefined;
   // The timeline lays out only the rows its viewport has room for.
   for (const name of ['clientHeight', 'offsetHeight', 'clientWidth', 'offsetWidth'] as const) {
     Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get: () => 800 });
@@ -327,6 +329,108 @@ describe('the chat surface', () => {
         addEventListener: () => undefined, removeEventListener: () => undefined,
         addListener: () => undefined, removeListener: () => undefined, dispatchEvent: () => false,
       });
+    }
+  }, 30_000);
+
+  it('offers the commands and Skills the transport lists once / is typed, narrowed by the name, and puts the one chosen in the composer', async () => {
+    const commands = vi.fn(async () => [
+      { name: 'tdd', description: 'テストから書いて進めます' },
+      { name: 'make-pr', description: 'プルリクエストを作ります', hint: '<題>' },
+    ]);
+    const transport = { ...transportOf(), commands };
+    const user = userEvent.setup();
+    render(<ChatSurface threadId={THREAD_ID} transport={transport} />);
+
+    const editor = await screen.findByTestId('composer-editor', {}, { timeout: 10_000 });
+    await waitFor(() => expect(commands).toHaveBeenCalledTimes(1));
+    await user.click(editor);
+    await user.keyboard('/');
+    await screen.findByText('/tdd', {}, { timeout: 10_000 });
+    expect(document.body.textContent).toContain('テストから書いて進めます');
+    expect(document.body.textContent).toContain('/make-pr');
+
+    await user.keyboard('make');
+    await waitFor(() => expect(document.body.textContent).not.toContain('/tdd'));
+    expect(document.body.textContent).toContain('プルリクエストを作ります');
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(editor.textContent?.trim()).toBe('/make-pr'));
+    expect(transport.send).not.toHaveBeenCalled();
+  }, 30_000);
+
+  it('quotes the words selected in an answer into the message being written, where the transport reads quotes, and sends the quote with what is written after it', async () => {
+    const lines = Range.prototype.getClientRects;
+    const box = Range.prototype.getBoundingClientRect;
+    // jsdom lays nothing out; the selected words are somewhere on the screen.
+    const shown = new DOMRect(40, 40, 120, 20);
+    Range.prototype.getBoundingClientRect = () => shown;
+    Range.prototype.getClientRects = () => Object.assign([shown], { item: (index: number) => (index === 0 ? shown : null) }) as unknown as DOMRectList;
+    try {
+      const transport = { ...transportOf(completedAnswer()), quotes: true };
+      const user = userEvent.setup();
+      render(<ChatSurface threadId={THREAD_ID} transport={transport} />);
+
+      const editor = await screen.findByTestId('composer-editor', {}, { timeout: 10_000 });
+      const answer = await screen.findByText('表にしました。', {}, { timeout: 10_000 });
+      const words = document.createTreeWalker(answer, NodeFilter.SHOW_TEXT).nextNode();
+      if (words === null) throw new Error('the answer holds no words');
+      const range = document.createRange();
+      range.setStart(words, 0);
+      range.setEnd(words, 2);
+      await act(async () => {
+        window.getSelection()?.removeAllRanges();
+        window.getSelection()?.addRange(range);
+        document.dispatchEvent(new Event('selectionchange'));
+        await new Promise((done) => setTimeout(done, 50));
+      });
+      const quote = await screen.findByRole('button', { name: '選択範囲を入力欄で引用' }, { timeout: 10_000 });
+      await act(async () => {
+        fireEvent.click(quote);
+      });
+
+      await user.click(editor);
+      await user.keyboard('ここを直して{Enter}');
+      await waitFor(() => expect(transport.send).toHaveBeenCalled());
+      const sent = String(transport.send.mock.calls[0]?.[0]);
+      expect(sent).toContain('[Assistant quote](t3-citation://v1/orangeagent/thread-new/message-2?text=%E8%A1%A8%E3%81%AB');
+      expect(sent).toContain('ここを直して');
+
+      // The message shows the quote as the words quoted, and pressing it goes to the answer they are from.
+      const source = await screen.findByRole('link', { name: /引用された/ }, { timeout: 10_000 });
+      expect(source.textContent).toContain('表に');
+      await act(async () => {
+        fireEvent.click(source);
+        await new Promise((done) => setTimeout(done, 300));
+      });
+      expect(document.body.textContent).not.toContain('Something went wrong');
+      expect(screen.getByTestId('composer-editor')).toBeTruthy();
+      expect(document.body.textContent).toContain('表にしました。');
+    } finally {
+      Range.prototype.getClientRects = lines;
+      Range.prototype.getBoundingClientRect = box;
+    }
+  }, 30_000);
+
+  it('offers no quote of an answer where the transport reads none', async () => {
+    const lines = Range.prototype.getClientRects;
+    const box = Range.prototype.getBoundingClientRect;
+    const shown = new DOMRect(40, 40, 120, 20);
+    Range.prototype.getBoundingClientRect = () => shown;
+    Range.prototype.getClientRects = () => Object.assign([shown], { item: (index: number) => (index === 0 ? shown : null) }) as unknown as DOMRectList;
+    try {
+      render(<ChatSurface threadId={THREAD_ID} transport={transportOf(completedAnswer())} />);
+      const answer = await screen.findByText('表にしました。', {}, { timeout: 10_000 });
+      const range = document.createRange();
+      range.selectNodeContents(answer);
+      await act(async () => {
+        window.getSelection()?.removeAllRanges();
+        window.getSelection()?.addRange(range);
+        document.dispatchEvent(new Event('selectionchange'));
+        await new Promise((done) => setTimeout(done, 300));
+      });
+      expect(screen.queryByRole('button', { name: '選択範囲を入力欄で引用' })).toBeNull();
+    } finally {
+      Range.prototype.getClientRects = lines;
+      Range.prototype.getBoundingClientRect = box;
     }
   }, 30_000);
 

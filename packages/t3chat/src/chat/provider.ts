@@ -7,6 +7,8 @@
 import { DEFAULT_UNIFIED_SETTINGS, ProviderDriverKind, ProviderInstanceId, type RuntimeMode, type ServerProvider } from '@t3tools/contracts';
 import type { UnifiedSettings } from '@t3tools/contracts/settings.ts';
 
+import type { ChatCommand } from './api.ts';
+
 // The id every conversation's events were written with; kept as it was before the product was renamed, because they are stored.
 export const ORANGEAGENT_INSTANCE = 'flarechat';
 
@@ -30,8 +32,17 @@ const ORANGEAGENT_PROVIDER: ServerProvider = {
   skills: [],
 };
 
-/** The provider offering exactly `modes`, which the composer lists as its approval modes. */
-export const orangeagentProvider = (modes: ReadonlyArray<RuntimeMode>): ServerProvider => ({ ...ORANGEAGENT_PROVIDER, supportedRuntimeModes: [...modes] });
+/** The provider offering exactly `modes`, which the composer lists as its approval modes, and `commands`, which it offers when `/` is typed. */
+export const orangeagentProvider = (modes: ReadonlyArray<RuntimeMode>, commands: ReadonlyArray<ChatCommand> = []): ServerProvider => ({
+  ...ORANGEAGENT_PROVIDER,
+  supportedRuntimeModes: [...modes],
+  slashCommands: commands.flatMap((command) => {
+    const name = command.name.trim();
+    const description = command.description?.trim();
+    const hint = command.hint?.trim();
+    return name ? [{ name, ...(description ? { description } : {}), ...(hint ? { input: { hint } } : {}) }] : [];
+  }),
+});
 
 /** t3code's defaults, with the OrangeAgent instance turned on: an instance no setting names is off unless it is one of t3code's own. */
 export const ORANGEAGENT_SETTINGS: UnifiedSettings = {

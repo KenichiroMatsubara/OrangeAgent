@@ -11,10 +11,11 @@
  * written back when the agent reads it; `control_request` asks before a call it has no leave
  * for; `result` ends the answer.
  */
-import type { ChatCapabilities, ChatDecision, ChatSendOptions, ChatTransport } from '@mail/t3chat';
-import { encodeFrame, foldEvent, runtimeModeOf, utc, type ChatAttachment, type ChatMode, type DomainEvent, type Projection, type TurnItem } from '@mail/t3chat/wire';
+import type { ChatCapabilities, ChatCommand, ChatDecision, ChatSendOptions, ChatTransport } from '@mail/t3chat';
+import { encodeFrame, foldEvent, plainText, runtimeModeOf, toldText, utc, type ChatAttachment, type ChatMode, type DomainEvent, type Projection, type TurnItem } from '@mail/t3chat/wire';
 import { ids } from '@mail/t3chat/wire';
 
+import { askCommands, commandsIn } from './commands';
 import { call, listen, reason } from './host';
 import { fail } from './notice';
 import { pulse } from './pulse';
@@ -71,6 +72,8 @@ interface Hold {
 interface Steer {
   readonly id: string;
   readonly text: string;
+  /** The message as the agent was told it, which is how it writes it back. */
+  readonly told: string;
   readonly attachments: ReadonlyArray<ChatAttachment>;
 }
 
@@ -130,6 +133,65 @@ const MODEL_KEY = 'desk:agent:model';
 const MODE_KEY = 'desk:agent:mode2';
 const FORMER_MODE_KEY = 'desk:agent:mode';
 const EFFORT_KEY = 'desk:agent:effort';
+
+/** How long an agent started only to list its commands is waited for. */
+const LISTING = 30 * 1000;
+const commandsKey = (root: string): string => `desk:agent:commands:${root}`;
+/** The commands each project's agent listed since the app was opened. */
+const listed = new Map<string, Promise<ReadonlyArray<ChatCommand>>>();
+
+/** Keeps what a project's agent listed, for the conversations opened after and for the next time the app is. */
+const learnCommands = (root: string, commands: ReadonlyArray<ChatCommand>): void => {
+  listed.set(root, Promise.resolve(commands));
+  keep(commandsKey(root), commands);
+};
+
+/**
+ * Starts an agent in the project only to ask what commands it takes, and ends it. It is sent no
+ * message, so no model answers and nothing of a conversation is kept.
+ */
+const listCommands = async (root: string): Promise<ReadonlyArray<ChatCommand>> => {
+  startListening();
+  const { id } = await call<{ id: number }>('agent.start', { cwd: root, program: null, mode: CLI_MODES.read_only, model: null, effort: null, resume: null, resume_at: null, fork: false });
+  try {
+    return await new Promise<ReadonlyArray<ChatCommand>>((resolve, reject) => {
+      const late = window.setTimeout(() => reject(new Error('エージェントがコマンドを答えませんでした。')), LISTING);
+      byProcess.set(id, (event) => {
+        if (event.kind === 'exit') return reject(new Error(event.stderr || 'エージェントが終了しました。'));
+        let found: ReadonlyArray<ChatCommand> | null = null;
+        try {
+          found = commandsIn(record(JSON.parse(event.line)));
+        } catch {
+          return;
+        }
+        if (found === null) return;
+        window.clearTimeout(late);
+        resolve(found);
+      });
+      for (const event of early.get(id) ?? []) byProcess.get(id)?.(event);
+      early.delete(id);
+      call<boolean>('agent.send', { id, line: JSON.stringify(askCommands(crypto.randomUUID())) }).catch(reject);
+    });
+  } finally {
+    byProcess.delete(id);
+    await call('agent.stop', { id }).catch(() => undefined);
+  }
+};
+
+/**
+ * The commands and Skills a project's agent takes. The agent is asked once each time the app is
+ * opened; until it has answered, what it listed the last time is offered, so `/` has something
+ * to offer at once.
+ */
+const commandsOf = (root: string): Promise<ReadonlyArray<ChatCommand>> => {
+  const before = kept<ReadonlyArray<ChatCommand> | null>(commandsKey(root), null);
+  const asked = listed.get(root) ?? listCommands(root).then((found) => {
+    keep(commandsKey(root), found);
+    return found;
+  }, () => before ?? []);
+  listed.set(root, asked);
+  return before === null ? asked : Promise.race([asked, new Promise<ReadonlyArray<ChatCommand>>((resolve) => window.setTimeout(() => resolve(before), 0))]);
+};
 
 const capabilities: ChatCapabilities = {
   models: MODEL_CHOICES,
@@ -251,8 +313,9 @@ const create = (meta: ThreadMeta, loaded: Projection): Conversation => {
     meta.anchors[runId] = { before: meta.last, after: null };
     push(runEvent('run.created', started.run, now()));
     push(itemEvent(started.user, now()));
-    if (meta.title === UNTITLED && text.trim()) {
-      meta.title = (text.trim().split('\n')[0] ?? '').slice(0, 60);
+    const said = plainText(text).trim();
+    if (meta.title === UNTITLED && said) {
+      meta.title = (said.split('\n')[0] ?? '').slice(0, 60);
       push(threadEvent({ ...projection.thread, title: meta.title, updatedAt: utc(now()) }, now()));
     }
   };
@@ -348,6 +411,12 @@ const create = (meta: ThreadMeta, loaded: Projection): Conversation => {
       return;
     }
     if (type === 'control_request') return asked(event);
+    if (type === 'control_response') {
+      // Asked as it started, the agent lists the commands it takes now, a Skill added since the app was opened among them.
+      const found = commandsIn(event);
+      if (found !== null) learnCommands(meta.root, found);
+      return;
+    }
     if (type === 'result') return ended(event);
     if (type === 'stream_event') {
       if (turn === null || nested) return;
@@ -370,7 +439,7 @@ const create = (meta: ThreadMeta, loaded: Projection): Conversation => {
       // A message of the person's, written back as the agent reads it.
       if (uuid && !nested) meta.last = uuid;
       const read = wordsOf(message['content']);
-      const index = steers.findIndex((steer) => read.endsWith(steer.text));
+      const index = steers.findIndex((steer) => read.endsWith(steer.told));
       const [steer] = index < 0 ? [] : steers.splice(index, 1);
       if (steer && turn) apply(readSteer(turn, steer.id, now()));
       return;
@@ -418,6 +487,7 @@ const create = (meta: ThreadMeta, loaded: Projection): Conversation => {
     });
     running = { id, model, effort, cost: 0 };
     byProcess.set(id, onAgent);
+    void write(askCommands(crypto.randomUUID())).catch(() => undefined);
     for (const event of early.get(id) ?? []) onAgent(event);
     early.delete(id);
   };
@@ -447,14 +517,16 @@ const create = (meta: ThreadMeta, loaded: Projection): Conversation => {
   const chosenEffort = (): string | null => kept<string | null>(EFFORT_KEY, null);
 
   const send = async (text: string, options: ChatSendOptions = {}): Promise<void> => {
-    const { content, attachments } = await contentOf(text, options.files ?? []);
+    // The record keeps a quote as the person placed it; the agent is told the words it quotes.
+    const told = toldText(text);
+    const { content, attachments } = await contentOf(told, options.files ?? []);
     const line = { type: 'user', message: { role: 'user', content } };
     if (turn !== null) {
       // Handed to the answer being written: the agent reads it at its next step.
       const id = `${turn.runId}:steer:${crypto.randomUUID()}`;
       await write(line);
       apply(steerItem(turn, id, text, attachments, now()));
-      steers.push({ id, text, attachments });
+      steers.push({ id, text, told, attachments });
       return;
     }
     const model = options.model ?? chosenModel();
@@ -545,6 +617,8 @@ const create = (meta: ThreadMeta, loaded: Projection): Conversation => {
       await saveThread(copy, events.reduce(foldEvent, start));
       return id;
     },
+    quotes: true,
+    commands: () => commandsOf(meta.root),
     capabilities: async () => capabilities,
     chosenModel,
     chooseModel: (model) => keep(MODEL_KEY, model),

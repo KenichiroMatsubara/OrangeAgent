@@ -19,6 +19,7 @@ import {
   type ComposerPromptSegment,
 } from "./composer-editor-mentions";
 
+import { detectComposerTrigger as detectSharedComposerTrigger } from "@t3tools/shared/composerTrigger.ts";
 import {
   resolveShortcutCommand,
   type ShortcutEventLike,
@@ -260,12 +261,19 @@ export function collapseExpandedComposerCursor(
 }
 
 /**
- * OrangeAgent: the composer opens no menu as a person types. t3code's `@` (a file of the
- * workspace), `$` (a provider's skill), and `/` (a provider's command) name things OrangeAgent
- * does not have: it reaches no workspace, and its Skills are offered to the model whole.
+ * OrangeAgent: the composer opens one menu as a person types, and only where the conversation's
+ * agent lists commands (`offered`): `/`, for the commands and Skills that agent takes by name.
+ * t3code's `@` (a file of the workspace), `$` (a provider's skill), and `#` (a pull request) name
+ * things OrangeAgent does not have, and where no command is listed `/` is an ordinary letter.
  */
-export function detectComposerTrigger(_text: string, _cursorInput: number): ComposerTrigger | null {
-  return null;
+export function detectComposerTrigger(
+  text: string,
+  cursorInput: number,
+  offered = false,
+): ComposerTrigger | null {
+  if (!offered) return null;
+  const trigger = detectSharedComposerTrigger(text, cursorInput);
+  return trigger?.kind === "slash-command" ? trigger : null;
 }
 
 export function pastedPathQueryLength(
@@ -281,6 +289,7 @@ export function pastedPathQueryLength(
 export function composerStateAtPromptEnd(
   text: string,
   literalText = false,
+  offered = false,
 ): {
   cursor: number;
   trigger: ComposerTrigger | null;
@@ -290,7 +299,7 @@ export function composerStateAtPromptEnd(
     cursor,
     trigger: literalText
       ? null
-      : detectComposerTrigger(text, expandCollapsedComposerCursor(text, cursor)),
+      : detectComposerTrigger(text, expandCollapsedComposerCursor(text, cursor), offered),
   };
 }
 
