@@ -62,6 +62,15 @@ export interface ChatCapabilities {
   readonly drivePicker: boolean;
 }
 
+/** A command or Skill the agent takes when a message begins with `/` and its name. */
+export interface ChatCommand {
+  readonly name: string;
+  /** What it does or when to use it, shown beside the name. */
+  readonly description?: string;
+  /** What to write after the name, when it takes something. */
+  readonly hint?: string;
+}
+
 /** What the person is likely to write next after the answer `runId`, or null; `runId` is null when no answer has ended. */
 export interface ChatSuggestion {
   readonly runId: string | null;
@@ -113,6 +122,17 @@ export interface ChatTransport {
    * it follows. Left out, nothing is suggested.
    */
   suggestion?(): Promise<ChatSuggestion>;
+  /**
+   * Whether a passage selected in an answer can be quoted into the message being written. The
+   * message then carries the quote as a link, and the transport tells the model the quoted words
+   * (`toldText` in wire.ts). Left out, nothing is quoted.
+   */
+  readonly quotes?: boolean;
+  /**
+   * The commands and Skills the agent takes, offered by name as soon as `/` is typed and narrowed
+   * as the name is. Resolves once they are known. Left out, none is offered.
+   */
+  commands?(): Promise<ReadonlyArray<ChatCommand>>;
   /** What the chat offers besides writing; left out, no model is chosen and nothing reaches Drive. */
   capabilities?(): Promise<ChatCapabilities>;
   /** The model this browser last chose to answer with, or null. */

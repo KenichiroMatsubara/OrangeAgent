@@ -12,6 +12,7 @@ import { ChatAttachmentId } from '@t3tools/contracts/chatAttachment.ts';
 import { OrchestrationV2DomainEvent, OrchestrationV2ThreadProjection, OrchestrationV2ThreadStreamItem } from '@t3tools/contracts/orchestrationV2.ts';
 import { ProviderInstanceId } from '@t3tools/contracts/providerInstance.ts';
 import { applyOrchestrationV2ProjectionEvent } from '@t3tools/client-runtime/state/orchestrationV2Projection.ts';
+import { assistantCitationsToPlainText, expandAssistantCitationsForProvider } from '@t3tools/shared/assistantCitations.ts';
 import * as DateTime from 'effect/DateTime';
 import * as Schema from 'effect/Schema';
 
@@ -70,3 +71,13 @@ export const ids = {
   run: (id: string) => RunId.make(id),
   thread: (id: string) => ThreadId.make(id),
 };
+
+/**
+ * A person's message as the model is told it. A passage quoted from an answer is kept in the
+ * message as a link (the chat draws it as the quote); here each becomes a numbered mark, with the
+ * quoted words listed after the message as reference material, not as new instructions.
+ */
+export const toldText = (text: string): string => expandAssistantCitationsForProvider(text);
+
+/** A person's message in plain words, each quoted passage as the words quoted: for a title or a list. */
+export const plainText = (text: string): string => assistantCitationsToPlainText(text);
