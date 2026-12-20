@@ -13,6 +13,7 @@ type Item<T extends TurnItem['type']> = Extract<TurnItem, { readonly type: T }>;
 type AssistantItem = Item<'assistant_message'>;
 type ReasoningItem = Item<'reasoning'>;
 type ToolItem = Item<'dynamic_tool'>;
+export type SubagentItem = Item<'subagent'>;
 type UserItem = Item<'user_message'>;
 type EventOf<T extends DomainEvent['type']> = Extract<DomainEvent, { readonly type: T }>;
 
@@ -179,9 +180,11 @@ interface UserInput {
   readonly intent: UserItem['inputIntent'];
   readonly status: TurnItem['status'];
   readonly at: number;
+  /** Who wrote it: the person, or the app for an answer the agent began by itself. */
+  readonly by?: UserItem['createdBy'];
 }
 
-const userItem = ({ turn, id, text, attachments, intent, status, at }: UserInput): UserItem => ({
+const userItem = ({ turn, id, text, attachments, intent, status, at, by }: UserInput): UserItem => ({
   ...base(turn, id, at, status),
   completedAt: status === 'pending' ? null : utc(at),
   type: 'user_message',
@@ -189,8 +192,8 @@ const userItem = ({ turn, id, text, attachments, intent, status, at }: UserInput
   text,
   attachments: [...attachments],
   inputIntent: intent,
-  createdBy: 'user',
-  creationSource: 'web',
+  createdBy: by ?? 'user',
+  creationSource: by === 'system' ? 'provider' : 'web',
 });
 
 interface StartInput {
@@ -203,10 +206,12 @@ interface StartInput {
   readonly at: number;
   /** The item of a message handed to the answer before, which the agent only reads now: it moves to begin this answer. */
   readonly itemId?: string;
+  /** Left out, the person's. `system` for an answer the agent began by itself, which `text` says in the app's words. */
+  readonly by?: UserItem['createdBy'];
 }
 
 /** Starts one answer: the person's message as a finished item, and its Run as running. */
-export const startTurn = ({ projection, runId, text, attachments, model, effort, at, itemId }: StartInput): { readonly turn: Turn; readonly run: Run; readonly user: TurnItem } => {
+export const startTurn = ({ projection, runId, text, attachments, model, effort, at, itemId, by }: StartInput): { readonly turn: Turn; readonly run: Run; readonly user: TurnItem } => {
   const turn: Turn = {
     threadId: projection.thread.id,
     runId,
@@ -224,7 +229,7 @@ export const startTurn = ({ projection, runId, text, attachments, model, effort,
     declined: new Set(),
     usage: null,
   };
-  const user = userItem({ turn, id: itemId ?? userItemId(runId), text, attachments, intent: 'turn_start', status: 'completed', at });
+  const user = userItem({ turn, id: itemId ?? userItemId(runId), text, attachments, intent: 'turn_start', status: 'completed', at, ...(by === undefined ? {} : { by }) });
   turn.items.set(user.id, user);
   return { turn, run: runOf(turn, 'running', null), user };
 };
@@ -304,6 +309,36 @@ export const endTool = (turn: Turn, callId: string, output: unknown, failed: boo
   turn.tools.set(callId, item);
   return [changed(turn, item, false)];
 };
+
+/**
+ * A call that starts a subagent, shown as the subagent's card rather than as a tool call: what it
+ * was asked, how far it is, and what it answered, over a conversation of its own (`childThreadId`)
+ * holding every step it took. It is not one of the answer's own calls, so the answer ending does
+ * not end it: a subagent sent to the background works on after the answer that started it.
+ */
+export const startSubagent = (turn: Turn, call: Call & { readonly prompt: string }, childThreadId: string, at: number): { readonly changes: Change[]; readonly item: SubagentItem } => {
+  const closed = [...closeReasoning(turn, at), ...closeText(turn, at)];
+  const item: SubagentItem = {
+    ...base(turn, `${turn.runId}:tool:${call.id}`, at, 'running'),
+    title: call.title,
+    type: 'subagent',
+    subagentId: ids.node(call.id),
+    origin: 'provider_native',
+    driver: ids.driver(PROVIDER),
+    providerInstanceId: ids.provider(PROVIDER),
+    childThreadId: ids.thread(childThreadId),
+    prompt: call.prompt,
+    result: null,
+  };
+  return { changes: [...closed, { item, streaming: false }], item };
+};
+
+/** The subagent's card saying what it is doing now. */
+export const progressSubagent = (item: SubagentItem, progress: string, at: number): SubagentItem => ({ ...item, progress, updatedAt: utc(at) });
+
+/** The subagent's card once it ended, with what it answered. */
+export const endSubagent = (item: SubagentItem, status: 'completed' | 'failed' | 'interrupted', result: string | null, at: number): SubagentItem =>
+  ({ ...item, status, result: result === null ? null : String(shown(result)), completedAt: utc(at), updatedAt: utc(at) });
 
 export const noticeOf = (turn: Turn, message: string, at: number): Change[] =>
   [changed(turn, { ...base(turn, `${turn.runId}:notice:${turn.ordinal}`, at, 'completed'), type: 'system_notice', message, level: 'warning' }, false)];
@@ -461,7 +496,8 @@ const OPEN_ITEM: ReadonlySet<TurnItem['status']> = new Set(['running', 'waiting'
 
 /**
  * What ends the answers a conversation still records as being written, which nothing writes once
- * the app was closed: each open item of theirs, and the Run, end as interrupted.
+ * the app was closed: each open item of theirs, and the Run, end as interrupted. So does a
+ * subagent left working under an answer that had ended.
  */
 export const abandoned = (projection: Projection, at: number): DomainEvent[] =>
   projection.runs.filter((run) => UNENDED.has(run.status)).flatMap((run): DomainEvent[] => [
@@ -469,7 +505,10 @@ export const abandoned = (projection: Projection, at: number): DomainEvent[] =>
       .filter((item) => item.runId === run.id && OPEN_ITEM.has(item.status))
       .map((item) => itemEvent({ ...item, status: item.type === 'user_message' ? 'completed' : 'interrupted', completedAt: utc(at), updatedAt: utc(at) } as TurnItem, at)),
     runEvent('run.updated', { ...run, status: 'interrupted', completedAt: utc(at) }, at),
-  ]);
+  ]).concat(projection.turnItems
+    // A subagent outlives the answer that started it, so one may be left working under an answer that ended.
+    .filter((item) => item.type === 'subagent' && OPEN_ITEM.has(item.status) && !projection.runs.some((run) => run.id === item.runId && UNENDED.has(run.status)))
+    .map((item) => itemEvent({ ...item, status: 'interrupted', completedAt: utc(at), updatedAt: utc(at) } as TurnItem, at)));
 
 /**
  * Rewinding to an earlier message: the answer it began and every answer after it are rolled
