@@ -27,6 +27,7 @@ import { artifactRoutes } from './routes/artifacts';
 import { runRoutes } from './routes/runs';
 import { serverRoutes } from './routes/servers';
 import { loginRoutes } from './routes/logins';
+import { localRoutes } from './routes/local';
 import { tokenRoutes } from './routes/tokens';
 import { siteRoutes } from './routes/site';
 import { accountRoute } from './routes/account';
@@ -91,6 +92,7 @@ export const createApp = (providers: Providers) => {
   app.route('/api', eventRoutes);
   app.route('/api', serverRoutes(providers));
   app.route('/api', loginRoutes());
+  app.route('/api', localRoutes);
   app.route('/api', channelRoutes);
   app.route('/api', threadRoutes(providers));
   app.route('/api', pushRoutes);
