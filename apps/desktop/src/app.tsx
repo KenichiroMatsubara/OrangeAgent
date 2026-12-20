@@ -7,6 +7,7 @@
 import { ChevronDownIcon, FilesIcon, FolderIcon, GitBranchIcon, GlobeIcon, HistoryIcon, MessagesSquareIcon, PanelBottomIcon, PanelLeftIcon, PanelRightIcon, PlayIcon, SearchIcon, XIcon } from 'lucide-react';
 import { lazy, type ReactElement, Suspense, useEffect, useRef, useState } from 'react';
 
+import { activities } from './activity';
 import { Branches, Sync } from './branches';
 import { Browser } from './browser';
 import { Changes } from './changes';
@@ -126,6 +127,8 @@ const Project = ({ root }: { readonly root: string }): ReactElement => {
   const asks = useStore(tabs, (current) => current.asks);
   const sessions = useStore(terminals, (current) => current.sessions.length);
   const changed = state.files.length;
+  // The conversations whose agent waits for the person, counted on the button that opens their list.
+  const waiting = useStore(activities, (all) => Object.values(all).filter((activity) => activity.asking).length);
 
   const change = (next: Partial<Layout>): void =>
     setLayout((current) => {
@@ -230,7 +233,10 @@ const Project = ({ root }: { readonly root: string }): ReactElement => {
       </header>
       <div className="body">
         <nav className="rail" aria-label="パネル">
-          <button type="button" className="rail-button" title="会話" aria-label="会話" aria-pressed={layout.side && layout.activity === 'chats'} onClick={() => show('chats')}><MessagesSquareIcon size={18} /></button>
+          <button type="button" className="rail-button" title={waiting > 0 ? `会話（確認待ち ${waiting} 件）` : '会話'} aria-label="会話" aria-pressed={layout.side && layout.activity === 'chats'} onClick={() => show('chats')}>
+            <MessagesSquareIcon size={18} />
+            {waiting > 0 ? <span className="rail-badge">{waiting}</span> : null}
+          </button>
           <button type="button" className="rail-button" title="ファイル（⌘⇧E）" aria-label="ファイル" aria-pressed={layout.side && layout.activity === 'files'} onClick={() => show('files')}><FilesIcon size={18} /></button>
           <button type="button" className="rail-button" title="検索（⌘⇧F）" aria-label="検索" aria-pressed={layout.side && layout.activity === 'search'} onClick={() => show('search')}><SearchIcon size={18} /></button>
           <button type="button" className="rail-button" title="Git（⌘⇧G）" aria-label="Git" aria-pressed={layout.side && layout.activity === 'git'} onClick={() => show('git')}>

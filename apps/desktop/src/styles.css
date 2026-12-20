@@ -346,6 +346,10 @@ button.tag:hover { background: var(--hover); color: var(--text); }
 .session { height: 30px; padding: 0 6px 0 12px; }
 .session-time { flex: none; color: var(--faint); font-size: 11px; }
 .session:hover .session-time { display: none; }
+.session-marks { flex: none; display: inline-flex; align-items: center; gap: 6px; }
+.session-mark { display: inline-flex; align-items: center; gap: 2px; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--add); }
+.session-mark[data-kind='asking'] { color: var(--accent); }
+.session-mark[data-kind='failed'] { color: var(--remove); }
 .chat-body { flex: 1; min-height: 0; min-width: 0; position: relative; display: flex; flex-direction: column; user-select: text; -webkit-user-select: text; }
 .chat-body > * { flex: 1; min-height: 0; }
 
