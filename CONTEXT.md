@@ -265,6 +265,17 @@ Account の鍵は、Account の API を外から使うためのものです。�
   - **MCP サーバー**（下の節）。
   - **手元の PC の接続**と、**ブラウザのログインの受け取り**。
 - ブラウザのログインそのものに関わるもの（Google でのログイン、OAuth の許可画面）は、ブラウザだけのものです。
+- **自分が誰かと、何を呼べるか**も API で分かります。`caller` は、Account、鍵の本人、鍵の種類と名前、MCP サーバーの URL を返します。`routes` は、Account の API のルートをすべて（メソッドとパス）返します。Worker が実際に持っているルートから作るので、ルートを足せば載ります。
+
+### CLI（`orange`）
+
+`apps/cli` は、ターミナルから鍵で Account を使う CLI です（`apps/cli/README.md`）。
+
+- できることは4つです。ログインする、ルートを呼ぶ（`orange api`、`orange get` など）、ツールを呼ぶ（`orange call`、または `orange <ツール名>`）、何があるかを出す（`orange routes`、`orange tools`）。
+- CLI は、ルートやツールの名前を1つも持ちません。`routes` と MCP の `tools/list` で Account に聞きます。そのため、Worker にルートやツールを足しても CLI は変えません。
+- 引数の書き方は、どのルートでもどのツールでも同じです（`名前=値`、`名前:=JSON`、`名前==値`、`--data`、`--file`、`--out`）。
+- 鍵は `~/.orangeagent/cli.json` に、本人だけが読める形で置きます。鍵は画面に出しません。ログインコードは CLI が自分で引き換え、発行した鍵は標準入力から受け取ります。環境変数 `ORANGEAGENT_URL` と `ORANGEAGENT_KEY` があれば、そちらを使います。
+- `orange claude` は、同じ鍵で Claude Code に MCP サーバーとして登録します。
 
 ## 外部からの呼び出し（MCP）
 

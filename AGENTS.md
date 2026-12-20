@@ -4,7 +4,7 @@
 
 ## 守ること
 
-- OrangeAgent は Cloudflare だけで動かします。MongoDB、Redis、Meilisearch、Node のサーバーなど、Cloudflare の外のものに依存させません。手元で動かす `apps/local` と `apps/desktop` は、この決まりの外です。
+- OrangeAgent は Cloudflare だけで動かします。MongoDB、Redis、Meilisearch、Node のサーバーなど、Cloudflare の外のものに依存させません。手元で動かす `apps/cli`、`apps/local`、`apps/desktop` は、この決まりの外です。
 - Workers は子プロセスを起動できません。そのため、つなげる MCP サーバーは HTTP か SSE のものだけです。
 - コードはすべて strict な TypeScript です。`any` は使いません。
 - 関数は平らに書き、型は明示し、早めに return します。ファイル名は1単語にします。
@@ -13,6 +13,7 @@
 
 - `apps/worker`：Worker（Hono、D1、Durable Objects、R2、Cron）
 - `apps/web`：管理画面（React + Vite）
+- `apps/cli`：ターミナルから Account を使う CLI、`orange`。Worker には入らず、Node でそのまま動かします。ルートやツールの名前は持たせず、Account に聞いたものをそのまま呼びます（`apps/cli/README.md`）
 - `apps/local`：メンバーの PC で動く Claude Code の Channel。Worker には入らず、Node でそのまま動かします（`apps/local/README.md`）
 - `apps/desktop`：手元の Mac で動く開発用のアプリ（Tauri）。ターミナル、Git、エディタ、検索、エージェントとの対話を1つのウィンドウにまとめます。Worker には入らず、Cloudflare にも依存しません。マシンの上で行うことは Rust の `core` に、画面は `src` に置き、画面は `core` にコマンド名で頼みます。チャットの画面は `packages/t3chat` を使います（`apps/desktop/README.md`）
 - `packages/domain`：Worker と管理画面の取り決め。route が返す形はここで一度だけ宣言し、両方から読み込みます

@@ -18,12 +18,12 @@ export const exchangeCommand = (issued: IssuedLoginCode): string =>
   `curl -fsS -X POST -H 'Content-Type: application/json' -d '{"code":"${issued.code}"}' ${issued.exchangeUrl}`;
 
 /**
- * Receives the Operator Token and registers the MCP Server with Claude Code in one line.
- * The Token is base64url, so it holds no quote for sed to stop at, and a refused
- * code prints nothing, so nothing is registered.
+ * Signs the `orange` CLI in, run in a checkout of OrangeAgent: the CLI
+ * exchanges the code itself and keeps the key in a file only its owner reads,
+ * so the key is never on a screen or in a shell's history.
  */
-export const claudeCodeCommand = (issued: IssuedLoginCode): string =>
-  `TOKEN=$(${exchangeCommand(issued)} | sed -nE 's/.*"token":"([^"]+)".*/\\1/p') && [ -n "$TOKEN" ] && claude mcp add --transport http orangeagent ${issued.serverUrl} --header "Authorization: Bearer $TOKEN"`;
+export const cliLoginCommand = (issued: IssuedLoginCode): string =>
+  `npx orange login ${issued.serverUrl} ${issued.code}`;
 
 /**
  * Signs this computer in as the Account's Local Agent, run in a checkout of
@@ -47,9 +47,10 @@ export const LoginCodeNotice = ({ issued }: { issued: IssuedLoginCode }) => <>
     ログインコード <strong>{issued.code}</strong>
     <br />{timeLabel(issued.expiresAt)}まで、一度だけ使えます。このコードを渡した CLI は、あなたとして90日間このアカウントを操作できます。
   </Banner>
-  <Command label="Claude Code に登録する" command={claudeCodeCommand(issued)} />
-  <Command label="トークンだけ受け取る" command={exchangeCommand(issued)} />
-  <Note>受け取った JSON の token を、Authorization: Bearer ヘッダーで同じ JSON の url（MCP Server）に渡します。</Note>
+  <Command label="orange CLI でログインする（OrangeAgent のリポジトリで実行）" command={cliLoginCommand(issued)} rows={3} />
+  <Note>ログインしたあとは、npx orange help で使い方が出ます。この Account の API とツールをすべて呼べます。npx orange claude で、同じ鍵のまま Claude Code に MCP サーバーとして登録できます。</Note>
+  <Command label="鍵だけ受け取る（CLI を使わないとき）" command={exchangeCommand(issued)} />
+  <Note>受け取った JSON の token を、Authorization: Bearer ヘッダーで渡します。同じ JSON の url が MCP Server です。</Note>
   <Command label="この PC を手元の PC としてつなぐ（OrangeAgent のリポジトリで実行）" command={localAgentCommand(issued)} rows={3} />
   <Note>つないだ PC で Claude Code を起動しているあいだ、「AI に聞く」はその PC に仕事を頼めます。Claude Code への登録と起動のしかたは、リポジトリの apps/local/README.md にあります。コードは一度しか使えないので、上のどれか1つにだけ使います。</Note>
 </>;
@@ -78,7 +79,7 @@ const ShowCode = ({ accountId, reload, onClose }: { accountId: string; reload: (
     {issued
       ? <LoginCodeNotice issued={issued} />
       : <>
-        <Note>CLI でこのアカウントを操作するための、10分だけ有効なコードを表示します。CLI はこれと引き換えに90日間有効なトークンを受け取り、運用チャットと同じように Gmail・カレンダー・連絡先・タスク・スキルを使えます。</Note>
+        <Note>CLI でこのアカウントを操作するための、10分だけ有効なコードを表示します。CLI はこれと引き換えに90日間有効な鍵を受け取り、あなたとして、このアカウントの API とツールをすべて使えます。</Note>
         <Button block busy={busy} onClick={() => void show()}>{busy ? '表示しています…' : 'ログインコードを表示'}</Button>
       </>}
     {issued && <Button variant="secondary" block onClick={close}>閉じる</Button>}
