@@ -41,7 +41,7 @@ import type { TerminalContextDraft } from '~/lib/terminalContext';
 import type { ChatFileAttachment, ChatMessage } from '~/types';
 
 import type { ChatDecision, ChatMode, ChatQueueChange, ChatSurfaceProps, ChatTransport } from './api.ts';
-import { COMPOSER_FIXED, ENVIRONMENT_ID, failed, NO_MODEL, noop, useModelChoices, writtenText } from './composer.tsx';
+import { COMPOSER_FIXED, DropHint, ENVIRONMENT_ID, failed, NO_MODEL, noop, useFileDrop, useModelChoices, writtenText } from './composer.tsx';
 import { FileContext, FilePreview, type FileCommands, type PreviewedFile, saveFile } from './files.tsx';
 import { ChatFrame } from './frame.tsx';
 import { offerSuggestion } from './suggestion.ts';
@@ -241,7 +241,8 @@ function Conversation({ threadId, transport, onOpenThread, onTitle, onManageMode
   // The modes the server offers, which it alone knows: 自動 only where it can ask a judge.
   const [offered, setOffered] = useState<ReadonlyArray<ChatMode> | null>(null);
   // The models a message may be answered by, and whether Drive is reachable through Google Picker.
-  const { choice, drivePicker, extraControls, extraAttachActions } = useModelChoices(transport, onManageModels);
+  const { choice, drivePicker, choiceRow, extraAttachActions } = useModelChoices(transport, onManageModels);
+  const fileDrop = useFileDrop(composerRef);
   // An earlier message being rewritten in the composer.
   const [rewinding, setRewinding] = useState<Rewinding | null>(null);
   // A message sent while nothing runs, shown at once until the answer it starts appears.
@@ -464,7 +465,8 @@ function Conversation({ threadId, transport, onOpenThread, onTitle, onManageMode
   return (
     <FileContext value={fileCommands}>
     <div className="relative flex min-h-0 flex-1 flex-row bg-background text-foreground">
-    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col" {...fileDrop.handlers}>
+      <DropHint over={fileDrop.over} />
       <div className="relative flex min-h-0 flex-1 flex-col">
         <ThreadTimeline
           threadDetailRef={threadRef}
@@ -609,11 +611,11 @@ function Conversation({ threadId, transport, onOpenThread, onTitle, onManageMode
                     focusComposer={() => composerRef.current?.focusAtEnd()}
                     onExpandImage={setExpanded}
                     extraAttachActions={extraAttachActions}
-                    extraControls={extraControls}
                   />
                 </div>
               </ComposerSurface.Host>
             </ComposerSurface.Shell>
+            {choiceRow}
           </div>
         </div>
       </div>

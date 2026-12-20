@@ -20,6 +20,15 @@ const followScheme = (): void => {
 followScheme();
 scheme.addEventListener('change', followScheme);
 
+// A file dropped outside the chat, which takes it as an attachment, is left alone: the window would otherwise open it in place of the app.
+const refuse = (event: DragEvent): void => {
+  if (!event.dataTransfer?.types.includes('Files') || event.defaultPrevented) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = 'none';
+};
+window.addEventListener('dragover', refuse);
+window.addEventListener('drop', refuse);
+
 const root = document.getElementById('root');
 if (!root) throw new Error('Root element was not found');
 

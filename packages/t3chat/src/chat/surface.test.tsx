@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ExcelJS from 'exceljs';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -901,7 +901,69 @@ describe('what the chat shows', () => {
     expect(transport.fork).toHaveBeenCalledWith('run-1');
   }, 30_000);
 
-  it('offers the models the server names beside the approval mode by name, and sends the one chosen unless it is the default', async () => {
+  it('takes a file dropped anywhere on the conversation as an attachment, and says so while it is dragged over', async () => {
+    const transport = transportOf();
+    const user = userEvent.setup();
+    render(<ChatSurface threadId={THREAD_ID} transport={transport} />);
+    const editor = await screen.findByTestId('composer-editor', {}, { timeout: 10_000 });
+    const memo = new File(['19:00 開始'], 'memo.txt', { type: 'text/plain' });
+    const dataTransfer = { types: ['Files'], files: [memo], items: [{ kind: 'file', getAsFile: () => memo, webkitGetAsEntry: () => ({ isDirectory: false }) }], dropEffect: 'none' };
+    // Dropped on the answers above, not on the composer.
+    const area = document.querySelector('[data-chat-composer-overlay]')?.parentElement as HTMLElement;
+
+    fireEvent.dragOver(area, { dataTransfer });
+    await screen.findByText('ここに置くと添付します');
+    fireEvent.drop(area, { dataTransfer });
+    await waitFor(() => expect(document.body.textContent).toContain('memo.txt'));
+    expect(screen.queryByText('ここに置くと添付します')).toBeNull();
+
+    await user.click(editor);
+    await user.keyboard('このメモの予定を入れて');
+    await act(async () => {
+      await user.keyboard('{Enter}');
+    });
+    await waitFor(() => expect(transport.send).toHaveBeenCalled());
+    const [, options] = transport.send.mock.calls[0] as [string, { files: File[] }];
+    expect(options.files.map((file) => file.name)).toEqual(['memo.txt']);
+  }, 30_000);
+
+  it('steps to the model above or below and one level of thinking up or down with the arrows, stopping at the ends', async () => {
+    const models: string[] = [];
+    const efforts: ChatEffort[] = [];
+    const transport = {
+      ...transportOf(),
+      capabilities: async () => ({ models: ['claude-sonnet-5-5', 'claude-opus-5-5'], efforts: { 'claude-sonnet-5-5': { levels: ['low', 'high', 'max'], default: 'high' }, 'claude-opus-5-5': { levels: ['low', 'high', 'max'], default: 'high' } }, drivePicker: false } satisfies ChatCapabilities),
+      chosenModel: () => null,
+      chooseModel: (model: string) => models.push(model),
+      chosenEffort: () => null,
+      chooseEffort: (effort: ChatEffort) => efforts.push(effort),
+    };
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    render(<ChatSurface threadId={THREAD_ID} transport={transport} />);
+    const press = async (name: string): Promise<void> => {
+      await act(async () => {
+        await user.click(screen.getByRole('button', { name }));
+      });
+    };
+
+    await screen.findByRole('button', { name: '答えるモデル: Claude Sonnet 5.5' }, { timeout: 10_000 });
+    expect((screen.getByRole('button', { name: '上のモデルに切り替える' }) as HTMLButtonElement).disabled).toBe(true);
+    await press('下のモデルに切り替える');
+    await screen.findByRole('button', { name: '答えるモデル: Claude Opus 5.5' });
+    expect((screen.getByRole('button', { name: '下のモデルに切り替える' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(models).toEqual(['claude-opus-5-5']);
+
+    await press('考える深さを上げる');
+    await screen.findByRole('button', { name: '考える深さ: 最大' });
+    expect((screen.getByRole('button', { name: '考える深さを上げる' }) as HTMLButtonElement).disabled).toBe(true);
+    await press('考える深さを下げる');
+    await press('考える深さを下げる');
+    await screen.findByRole('button', { name: '考える深さ: 低い' });
+    expect((screen.getByRole('button', { name: '考える深さを下げる' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(efforts).toEqual(['max', 'high', 'low']);
+  }, 30_000);
+
+  it('offers the models the server names under the composer by name, and sends the one chosen unless it is the default', async () => {
     const chosen: string[] = [];
     const manage = vi.fn();
     const transport = { ...transportOf(), capabilities: async () => ({ models: ['claude-sonnet-5-5', 'claude-opus-5-5', 'gpt-4.1'], efforts: {}, drivePicker: false }), chosenModel: () => null, chooseModel: (model: string) => chosen.push(model) };
