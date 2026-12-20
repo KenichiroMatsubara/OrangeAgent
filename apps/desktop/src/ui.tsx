@@ -63,7 +63,10 @@ export const Resizer = ({ axis, size, reverse = false, onSize }: ResizerProps): 
       role="separator"
       aria-orientation={axis === 'x' ? 'vertical' : 'horizontal'}
       onPointerDown={(event) => {
-        start.current = { at: position(event), size };
+        // The panel as it is drawn: in a narrow window it is smaller than the size kept for it, and the drag starts from what is seen.
+        const panel = reverse ? event.currentTarget.nextElementSibling : event.currentTarget.previousElementSibling;
+        const drawn = panel?.getBoundingClientRect();
+        start.current = { at: position(event), size: drawn ? (axis === 'x' ? drawn.width : drawn.height) : size };
         event.currentTarget.setPointerCapture(event.pointerId);
         document.body.dataset['resizing'] = axis;
       }}

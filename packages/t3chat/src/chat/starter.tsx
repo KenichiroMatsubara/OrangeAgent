@@ -17,7 +17,7 @@ import type { ComposerFileAttachment, ComposerImageAttachment } from '~/composer
 import type { TerminalContextDraft } from '~/lib/terminalContext';
 
 import type { ChatMode, ChatStarterProps, ChatStartModes } from './api.ts';
-import { COMPOSER_FIXED, ENVIRONMENT_ID, noop, NO_MODEL, useModelChoices, writtenText } from './composer.tsx';
+import { COMPOSER_FIXED, DropHint, ENVIRONMENT_ID, noop, NO_MODEL, useFileDrop, useModelChoices, writtenText } from './composer.tsx';
 import { ChatFrame } from './frame.tsx';
 import { chatModeOf, runtimeModeOf } from './modes.ts';
 import { orangeagentProvider } from './provider.ts';
@@ -33,7 +33,8 @@ function Starter({ source, busy, onManageModels, ref }: ChatStarterProps): React
   const terminalContextsRef = useRef<TerminalContextDraft[]>([]);
   const [multipleModels, setMultipleModels] = useState<ReadonlyArray<ModelSelection> | null>(null);
   const [expanded, setExpanded] = useState<ExpandedImagePreview | null>(null);
-  const { choice, extraControls, extraAttachActions } = useModelChoices(source, onManageModels);
+  const { choice, choiceRow, extraAttachActions } = useModelChoices(source, onManageModels);
+  const fileDrop = useFileDrop(composerRef);
   // The modes offered and the one a new conversation starts in, as the server says; the mode chosen here, once one is.
   const [offered, setOffered] = useState<ChatStartModes | null>(null);
   const [picked, setPicked] = useState<ChatMode | null>(null);
@@ -76,7 +77,8 @@ function Starter({ source, busy, onManageModels, ref }: ChatStarterProps): React
   };
 
   return (
-    <>
+    <div className="relative" {...fileDrop.handlers}>
+      <DropHint over={fileDrop.over} />
       <ComposerSurface.Shell>
         <ComposerSurface.Host>
           <div className="relative z-10">
@@ -120,13 +122,13 @@ function Starter({ source, busy, onManageModels, ref }: ChatStarterProps): React
               focusComposer={() => composerRef.current?.focusAtEnd()}
               onExpandImage={setExpanded}
               extraAttachActions={extraAttachActions}
-              extraControls={extraControls}
             />
           </div>
         </ComposerSurface.Host>
       </ComposerSurface.Shell>
+      {choiceRow}
       {expanded === null ? null : <ExpandedImageDialog preview={expanded} onClose={() => setExpanded(null)} />}
-    </>
+    </div>
   );
 }
 
