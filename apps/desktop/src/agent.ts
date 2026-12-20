@@ -513,8 +513,17 @@ const create = (meta: ThreadMeta, loaded: Projection): Conversation => {
     return { content, attachments };
   };
 
-  const chosenModel = (): string => kept<string>(MODEL_KEY, 'default');
-  const chosenEffort = (): string | null => kept<string | null>(EFFORT_KEY, null);
+  // Each conversation keeps its own model, so choosing one in another conversation neither changes this one nor ends its agent.
+  const chosenModel = (): string => meta.model ?? kept<string>(MODEL_KEY, 'default');
+  const chosenEffort = (): string | null => (meta.effort === undefined ? kept<string | null>(EFFORT_KEY, null) : meta.effort);
+  /** Keeps a model or a level for this conversation, and for the conversations started after it. */
+  const choose = (model: string, effort: string | null): void => {
+    meta.model = model;
+    meta.effort = effort;
+    keep(MODEL_KEY, model);
+    keep(EFFORT_KEY, effort);
+    save();
+  };
 
   const send = async (text: string, options: ChatSendOptions = {}): Promise<void> => {
     // The record keeps a quote as the person placed it; the agent is told the words it quotes.
@@ -531,6 +540,8 @@ const create = (meta: ThreadMeta, loaded: Projection): Conversation => {
     }
     const model = options.model ?? chosenModel();
     const effort = options.effort ?? chosenEffort();
+    meta.model = model;
+    meta.effort = effort;
     await ensure(model, effort);
     begin(text, attachments, model, effort);
     try {
@@ -612,7 +623,7 @@ const create = (meta: ThreadMeta, loaded: Projection): Conversation => {
       const events = forkOf(projection, runId, id, now());
       const anchor = meta.anchors[runId];
       if (events === null || !anchor?.after || meta.session === null) throw new Error('この答えからは、新しい会話で続けられません。');
-      const copy: ThreadMeta = { id, root: meta.root, title: `${meta.title}（続き）`, createdAt: now(), updatedAt: now(), session: meta.session, resumeAt: anchor.after, fork: true, mode: meta.mode, anchors: { ...meta.anchors }, last: anchor.after };
+      const copy: ThreadMeta = { id, root: meta.root, title: `${meta.title}（続き）`, createdAt: now(), updatedAt: now(), session: meta.session, resumeAt: anchor.after, fork: true, mode: meta.mode, model: chosenModel(), effort: chosenEffort(), anchors: { ...meta.anchors }, last: anchor.after };
       const start = emptyProjection(threadOf({ id, title: copy.title, createdAt: copy.createdAt, updatedAt: copy.updatedAt, mode: copy.mode }));
       await saveThread(copy, events.reduce(foldEvent, start));
       return id;
@@ -621,9 +632,9 @@ const create = (meta: ThreadMeta, loaded: Projection): Conversation => {
     commands: () => commandsOf(meta.root),
     capabilities: async () => capabilities,
     chosenModel,
-    chooseModel: (model) => keep(MODEL_KEY, model),
+    chooseModel: (model) => choose(model, chosenEffort()),
     chosenEffort,
-    chooseEffort: (effort) => keep(EFFORT_KEY, effort),
+    chooseEffort: (effort) => choose(chosenModel(), effort),
     attachmentUrls: urls,
   };
 
@@ -649,7 +660,10 @@ export const startConversation = async (root: string): Promise<Conversation> => 
   const id = crypto.randomUUID();
   const at = Date.now();
   const mode = kept<ChatMode | null>(MODE_KEY, null) ?? formerMode(kept<ChatMode>(FORMER_MODE_KEY, 'ask'));
-  const meta: ThreadMeta = { id, root, title: UNTITLED, createdAt: at, updatedAt: at, session: null, resumeAt: null, fork: false, mode, anchors: {}, last: null };
+  const meta: ThreadMeta = {
+    id, root, title: UNTITLED, createdAt: at, updatedAt: at, session: null, resumeAt: null, fork: false, mode,
+    model: kept<string>(MODEL_KEY, 'default'), effort: kept<string | null>(EFFORT_KEY, null), anchors: {}, last: null,
+  };
   const conversation = create(meta, emptyProjection(threadOf({ id, title: meta.title, createdAt: at, updatedAt: at, mode })));
   open.set(id, Promise.resolve(conversation));
   return conversation;

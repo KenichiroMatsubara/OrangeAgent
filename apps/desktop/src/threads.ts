@@ -29,6 +29,9 @@ export interface ThreadMeta {
   /** Whether going on starts a session of its own, leaving the one named as it is. */
   fork: boolean;
   mode: ChatMode;
+  /** The model and the level of effort this conversation goes on with. Left out by a conversation kept before each kept its own. */
+  model?: string;
+  effort?: string | null;
   anchors: Record<string, Anchor>;
   /** The agent's latest message. */
   last: string | null;
