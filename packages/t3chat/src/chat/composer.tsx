@@ -14,7 +14,6 @@ import type { ChatComposerHandle, ChatComposerProps } from '~/components/chat/Ch
 import { makeWorkspaceFileDropHandlers } from '~/components/chat/workspaceFileDrop';
 import { useComposerMenuProps } from '~/components/chat/composerEventScope';
 import { useComposerMenuState } from '~/components/chat/useComposerMenuState';
-import { EffortGlyph } from '~/components/chat/EffortGlyph';
 import { Menu, MenuGroup, MenuGroupLabel, MenuItem, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuRadioItemIndicator, MenuSeparator, MenuTrigger } from '~/components/ui/menu';
 import { toastManager } from '~/components/ui/toast';
 import type { ShortcutMatchContext } from '~/keybindings';
@@ -140,8 +139,9 @@ function Step({ up, label, disabled, onStep }: {
 /**
  * The model a message is answered by, chosen under the composer: OrangeAgent's control. It always
  * names the model that will answer in words (Opus 5.5). The arrows at its right step to the model
- * above or below in the list; the name opens a menu of every model the AI Connection names, the
- * default first, with a way to the screen that adds more.
+ * above or below in the list; the name opens a menu of every model the AI Connection names, in its
+ * order, with a way to the screen that adds more. No model is marked as the default: the one
+ * shown is the one that answers.
  */
 function ModelChoice({ models, model, onChange, onManage }: {
   readonly models: ReadonlyArray<string>;
@@ -164,8 +164,8 @@ function ModelChoice({ models, model, onChange, onManage }: {
             <button
               type="button"
               data-chat-model-choice="true"
-              aria-label={`答えるモデル: ${chatWords().modelLabel(model)}`}
-              title={`答えるモデル: ${chatWords().modelLabel(model)}`}
+              aria-label={`モデル: ${chatWords().modelLabel(model)}`}
+              title={`モデル: ${chatWords().modelLabel(model)}`}
               className={CHOICE_TRIGGER}
             />
           }
@@ -175,17 +175,14 @@ function ModelChoice({ models, model, onChange, onManage }: {
         </MenuTrigger>
         <MenuPopup align="start" className="min-w-64" {...floating}>
           <MenuGroup>
-            <MenuGroupLabel>答えるモデル</MenuGroupLabel>
+            <MenuGroupLabel>モデル</MenuGroupLabel>
             <MenuRadioGroup value={model} onValueChange={(next: string) => onChange(next)}>
-              {models.map((entry, index) => (
+              {models.map((entry) => (
                 <MenuRadioItem key={entry} value={entry} className="min-h-11 sm:min-h-9">
                   <span className="flex min-w-0 items-center gap-2">
                     <span className="flex size-4 shrink-0 items-center justify-center"><MenuRadioItemIndicator /></span>
                     <span className="flex min-w-0 flex-col">
-                      <span className="truncate">
-                        {chatWords().modelLabel(entry)}
-                        {index === 0 ? <span className="ms-1.5 text-muted-foreground text-xs">既定</span> : null}
-                      </span>
+                      <span className="truncate">{chatWords().modelLabel(entry)}</span>
                       {chatWords().modelLabel(entry) === entry ? null : <span className="truncate text-muted-foreground text-xs">{entry}</span>}
                     </span>
                   </span>
@@ -215,65 +212,81 @@ function ModelChoice({ models, model, onChange, onManage }: {
 }
 
 /**
- * How hard the model thinks, chosen beside the model: OrangeAgent's control. It always shows the
- * level in words and as marks filled up to it. The arrows at its right raise and lower it one
- * level; the words open a menu of the levels the model takes, the lightest first, the one it
- * thinks at when none is named marked 既定 where that is known. Shown only for a model that takes
- * two or more; until one is chosen for a model whose default is not known, it reads 既定, and the
- * first step up from there is the lightest level.
+ * How full the gauge of effort is: the level's place among the levels the model takes, filled
+ * from the bottom like a meter, the top level full. Its colour turns at the top level, which
+ * costs the most.
  */
-function EffortChoice({ efforts, fallback, effort, onChange }: {
+function EffortGauge({ levels, at, tall }: {
+  readonly levels: number;
+  readonly at: number;
+  readonly tall: boolean;
+}): ReactElement {
+  const share = levels === 0 || at < 0 ? 0 : (at + 1) / levels;
+  const top = levels > 0 && at === levels - 1;
+  return (
+    <span
+      aria-hidden
+      data-chat-effort-gauge={Math.round(share * 100)}
+      className={`relative w-1.5 shrink-0 overflow-hidden rounded-full bg-muted-foreground/25 ${tall ? 'h-6 sm:h-5.5' : 'h-4'}`}
+    >
+      <span
+        className={`absolute inset-x-0 bottom-0 rounded-full transition-[height] duration-150 ${top ? 'bg-warning' : 'bg-primary'}`}
+        style={{ height: `${share * 100}%` }}
+      />
+    </span>
+  );
+}
+
+/**
+ * The model's effort, chosen beside the model: OrangeAgent's control. It shows the level in words
+ * and as a gauge filled from the bottom up to it. The arrows at its right raise and lower it one
+ * level; the words open a menu of the levels the model takes, the highest at the top. Shown only
+ * for a model that takes two or more. A model whose level is not known until one is chosen shows
+ * an empty gauge, and the first step up from there is the lowest level.
+ */
+function EffortChoice({ efforts, effort, onChange }: {
   readonly efforts: ReadonlyArray<ChatEffort>;
-  readonly fallback: ChatEffort | null;
   readonly effort: ChatEffort | null;
   readonly onChange: (effort: ChatEffort) => void;
 }): ReactElement {
   const floating = useComposerMenuProps();
   const [open, setOpen] = useComposerMenuState();
-  const label = effort === null ? '既定' : chatWords().effortLabel(effort);
   const at = effort === null ? -1 : efforts.indexOf(effort);
+  const label = effort === null ? '—' : chatWords().effortLabel(effort);
+  const named = effort === null ? '未選択' : label;
   const top = at === efforts.length - 1;
   const step = (by: number): void => {
     const next = efforts[at + by];
     if (next !== undefined) onChange(next);
   };
   return (
-    <div role="group" aria-label="考える深さ" data-chat-choice="effort" className={CHOICE_GROUP}>
+    <div role="group" aria-label="Effort" data-chat-choice="effort" className={CHOICE_GROUP}>
       <Menu open={open} onOpenChange={setOpen}>
         <MenuTrigger
           render={
             <button
               type="button"
               data-chat-effort-choice="true"
-              aria-label={`考える深さ: ${label}`}
-              title={`考える深さ: ${label}`}
+              aria-label={`Effort: ${named}`}
+              title={`Effort: ${named}`}
               className={CHOICE_TRIGGER}
             />
           }
         >
-          <span className={CHOICE_CAPTION}>考える深さ</span>
-          <span className="flex min-w-12 flex-col items-center gap-1">
-            <span className={`${CHOICE_VALUE} max-w-24 leading-none`}>{label}</span>
-            <span aria-hidden className="flex gap-0.5">
-              {efforts.map((entry, index) => (
-                <span key={entry} className={`h-1 w-2 rounded-full ${index > at ? 'bg-muted-foreground/30' : top ? 'bg-warning' : 'bg-primary'}`} />
-              ))}
-            </span>
-          </span>
+          <span className={CHOICE_CAPTION}>Effort</span>
+          <span className={`${CHOICE_VALUE} min-w-8 max-w-24`}>{label}</span>
+          <EffortGauge levels={efforts.length} at={at} tall />
         </MenuTrigger>
         <MenuPopup align="start" className="min-w-48" {...floating}>
           <MenuGroup>
-            <MenuGroupLabel>考える深さ</MenuGroupLabel>
+            <MenuGroupLabel>Effort</MenuGroupLabel>
             <MenuRadioGroup value={effort ?? ''} onValueChange={(next: ChatEffort) => onChange(next)}>
-              {efforts.map((entry, index) => (
+              {efforts.map((entry, index) => ({ entry, index })).toReversed().map(({ entry, index }) => (
                 <MenuRadioItem key={entry} value={entry} className="min-h-11 sm:min-h-9">
                   <span className="flex min-w-0 items-center gap-2">
                     <span className="flex size-4 shrink-0 items-center justify-center"><MenuRadioItemIndicator /></span>
-                    <EffortGlyph count={efforts.length} filled={index + 1} />
-                    <span className="truncate">
-                      {chatWords().effortLabel(entry)}
-                      {entry === fallback ? <span className="ms-1.5 text-muted-foreground text-xs">既定</span> : null}
-                    </span>
+                    <EffortGauge levels={efforts.length} at={index} tall={false} />
+                    <span className="truncate">{chatWords().effortLabel(entry)}</span>
                   </span>
                 </MenuRadioItem>
               ))}
@@ -282,8 +295,8 @@ function EffortChoice({ efforts, fallback, effort, onChange }: {
         </MenuPopup>
       </Menu>
       <div className="flex shrink-0 flex-col">
-        <Step up label="考える深さを上げる" disabled={top} onStep={() => step(1)} />
-        <Step up={false} label="考える深さを下げる" disabled={at <= 0} onStep={() => step(-1)} />
+        <Step up label="Effort を上げる" disabled={top} onStep={() => step(1)} />
+        <Step up={false} label="Effort を下げる" disabled={at <= 0} onStep={() => step(-1)} />
       </div>
     </div>
   );
@@ -370,7 +383,7 @@ export const useModelChoices = (source: ChoiceSource, onManageModels: (() => voi
     choiceRow: models.length > 0 ? (
       <div data-chat-choices="true" className="mx-auto flex w-full max-w-(--chat-content-max-width) flex-wrap items-center justify-end gap-2 px-2 pt-2 pb-2 sm:px-0">
         <ModelChoice models={models} model={model} onChange={chooseModel} onManage={onManageModels} />
-        {efforts.length > 1 ? <EffortChoice efforts={efforts} fallback={fallbackEffort} effort={effort} onChange={chooseEffort} /> : null}
+        {efforts.length > 1 ? <EffortChoice efforts={efforts} effort={effort} onChange={chooseEffort} /> : null}
       </div>
     ) : null,
     extraAttachActions: capabilities.drivePicker && pick

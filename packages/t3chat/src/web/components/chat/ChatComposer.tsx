@@ -80,8 +80,8 @@ import {
   collapseExpandedComposerCursor,
   composerRequiresModifier,
   composerSubmissionIntentForKey,
-  composerStateAtPromptEnd,
-  detectComposerTrigger,
+  composerStateAtPromptEnd as composerStateAtPromptEndWhere,
+  detectComposerTrigger as detectComposerTriggerWhere,
   expandCollapsedComposerCursor,
   formatAssistantCitationForComposer,
   isPathSuggestionCurrent,
@@ -975,6 +975,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const selectedProviderSlashCommands = selectedProviderStatus
     ? resolveProviderSlashCommandsForCwd(selectedProviderStatus, gitCwd)
     : NO_PROVIDER_SLASH_COMMANDS;
+  // OrangeAgent: `/` opens the menu only where the conversation's agent lists commands to offer in it.
+  const offersCommands = selectedProviderSlashCommands.length > 0;
+  const detectComposerTrigger = (text: string, cursor: number) =>
+    detectComposerTriggerWhere(text, cursor, offersCommands);
+  const composerStateAtPromptEnd = (text: string, literalText = false) =>
+    composerStateAtPromptEndWhere(text, literalText, offersCommands);
   const { refresh: refreshWorkspaceSnapshotOnTyping, scanning: workspaceSkillsScanning } =
     useProviderWorkspaceSnapshotRefresh({
       environmentId,
