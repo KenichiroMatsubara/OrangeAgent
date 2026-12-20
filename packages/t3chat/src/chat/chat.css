@@ -14,7 +14,14 @@
 @source not "../**/*.test.tsx";
 @import "../web/index.css";
 
-/* OrangeAgent's own type, since the chat speaks Japanese. */
+/*
+  t3code was written for a page as wide as the window. Here the chat is often one column of a wider
+  window, so the margins it sets for a wide page ask the chat's own width (`.t3chat` is the
+  container, web/index.css). Its sm: sizes stay on the window's width: they are touch sizes for a
+  phone, not a narrow column.
+  OrangeAgent's own type, since the chat speaks Japanese.
+*/
 .t3chat {
   --font-sans: var(--fc-font);
+  container: t3chat / inline-size;
 }
