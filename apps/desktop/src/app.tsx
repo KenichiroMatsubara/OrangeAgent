@@ -31,6 +31,7 @@ import { activate, closeAllTabs, closeTab, openBrowser, openChanges, openCompare
 import { closeAllTerminals, startTerminal, terminals } from './terminals';
 import { wantThread } from './threads';
 import { Empty, IconButton, MenuHost, NoticeHost, QuestionHost, Resizer, useSize } from './ui';
+import { UpdateButton } from './update';
 import { basename, chooseFolder, closeWorkspace, forgetWorkspace, info, openWorkspace, short, startWorkspace, workspace } from './workspace';
 
 const Chat = lazy(() => import('./chat'));
@@ -244,6 +245,7 @@ const Project = ({ root }: { readonly root: string }): ReactElement => {
             {changed > 0 ? <span className="rail-badge">{changed > 99 ? '99+' : changed}</span> : null}
           </button>
           <button type="button" className="rail-button" title="スクリプト" aria-label="スクリプト" aria-pressed={layout.side && layout.activity === 'scripts'} onClick={() => show('scripts')}><PlayIcon size={18} /></button>
+          <UpdateButton />
         </nav>
         {layout.side ? (
           <>
