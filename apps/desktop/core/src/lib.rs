@@ -52,6 +52,7 @@ impl Core {
     pub fn call(&self, command: &str, args: Value) -> Answer {
         match command {
             "app.info" => environment::info(),
+            "app.open" => environment::open(arguments(args)?),
             // A screen that starts knows no terminal or agent: whatever an earlier screen left running is ended.
             "app.reset" => {
                 self.shutdown();

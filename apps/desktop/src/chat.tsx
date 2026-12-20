@@ -9,7 +9,7 @@ import { openConversation, restAll, startConversation, type Conversation } from 
 import { fail } from './notice';
 import { keep, kept, useStore } from './store';
 import { loadThreads, shown, threads, wanted, wantThread } from './threads';
-import { Empty } from './ui';
+import { Empty, useNarrow } from './ui';
 
 const Surface = lazy(() => import('@mail/t3chat/surface'));
 
@@ -61,8 +61,11 @@ const Chat = ({ root }: { readonly root: string }): ReactElement => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [asked]);
 
+  // The chat spaces itself by the window's width; beside open panels its own column is what is narrow.
+  const [measure, narrow] = useNarrow(640);
+
   return (
-    <div className="chat-body">
+    <div className="chat-body" ref={measure} data-narrow={narrow || undefined}>
       {conversation ? (
         <Suspense fallback={<Empty>チャットを読み込んでいます…</Empty>}>
           <Surface key={conversation.id} threadId={conversation.id} transport={conversation.transport} onOpenThread={wantThread} />
