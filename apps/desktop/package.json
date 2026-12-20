@@ -9,7 +9,7 @@
     "typecheck": "tsrs -p tsconfig.json",
     "serve": "cargo run --quiet --release -p desk-core --bin serve",
     "app": "tauri dev",
-    "bundle": "tauri build"
+    "bundle": "node bundle.ts"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.2",
