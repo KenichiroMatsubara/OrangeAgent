@@ -606,6 +606,23 @@ export interface McpEndpoint {
   url: string;
 }
 
+/** One route of the Account's API: what a key or a signed-in browser may ask, by its method and its path under the Account. */
+export interface ApiRoute {
+  method: string;
+  /** The path after `/api/organizations/:accountId/`, with each parameter as `:name`. */
+  path: string;
+}
+
+/** Who a request is: the person it acts as, the Account it reached, and the key it presented when it presented one. */
+export interface Caller {
+  account: { id: string; name: string };
+  person: { email: string; displayName: string };
+  /** Null for a signed-in browser. */
+  key: { kind: 'operator' | 'access'; name: string | null } | null;
+  /** The MCP Server the same key reaches the Account's tools at. */
+  serverUrl: string;
+}
+
 /** One Account the person may let an OAuth client act on, with the Google account signed in on this browser that owns it. */
 export interface AuthorizationAccount {
   accountId: string;

@@ -155,3 +155,37 @@ describe('whether a key still stands', () => {
     await expect(stands({ db, keyId: cliId, at })).resolves.toBe(false);
   });
 });
+
+describe('what a key is told of the API', () => {
+  it('is who it is: the Account, the person it acts as, and the key itself', async () => {
+    fixture = createTestApp();
+    const { token } = await namedKey(fixture, 'laptop');
+
+    const caller = await data(await app.fetch(keyed(`${ACCOUNT}/caller`, token), fixture.environment));
+    const browser = await data(await app.fetch(fixture.request(`${ACCOUNT}/caller`), fixture.environment));
+
+    expect(caller).toEqual({
+      account: { id: 'organization-1', name: 'Account One' },
+      person: { email: 'owner@example.com', displayName: 'Owner' },
+      key: { kind: 'access', name: 'laptop' },
+      serverUrl: 'https://app.example.com/api/public/organizations/organization-1/mcp',
+    });
+    expect(browser).toMatchObject({ key: null, person: { email: 'owner@example.com' } });
+  });
+
+  it('is every route declared against the Account, each once, and none that is not', async () => {
+    fixture = createTestApp();
+    const { token } = await namedKey(fixture);
+
+    const routes = await data<Array<{ method: string; path: string }>>(await app.fetch(keyed(`${ACCOUNT}/routes`, token), fixture.environment));
+    const named = routes.map((route) => `${route.method} ${route.path}`);
+
+    expect(named).toEqual(expect.arrayContaining(['GET contacts', 'POST access-tokens', 'DELETE access-tokens/:tokenId', 'GET routes', 'GET caller']));
+    expect(new Set(named).size).toBe(named.length);
+    expect(named.filter((name) => name.includes('*') || name.startsWith('ALL '))).toEqual([]);
+    // Every one of them answers a key: none is refused as unauthenticated.
+    const reads = routes.filter((route) => route.method === 'GET' && !route.path.includes(':'));
+    const statuses = await Promise.all(reads.map(async (route) => (await app.fetch(keyed(`${ACCOUNT}/${route.path}`, token), fixture!.environment)).status));
+    expect(reads.filter((_, index) => statuses[index] === 401).map((route) => route.path)).toEqual([]);
+  });
+});
