@@ -6,6 +6,8 @@ import '@xterm/xterm/css/xterm.css';
 import { setChatWords } from '@mail/t3chat/words';
 
 import { App } from './app';
+import { native, openExternal } from './host';
+import { fail } from './notice';
 import './styles.css';
 import { words } from './words';
 
@@ -28,6 +30,27 @@ const refuse = (event: DragEvent): void => {
 };
 window.addEventListener('dragover', refuse);
 window.addEventListener('drop', refuse);
+
+// A link to a page of the web, wherever on the screen it is (an answer, a tool's result), opens in the person's default browser.
+// Left to the window, it would load the page in place of the app, or do nothing.
+const outside = (url: string): void => void openExternal(url).catch(fail);
+if (native) {
+  window.addEventListener('click', (event) => {
+    const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
+    if (!(link instanceof HTMLAnchorElement) || event.defaultPrevented || !/^https?:$/u.test(link.protocol)) return;
+    // A link to the screen itself is the screen's own.
+    if (link.origin === window.location.origin) return;
+    event.preventDefault();
+    outside(link.href);
+  });
+  const openHere = window.open.bind(window);
+  window.open = (url, ...rest) => {
+    const address = url === undefined ? '' : String(url);
+    if (!/^https?:\/\//iu.test(address)) return openHere(url, ...rest);
+    outside(address);
+    return null;
+  };
+}
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Root element was not found');

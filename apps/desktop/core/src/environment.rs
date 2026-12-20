@@ -8,7 +8,7 @@ use std::process::{Command, Stdio};
 use std::sync::{mpsc, OnceLock};
 use std::time::Duration;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::{answer, Answer};
 
@@ -142,6 +142,36 @@ pub fn info() -> Answer {
     answer(Info { home: home().to_string_lossy().into_owned(), start: start(), platform: std::env::consts::OS, shell: shell() })
 }
 
+#[derive(Deserialize)]
+pub struct OpenArgs {
+    url: String,
+}
+
+/// Whether an address is a page of the web. Only those are handed to the system to open: any
+/// other kind of address could start a program.
+fn web(url: &str) -> bool {
+    url.starts_with("http://") || url.starts_with("https://")
+}
+
+/// Opens a page in the person's default browser.
+pub fn open(args: OpenArgs) -> Answer {
+    if !web(&args.url) {
+        return Err(format!("開けないアドレスです: {}", args.url));
+    }
+    let program = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+    let status = Command::new(program)
+        .arg(&args.url)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map_err(|error| format!("ブラウザを開けませんでした: {error}"))?;
+    if !status.success() {
+        return Err(format!("ブラウザを開けませんでした: {}", args.url));
+    }
+    answer(true)
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::Instant;
@@ -192,5 +222,14 @@ mod tests {
     fn reads_past_a_profile_that_prints_more_than_a_pipe_holds() {
         let (_folder, shell) = profile("head -c 300000 /dev/zero | tr '\\0' 'x'");
         assert!(login_path(&shell).is_some());
+    }
+
+    #[test]
+    fn only_a_page_of_the_web_is_opened() {
+        assert!(web("https://example.com/docs"));
+        assert!(web("http://localhost:3000"));
+        assert!(!web("file:///etc/passwd"));
+        assert!(!web("-a Calculator"));
+        assert!(open(OpenArgs { url: "file:///etc/passwd".to_string() }).is_err());
     }
 }
