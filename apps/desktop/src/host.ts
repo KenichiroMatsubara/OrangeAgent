@@ -86,6 +86,19 @@ export const call = async <T>(command: string, args: object = {}): Promise<T> =>
   }
 };
 
+/**
+ * Opens a page of the web in the person's default browser, where they are signed in and keep
+ * their tabs. In an ordinary browser, for development, it opens in a new tab of that browser.
+ */
+export const openExternal = async (url: string): Promise<void> => {
+  if (!/^https?:\/\//iu.test(url)) return;
+  if (!native) {
+    window.open(url, '_blank', 'noopener,noreferrer');
+    return;
+  }
+  await call('app.open', { url });
+};
+
 /** Asks the window itself (the browser pane), which only the app has. */
 export const callWindow = async (command: string, args: Record<string, unknown>): Promise<void> => {
   if (!native) return;
