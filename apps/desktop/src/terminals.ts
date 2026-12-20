@@ -8,9 +8,9 @@ import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import { Terminal, type ITheme } from '@xterm/xterm';
 
-import { call, listen } from './host';
+import { call, listen, openExternal } from './host';
+import { fail } from './notice';
 import { createStore, type Store } from './store';
-import { openBrowser } from './tabs';
 
 export interface Session {
   readonly id: number;
@@ -132,8 +132,8 @@ export const startTerminal = ({ cwd, command, title }: Start): number => {
   });
   const fit = new FitAddon();
   terminal.loadAddon(fit);
-  // A link a program prints opens in the app's own browser pane.
-  terminal.loadAddon(new WebLinksAddon((_event, address) => openBrowser(address)));
+  // A link a program prints opens in the person's default browser.
+  terminal.loadAddon(new WebLinksAddon((_event, address) => void openExternal(address).catch(fail)));
   const element = document.createElement('div');
   element.className = 'terminal-screen';
   const screen: Screen = { terminal, fit, element, pty: null, start: () => undefined };
