@@ -3,7 +3,7 @@
  * answer that sent a command to the background, started a subagent, and ran a command in the
  * foreground; and for the answer it began by itself when the command in the background ended.
  */
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { decodeFrame, type Projection } from '@mail/t3chat/wire';
 
@@ -56,6 +56,14 @@ describe('a conversation read from the agent\'s lines', () => {
     agent = await import('./agent');
     activity = await import('./activity');
     await (await import('./threads')).loadThreads();
+  });
+
+  // A conversation sets timers (to save, to end an idle agent); none is left to fire once the window is gone.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+  });
+  afterEach(() => {
+    vi.clearAllTimers();
   });
 
   afterAll(() => {
