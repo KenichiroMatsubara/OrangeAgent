@@ -73,6 +73,8 @@ impl Agents {
         let mut command = process::command(&program, Path::new(&start.cwd));
         // `--replay-user-messages` has each message written back when the agent reads it, which says when one sent while it worked was taken up.
         command.args(["-p", "--output-format", "stream-json", "--input-format", "stream-json", "--verbose", "--include-partial-messages", "--replay-user-messages", "--permission-prompt-tool", "stdio", "--permission-mode", &start.mode]);
+        // Claude in Chrome is off without a screen unless asked for; with it the agent works in the person's own Chrome, through the extension.
+        command.arg("--chrome");
         if let Some(model) = start.model.filter(|model| !model.is_empty()) {
             command.args(["--model", &model]);
         }
