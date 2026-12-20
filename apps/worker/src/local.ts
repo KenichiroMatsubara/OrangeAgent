@@ -11,7 +11,8 @@
  * offered the tool, and a task whose computer goes away fails as it is.
  */
 
-import { isActiveIdentity, operatorTokenStands } from './operator';
+import { stands } from './credential';
+import { isActiveIdentity } from './operator';
 import type { AccountDatabase } from './storage/database';
 import type { Bindings } from './types';
 
@@ -87,9 +88,9 @@ export const reachLocal = async (input: { namespace: LocalNamespace; accountId: 
 };
 
 /**
- * The Local Agent an Operator Chat answer of this Account holds, or null: no
- * object is bound, no computer is connected, or the Operator Token that
- * admitted it was revoked, has expired, or its member has left the Account.
+ * The Local Agent a run of this Account a person is at holds, or null: no
+ * object is bound, no computer is connected, or the key that admitted it was
+ * revoked, has expired, or its member has left the Account.
  */
 export const accountLocal = (input: { env: Bindings; accountId: string; db: AccountDatabase; at: Date }): Promise<LocalAgent | null> => {
   const { env, accountId, db, at } = input;
@@ -97,7 +98,7 @@ export const accountLocal = (input: { env: Bindings; accountId: string; db: Acco
   return reachLocal({
     namespace: env.LOCAL_CALLS,
     accountId,
-    stands: async (holder) => await operatorTokenStands({ db, tokenId: holder.tokenId, at })
+    stands: async (holder) => await stands({ db, keyId: holder.tokenId, at })
       && await isActiveIdentity({ control: env.CONTROL_DB, accountId, identityId: holder.identityId }),
   });
 };
