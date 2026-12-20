@@ -10,7 +10,7 @@
 import { EventId, MessageId, NodeId, ProviderSessionId, RuntimeRequestId, ProjectId, RunId, ThreadId, TurnItemId } from '@t3tools/contracts/baseSchemas.ts';
 import { ChatAttachmentId } from '@t3tools/contracts/chatAttachment.ts';
 import { OrchestrationV2DomainEvent, OrchestrationV2ThreadProjection, OrchestrationV2ThreadStreamItem } from '@t3tools/contracts/orchestrationV2.ts';
-import { ProviderInstanceId } from '@t3tools/contracts/providerInstance.ts';
+import { ProviderDriverKind, ProviderInstanceId } from '@t3tools/contracts/providerInstance.ts';
 import { applyOrchestrationV2ProjectionEvent } from '@t3tools/client-runtime/state/orchestrationV2Projection.ts';
 import { assistantCitationsToPlainText, expandAssistantCitationsForProvider } from '@t3tools/shared/assistantCitations.ts';
 import * as DateTime from 'effect/DateTime';
@@ -60,6 +60,7 @@ export const utcMillis = (time: DateTime.Utc): number => DateTime.toEpochMillis(
 /** The identifiers t3code's records are typed by, each made from OrangeAgent's own. */
 export const ids = {
   attachment: (id: string) => ChatAttachmentId.make(id),
+  driver: (id: string) => ProviderDriverKind.make(id),
   event: (id: string) => EventId.make(id),
   item: (id: string) => TurnItemId.make(id),
   message: (id: string) => MessageId.make(id),
