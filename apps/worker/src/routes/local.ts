@@ -32,7 +32,7 @@ localRoutes.post('/organizations/:accountId/local/tasks', accountRoute<{ task?: 
   if (!task) throw invalid('頼む仕事を task に書いてください。');
   const conversation = typeof body.conversation === 'string' && body.conversation.trim() ? body.conversation.trim() : undefined;
   const local = await accountLocal({ env, accountId, db, at: new Date() });
-  if (!local) throw conflict('手元の PC がつながっていません。PC で OrangeDesk を開き、リモートをつないでください。');
+  if (!local) throw conflict('手元の PC がつながっていません。PC で OrangeDesk を開き、「リモート操作」でつないでください。');
   const outcome = await local.ask(task, conversation);
   if ('isError' in outcome) throw upstream(outcome.message);
   return { answer: outcome.answer, conversation: outcome.conversation ?? null, costUsd: outcome.costUsd ?? null };

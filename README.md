@@ -54,6 +54,7 @@ Claude（Anthropic）、OpenAI、Gemini、OpenRouter から選べます。
 - `apps/worker`：Worker（Hono）
 - `apps/web`：管理画面（React + Vite）
 - `apps/cli`：ターミナルから Account の API とツールをすべて呼ぶ CLI、`orange`（[使い方](apps/cli/README.md)）
+- `apps/desktop`：手元の Mac で動く開発用のアプリ、OrangeDesk。Account につなぐと、チャットや CLI からその Mac のエージェントに仕事を頼めます（[使い方](apps/desktop/README.md)）
 - `apps/local`：手元の PC の Claude Code を OrangeAgent につなぐ Channel（[使い方](apps/local/README.md)）
 - `packages/domain`：Worker と管理画面が共有する型
 - `packages/t3chat`：チャット画面。[t3code](https://github.com/pingdotgg/t3code)（MIT）から取り込んだもの
