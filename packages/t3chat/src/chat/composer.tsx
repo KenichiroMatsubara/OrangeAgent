@@ -7,7 +7,7 @@
 import { replaceComposerContextReferences } from '@t3tools/shared/composerContextReferences.ts';
 import { EnvironmentId, type ModelSelection } from '@t3tools/contracts';
 import { DEFAULT_RESOLVED_KEYBINDINGS } from '@t3tools/shared/keybindings.ts';
-import { HardDriveIcon, PaperclipIcon, SlidersHorizontalIcon } from 'lucide-react';
+import { ChevronDownIcon, ChevronUpIcon, HardDriveIcon, PaperclipIcon, SlidersHorizontalIcon } from 'lucide-react';
 import { type DragEvent, type ReactElement, type ReactNode, type RefObject, useEffect, useState } from 'react';
 
 import type { ChatComposerHandle, ChatComposerProps } from '~/components/chat/ChatComposer';
@@ -109,25 +109,212 @@ export const COMPOSER_FIXED = {
   onFileOpen: noop,
 } satisfies Partial<ChatComposerProps>;
 
-/** The control under the composer: the model that answers, its effort, and how much its answers carry on, in the fewest words. */
-const CHOICE_TRIGGER = 'flex h-11 min-w-0 items-center gap-2 rounded-full border border-border bg-card ps-4 pe-3.5 text-start text-foreground shadow-xs outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring data-popup-open:bg-accent sm:h-9';
+/** A control under the composer: the choice itself, with no caption beside it, and a step up and down at its right edge. */
+const CHOICE_GROUP = 'flex h-11 min-w-0 items-center gap-0.5 rounded-xl border border-border bg-card ps-1 pe-1 text-foreground shadow-xs sm:h-10';
+const CHOICE_TRIGGER = 'flex h-9 min-w-0 items-center gap-2.5 rounded-lg ps-2.5 pe-2 text-start outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring data-popup-open:bg-accent sm:h-8';
 const CHOICE_VALUE = 'min-w-0 truncate font-medium text-sm';
-const CHOICE_ROW = 'min-h-11 sm:min-h-9';
+
+/** One step to the choice beside the one shown; it stops at the ends of the list. */
+function Step({ up, label, disabled, onStep }: {
+  readonly up: boolean;
+  readonly label: string;
+  readonly disabled: boolean;
+  readonly onStep: () => void;
+}): ReactElement {
+  const Icon = up ? ChevronUpIcon : ChevronDownIcon;
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      disabled={disabled}
+      onClick={onStep}
+      className="flex h-4.5 w-8 items-center justify-center rounded-md text-foreground/80 outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-30 sm:h-4 sm:w-7"
+    >
+      <Icon aria-hidden className="size-3.5" />
+    </button>
+  );
+}
+
+/**
+ * The model a message is answered by, chosen under the composer: OrangeAgent's control. It always
+ * names the model that will answer in words (Opus 5.5). The arrows at its right step to the model
+ * above or below in the list; the name opens a menu of every model the AI Connection names, in its
+ * order, with a way to the screen that adds more. No model is marked as the default: the one
+ * shown is the one that answers.
+ */
+function ModelChoice({ models, model, onChange, onManage }: {
+  readonly models: ReadonlyArray<string>;
+  readonly model: string;
+  readonly onChange: (model: string) => void;
+  readonly onManage: (() => void) | undefined;
+}): ReactElement {
+  const floating = useComposerMenuProps();
+  const [open, setOpen] = useComposerMenuState();
+  const at = models.indexOf(model);
+  const step = (by: number): void => {
+    const next = models[at + by];
+    if (next !== undefined) onChange(next);
+  };
+  return (
+    <div role="group" aria-label="モデル" data-chat-choice="model" className={CHOICE_GROUP}>
+      <Menu open={open} onOpenChange={setOpen}>
+        <MenuTrigger
+          render={
+            <button
+              type="button"
+              data-chat-model-choice="true"
+              aria-label={`モデル: ${chatWords().modelLabel(model)}`}
+              title={`モデル: ${chatWords().modelLabel(model)}`}
+              className={CHOICE_TRIGGER}
+            />
+          }
+        >
+          <span className={`${CHOICE_VALUE} max-w-40`}>{chatWords().shortModelLabel(model)}</span>
+        </MenuTrigger>
+        <MenuPopup align="start" className="min-w-64" {...floating}>
+          <MenuGroup>
+            <MenuGroupLabel>モデル</MenuGroupLabel>
+            <MenuRadioGroup value={model} onValueChange={(next: string) => onChange(next)}>
+              {models.map((entry) => (
+                <MenuRadioItem key={entry} value={entry} className="min-h-11 sm:min-h-9">
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span className="flex size-4 shrink-0 items-center justify-center"><MenuRadioItemIndicator /></span>
+                    <span className="flex min-w-0 flex-col">
+                      <span className="truncate">{chatWords().modelLabel(entry)}</span>
+                      {chatWords().modelLabel(entry) === entry ? null : <span className="truncate text-muted-foreground text-xs">{entry}</span>}
+                    </span>
+                  </span>
+                </MenuRadioItem>
+              ))}
+            </MenuRadioGroup>
+          </MenuGroup>
+          {onManage === undefined ? null : (
+            <>
+              <MenuSeparator />
+              <MenuItem className="min-h-11 sm:min-h-9" onClick={onManage}>
+                <SlidersHorizontalIcon />
+                {models.length > 1 ? 'モデルを追加・並べ替え' : 'ほかのモデルを追加'}
+              </MenuItem>
+            </>
+          )}
+        </MenuPopup>
+      </Menu>
+      {models.length > 1 ? (
+        <div className="flex shrink-0 flex-col">
+          <Step up label="上のモデルに切り替える" disabled={at <= 0} onStep={() => step(-1)} />
+          <Step up={false} label="下のモデルに切り替える" disabled={at >= models.length - 1} onStep={() => step(1)} />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * How full the gauge of effort is: the level's place among the levels the model takes, filled
+ * from the bottom like a meter, the top level full. Its colour turns at the top level, which
+ * costs the most.
+ */
+function EffortGauge({ levels, at, tall }: {
+  readonly levels: number;
+  readonly at: number;
+  readonly tall: boolean;
+}): ReactElement {
+  const share = levels === 0 || at < 0 ? 0 : (at + 1) / levels;
+  const top = levels > 0 && at === levels - 1;
+  return (
+    <span
+      aria-hidden
+      data-chat-effort-gauge={Math.round(share * 100)}
+      className={`relative w-1.5 shrink-0 overflow-hidden rounded-full bg-muted-foreground/25 ${tall ? 'h-6 sm:h-5.5' : 'h-4'}`}
+    >
+      <span
+        className={`absolute inset-x-0 bottom-0 rounded-full transition-[height] duration-150 ${top ? 'bg-warning' : 'bg-primary'}`}
+        style={{ height: `${share * 100}%` }}
+      />
+    </span>
+  );
+}
+
+/**
+ * The model's effort, chosen beside the model: OrangeAgent's control. It shows the level in words
+ * and as a gauge filled from the bottom up to it. The arrows at its right raise and lower it one
+ * level; the words open a menu of the levels the model takes, the highest at the top. Shown only
+ * for a model that takes two or more. A model whose level is not known until one is chosen shows
+ * an empty gauge, and the first step up from there is the lowest level.
+ */
+function EffortChoice({ efforts, effort, onChange }: {
+  readonly efforts: ReadonlyArray<ChatEffort>;
+  readonly effort: ChatEffort | null;
+  readonly onChange: (effort: ChatEffort) => void;
+}): ReactElement {
+  const floating = useComposerMenuProps();
+  const [open, setOpen] = useComposerMenuState();
+  const at = effort === null ? -1 : efforts.indexOf(effort);
+  const label = effort === null ? '—' : chatWords().effortLabel(effort);
+  const named = effort === null ? '未選択' : label;
+  const top = at === efforts.length - 1;
+  const step = (by: number): void => {
+    const next = efforts[at + by];
+    if (next !== undefined) onChange(next);
+  };
+  return (
+    <div role="group" aria-label="Effort" data-chat-choice="effort" className={CHOICE_GROUP}>
+      <Menu open={open} onOpenChange={setOpen}>
+        <MenuTrigger
+          render={
+            <button
+              type="button"
+              data-chat-effort-choice="true"
+              aria-label={`Effort: ${named}`}
+              title={`Effort: ${named}`}
+              className={CHOICE_TRIGGER}
+            />
+          }
+        >
+          <span className={`${CHOICE_VALUE} min-w-7 max-w-24`}>{label}</span>
+          <EffortGauge levels={efforts.length} at={at} tall />
+        </MenuTrigger>
+        <MenuPopup align="start" className="min-w-48" {...floating}>
+          <MenuGroup>
+            <MenuGroupLabel>Effort</MenuGroupLabel>
+            <MenuRadioGroup value={effort ?? ''} onValueChange={(next: ChatEffort) => onChange(next)}>
+              {efforts.map((entry, index) => ({ entry, index })).toReversed().map(({ entry, index }) => (
+                <MenuRadioItem key={entry} value={entry} className="min-h-11 sm:min-h-9">
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span className="flex size-4 shrink-0 items-center justify-center"><MenuRadioItemIndicator /></span>
+                    <EffortGauge levels={efforts.length} at={index} tall={false} />
+                    <span className="truncate">{chatWords().effortLabel(entry)}</span>
+                  </span>
+                </MenuRadioItem>
+              ))}
+            </MenuRadioGroup>
+          </MenuGroup>
+        </MenuPopup>
+      </Menu>
+      <div className="flex shrink-0 flex-col">
+        <Step up label="Effort を上げる" disabled={top} onStep={() => step(1)} />
+        <Step up={false} label="Effort を下げる" disabled={at <= 0} onStep={() => step(-1)} />
+      </div>
+    </div>
+  );
+}
 
 /**
  * The inchworm (尺取虫) that says how much an answer carries on: stretched flat at the fullest
  * level, where nothing is left behind, and drawn up into a higher, narrower arch at each level
  * that leaves more behind. `at` is the level's place among `levels`, the fullest first.
  */
-export function CarryGlyph({ levels, at, className }: {
+function CarryGlyph({ levels, at }: {
   readonly levels: number;
   readonly at: number;
-  readonly className?: string;
 }): ReactElement {
   const drawn = levels > 1 && at > 0 ? at / (levels - 1) : 0;
   // Its ends come together as its back rises: 9 apart on each side when flat, 4 at the tightest.
   const reach = 9 - 5 * drawn;
   const rise = 14 * drawn;
+  // The ground it stands on, lower as the back rises, so that it sits in the middle of its control.
+  const ground = 8 + 0.375 * rise;
   const tail = 11.5 - reach;
   const head = 11.5 + reach;
   return (
@@ -135,7 +322,7 @@ export function CarryGlyph({ levels, at, className }: {
       aria-hidden
       viewBox="0 0 24 16"
       data-chat-carry-glyph={Math.round(drawn * 100)}
-      className={`shrink-0 ${className ?? ''}`}
+      className="shrink-0"
       // Sized here, not by a class: a menu row sizes every icon in it square.
       style={{ width: '1.5rem', height: '1rem' }}
       fill="none"
@@ -143,119 +330,64 @@ export function CarryGlyph({ levels, at, className }: {
       strokeWidth="2.4"
       strokeLinecap="round"
     >
-      <path d={`M${tail} 13 C${tail} ${13 - rise} ${head} ${13 - rise} ${head} 13`} />
-      <circle cx={head} cy="12.6" r="2.3" fill="currentColor" stroke="none" />
+      <path d={`M${tail} ${ground} C${tail} ${ground - rise} ${head} ${ground - rise} ${head} ${ground}`} />
+      <circle cx={head} cy={ground - 0.4} r="2.3" fill="currentColor" stroke="none" />
     </svg>
   );
 }
 
 /**
- * The model a message is answered by, its effort, and how much its answer carries on (尺取),
- * chosen under the composer: OrangeAgent's control. It is one pill that says each in the fewest
- * words, the model by its short name (Opus 5.5), the effort by its level alone (高), and the carry
- * by an inchworm drawn up as far as its level leaves behind, with no caption for any: what each
- * is, the menu the pill opens says. That menu lists every model the AI Connection names, in its
- * order, the levels of effort the model takes, the lowest at the left, the levels an answer is
- * carried at, the fullest first, and a way to the screen that adds more models. Choosing leaves
- * the menu open, so all three are set in one visit. No choice is marked as the default: what is
- * shown is what answers. Effort is offered only for a model that takes two or more levels, and
- * carry only where the agent carries answers.
+ * How much an answer carries on (尺取), chosen beside the effort in the same shape: OrangeAgent's
+ * control. It shows the level by the inchworm alone, whose back rises as less is carried on. The
+ * arrows at its right raise and lower that back one level; the inchworm opens a menu of the levels
+ * by name, each with what it keeps, the highest back at the top. Shown only where the agent
+ * carries answers.
  */
-function AnswerChoice({ models, model, onModel, onManage, efforts, effort, onEffort, carries, carry, onCarry }: {
-  readonly models: ReadonlyArray<string>;
-  readonly model: string;
-  readonly onModel: (model: string) => void;
-  readonly onManage: (() => void) | undefined;
-  readonly efforts: ReadonlyArray<ChatEffort>;
-  readonly effort: ChatEffort | null;
-  readonly onEffort: (effort: ChatEffort) => void;
+function CarryChoice({ carries, carry, onChange }: {
   readonly carries: ReadonlyArray<ChatCarry>;
-  readonly carry: ChatCarry | null;
-  readonly onCarry: (carry: ChatCarry) => void;
+  readonly carry: ChatCarry;
+  readonly onChange: (carry: ChatCarry) => void;
 }): ReactElement {
   const floating = useComposerMenuProps();
   const [open, setOpen] = useComposerMenuState();
-  const words = chatWords();
-  const leveled = efforts.length > 1;
-  const carried = (level: ChatCarry): { readonly label: string; readonly description: string } => words.carryLabel?.(level) ?? { label: level, description: '' };
-  const effortName = effort === null ? '—' : words.effortLabel(effort);
-  const named = [
-    `モデル: ${words.modelLabel(model)}`,
-    ...(leveled ? [`Effort: ${effort === null ? '未選択' : effortName}`] : []),
-    ...(carry === null ? [] : [`圧縮: ${carried(carry).label}`]),
-  ].join('、');
+  const said = (level: ChatCarry): { readonly label: string; readonly description: string } => chatWords().carryLabel?.(level) ?? { label: level, description: '' };
+  const at = carries.indexOf(carry);
+  const named = `圧縮: ${said(carry).label}`;
+  const step = (by: number): void => {
+    const next = carries[at + by];
+    if (next !== undefined) onChange(next);
+  };
   return (
-    <Menu open={open} onOpenChange={setOpen}>
-      <MenuTrigger render={<button type="button" data-chat-answer-choice="true" aria-label={named} title={named} className={CHOICE_TRIGGER} />}>
-        <span data-chat-choice="model" className={`${CHOICE_VALUE} max-w-40`}>{words.shortModelLabel(model)}</span>
-        {leveled ? <span data-chat-choice="effort" className="shrink-0 text-muted-foreground text-sm">{effortName}</span> : null}
-        {carry === null ? null : <CarryGlyph levels={carries.length} at={carries.indexOf(carry)} className="text-muted-foreground" />}
-      </MenuTrigger>
-      <MenuPopup align="end" className="min-w-72" {...floating}>
-        <MenuGroup data-chat-choice-group="model">
-          <MenuGroupLabel>モデル</MenuGroupLabel>
-          <MenuRadioGroup value={model} onValueChange={(next: string) => onModel(next)}>
-            {models.map((entry) => (
-              <MenuRadioItem key={entry} value={entry} className={CHOICE_ROW}>
-                <span className="flex min-w-0 items-center gap-2">
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate">{words.modelLabel(entry)}</span>
-                    {words.modelLabel(entry) === entry ? null : <span className="truncate text-muted-foreground text-xs">{entry}</span>}
-                  </span>
-                  <span className="flex size-4 shrink-0 items-center justify-center"><MenuRadioItemIndicator /></span>
-                </span>
-              </MenuRadioItem>
-            ))}
-          </MenuRadioGroup>
-        </MenuGroup>
-        {leveled ? (
-          <>
-            <MenuSeparator />
-            <MenuGroup data-chat-choice-group="effort">
-              <MenuGroupLabel>Effort</MenuGroupLabel>
-              <MenuRadioGroup value={effort ?? ''} onValueChange={(next: ChatEffort) => onEffort(next)} className="flex gap-1 px-1 pb-1">
-                {efforts.map((entry) => (
-                  <MenuRadioItem key={entry} value={entry} className={`${CHOICE_ROW} flex-1 justify-center rounded-md border border-border px-1 text-center data-checked:border-foreground/40`}>
-                    {words.effortLabel(entry)}
-                  </MenuRadioItem>
-                ))}
-              </MenuRadioGroup>
-            </MenuGroup>
-          </>
-        ) : null}
-        {carry === null ? null : (
-          <>
-            <MenuSeparator />
-            <MenuGroup data-chat-choice-group="carry">
-              <MenuGroupLabel>圧縮（次の答えに何を残すか）</MenuGroupLabel>
-              <MenuRadioGroup value={carry} onValueChange={(next: ChatCarry) => onCarry(next)}>
-                {carries.map((entry, index) => (
-                  <MenuRadioItem key={entry} value={entry} className={CHOICE_ROW}>
-                    <span className="flex min-w-0 items-center gap-2.5">
-                      <CarryGlyph levels={carries.length} at={index} />
-                      <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="truncate">{carried(entry).label}</span>
-                        {carried(entry).description ? <span className="text-muted-foreground text-xs">{carried(entry).description}</span> : null}
-                      </span>
-                      <span className="flex size-4 shrink-0 items-center justify-center"><MenuRadioItemIndicator /></span>
+    <div role="group" aria-label="圧縮" data-chat-choice="carry" className={CHOICE_GROUP}>
+      <Menu open={open} onOpenChange={setOpen}>
+        <MenuTrigger render={<button type="button" data-chat-carry-choice="true" aria-label={named} title={named} className={CHOICE_TRIGGER} />}>
+          <CarryGlyph levels={carries.length} at={at} />
+        </MenuTrigger>
+        <MenuPopup align="end" className="min-w-64" {...floating}>
+          <MenuGroup>
+            <MenuGroupLabel>圧縮（次の答えに何を残すか）</MenuGroupLabel>
+            <MenuRadioGroup value={carry} onValueChange={(next: ChatCarry) => onChange(next)}>
+              {carries.map((entry, index) => ({ entry, index })).toReversed().map(({ entry, index }) => (
+                <MenuRadioItem key={entry} value={entry} className="min-h-11 sm:min-h-9">
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span className="flex size-4 shrink-0 items-center justify-center"><MenuRadioItemIndicator /></span>
+                    <CarryGlyph levels={carries.length} at={index} />
+                    <span className="flex min-w-0 flex-col">
+                      <span className="truncate">{said(entry).label}</span>
+                      {said(entry).description ? <span className="text-muted-foreground text-xs">{said(entry).description}</span> : null}
                     </span>
-                  </MenuRadioItem>
-                ))}
-              </MenuRadioGroup>
-            </MenuGroup>
-          </>
-        )}
-        {onManage === undefined ? null : (
-          <>
-            <MenuSeparator />
-            <MenuItem className={CHOICE_ROW} onClick={onManage}>
-              <SlidersHorizontalIcon />
-              {models.length > 1 ? 'モデルを追加・並べ替え' : 'ほかのモデルを追加'}
-            </MenuItem>
-          </>
-        )}
-      </MenuPopup>
-    </Menu>
+                  </span>
+                </MenuRadioItem>
+              ))}
+            </MenuRadioGroup>
+          </MenuGroup>
+        </MenuPopup>
+      </Menu>
+      <div className="flex shrink-0 flex-col">
+        <Step up label="圧縮を強める" disabled={at >= carries.length - 1} onStep={() => step(1)} />
+        <Step up={false} label="圧縮を弱める" disabled={at <= 0} onStep={() => step(-1)} />
+      </div>
+    </div>
   );
 }
 
@@ -292,7 +424,7 @@ type ChoiceSource = Pick<ChatTransport, 'capabilities' | 'chosenModel' | 'choose
 /**
  * The model and the level of effort a message is sent with, each left out when it is the default,
  * the level its answer is carried at, always named where the agent carries answers, so what the
- * inchworm shows is what is done, and the composer's control that chooses them.
+ * inchworm shows is what is done, and the composer's controls that choose them.
  */
 export interface ModelChoices {
   readonly choice: { readonly model?: string; readonly effort?: ChatEffort; readonly carry?: ChatCarry };
@@ -350,12 +482,10 @@ export const useModelChoices = (source: ChoiceSource, onManageModels: (() => voi
     drivePicker: capabilities.drivePicker,
     choice: { ...(chosenModel ? { model: chosenModel } : {}), ...(chosenEffort ? { effort: chosenEffort } : {}), ...(carry !== null ? { carry } : {}) },
     choiceRow: models.length > 0 ? (
-      <div data-chat-choices="true" className="mx-auto flex w-full max-w-(--chat-content-max-width) flex-wrap items-center justify-end gap-2 px-2 pt-2 pb-2 sm:px-0">
-        <AnswerChoice
-          models={models} model={model} onModel={chooseModel} onManage={onManageModels}
-          efforts={efforts} effort={effort} onEffort={chooseEffort}
-          carries={carries} carry={carry} onCarry={chooseCarry}
-        />
+      <div data-chat-choices="true" className="mx-auto flex w-full max-w-(--chat-content-max-width) flex-wrap items-center justify-end gap-1.5 px-2 sm:gap-2 pt-2 pb-2 sm:px-0">
+        <ModelChoice models={models} model={model} onChange={chooseModel} onManage={onManageModels} />
+        {efforts.length > 1 ? <EffortChoice efforts={efforts} effort={effort} onChange={chooseEffort} /> : null}
+        {carry === null ? null : <CarryChoice carries={carries} carry={carry} onChange={chooseCarry} />}
       </div>
     ) : null,
     extraAttachActions: capabilities.drivePicker && pick
