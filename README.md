@@ -10,7 +10,7 @@ Cloudflare だけで動く AI エージェントです。チャット画面か�
 
 - **チャット**：画面から話しかけると、その場でツールを使って答えます。ツールを使うたびに承認を求めるか、読み取りだけにするかは会話ごとに選べます。
 - **定期実行**：「毎朝5時に届いたメールを読んで予定に入れる」のように、時刻と指示（Skill）と使ってよいツールを決めておくと、エージェントが自動で動きます。
-- **MCP**：Claude Code などの外部エージェントから、MCP サーバーとして呼び出せます。
+- **MCP と CLI**：Claude Code などの外部エージェントから、MCP サーバーとして呼び出せます。ターミナルからは CLI（`orange`）で、画面と同じ API とツールをすべて呼べます。
 
 ### エージェントが使えるツール
 
@@ -53,6 +53,8 @@ Claude（Anthropic）、OpenAI、Gemini、OpenRouter から選べます。
 
 - `apps/worker`：Worker（Hono）
 - `apps/web`：管理画面（React + Vite）
+- `apps/cli`：ターミナルから Account の API とツールをすべて呼ぶ CLI、`orange`（[使い方](apps/cli/README.md)）
+- `apps/desktop`：手元の Mac で動く開発用のアプリ、OrangeDesk。Account につなぐと、チャットや CLI からその Mac のエージェントに仕事を頼めます（[使い方](apps/desktop/README.md)）
 - `apps/local`：手元の PC の Claude Code を OrangeAgent につなぐ Channel（[使い方](apps/local/README.md)）
 - `packages/domain`：Worker と管理画面が共有する型
 - `packages/t3chat`：チャット画面。[t3code](https://github.com/pingdotgg/t3code)（MIT）から取り込んだもの

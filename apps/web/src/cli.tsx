@@ -1,7 +1,7 @@
 import { CircleAlert, KeyRound, PlugZap, Terminal } from 'lucide-react';
 import { useState } from 'react';
 
-import type { IssuedLoginCode, OperatorToken } from '@mail/domain';
+import type { IssuedLoginCode, LocalBudget, LocalComputer, OperatorToken } from '@mail/domain';
 
 import { api } from './api';
 import { errorText, useCopied } from './parts';
@@ -18,12 +18,12 @@ export const exchangeCommand = (issued: IssuedLoginCode): string =>
   `curl -fsS -X POST -H 'Content-Type: application/json' -d '{"code":"${issued.code}"}' ${issued.exchangeUrl}`;
 
 /**
- * Receives the Operator Token and registers the MCP Server with Claude Code in one line.
- * The Token is base64url, so it holds no quote for sed to stop at, and a refused
- * code prints nothing, so nothing is registered.
+ * Signs the `orange` CLI in, run in a checkout of OrangeAgent: the CLI
+ * exchanges the code itself and keeps the key in a file only its owner reads,
+ * so the key is never on a screen or in a shell's history.
  */
-export const claudeCodeCommand = (issued: IssuedLoginCode): string =>
-  `TOKEN=$(${exchangeCommand(issued)} | sed -nE 's/.*"token":"([^"]+)".*/\\1/p') && [ -n "$TOKEN" ] && claude mcp add --transport http orangeagent ${issued.serverUrl} --header "Authorization: Bearer $TOKEN"`;
+export const cliLoginCommand = (issued: IssuedLoginCode): string =>
+  `npx orange login ${issued.serverUrl} ${issued.code}`;
 
 /**
  * Signs this computer in as the Account's Local Agent, run in a checkout of
@@ -47,11 +47,13 @@ export const LoginCodeNotice = ({ issued }: { issued: IssuedLoginCode }) => <>
     ログインコード <strong>{issued.code}</strong>
     <br />{timeLabel(issued.expiresAt)}まで、一度だけ使えます。このコードを渡した CLI は、あなたとして90日間このアカウントを操作できます。
   </Banner>
-  <Command label="Claude Code に登録する" command={claudeCodeCommand(issued)} />
-  <Command label="トークンだけ受け取る" command={exchangeCommand(issued)} />
-  <Note>受け取った JSON の token を、Authorization: Bearer ヘッダーで同じ JSON の url（MCP Server）に渡します。</Note>
-  <Command label="この PC を手元の PC としてつなぐ（OrangeAgent のリポジトリで実行）" command={localAgentCommand(issued)} rows={3} />
-  <Note>つないだ PC で Claude Code を起動しているあいだ、「AI に聞く」はその PC に仕事を頼めます。Claude Code への登録と起動のしかたは、リポジトリの apps/local/README.md にあります。コードは一度しか使えないので、上のどれか1つにだけ使います。</Note>
+  <Command label="orange CLI でログインする（OrangeAgent のリポジトリで実行）" command={cliLoginCommand(issued)} rows={3} />
+  <Note>ログインしたあとは、npx orange help で使い方が出ます。この Account の API とツールをすべて呼べます。npx orange claude で、同じ鍵のまま Claude Code に MCP サーバーとして登録できます。</Note>
+  <Command label="鍵だけ受け取る（CLI を使わないとき）" command={exchangeCommand(issued)} />
+  <Note>受け取った JSON の token を、Authorization: Bearer ヘッダーで渡します。同じ JSON の url が MCP Server です。</Note>
+  <Note>この PC を手元の PC としてつなぐには、OrangeDesk の左の「リモート操作」に、上の MCP Server の URL とこのコードを入れます。OrangeDesk を開いているあいだ、「AI に聞く」と CLI から、その PC のエージェントに仕事を頼めます。月にいくらまで使ってよいかは、OrangeDesk の同じ画面で決めます。</Note>
+  <Command label="OrangeDesk を使わず、Claude Code の Channel としてつなぐ（OrangeAgent のリポジトリで実行）" command={localAgentCommand(issued)} rows={3} />
+  <Note>Channel でつなぐときの登録と起動のしかたは、リポジトリの apps/local/README.md にあります。コードは一度しか使えないので、上のどれか1つにだけ使います。</Note>
 </>;
 
 const ShowCode = ({ accountId, reload, onClose }: { accountId: string; reload: () => Promise<void>; onClose: () => void }) => {
@@ -78,22 +80,40 @@ const ShowCode = ({ accountId, reload, onClose }: { accountId: string; reload: (
     {issued
       ? <LoginCodeNotice issued={issued} />
       : <>
-        <Note>CLI でこのアカウントを操作するための、10分だけ有効なコードを表示します。CLI はこれと引き換えに90日間有効なトークンを受け取り、運用チャットと同じように Gmail・カレンダー・連絡先・タスク・スキルを使えます。</Note>
+        <Note>CLI でこのアカウントを操作するための、10分だけ有効なコードを表示します。CLI はこれと引き換えに90日間有効な鍵を受け取り、あなたとして、このアカウントの API とツールをすべて使えます。</Note>
         <Button block busy={busy} onClick={() => void show()}>{busy ? '表示しています…' : 'ログインコードを表示'}</Button>
       </>}
     {issued && <Button variant="secondary" block onClick={close}>閉じる</Button>}
   </Sheet>;
 };
 
+const dollars = (usd: number): string => `$${usd.toFixed(2)}`;
+
+/** What the Account has spent on the computer this month, and the limit the computer's owner set there. */
+const budgetLabel = (budget: LocalBudget): string => {
+  if (budget.limitUsd === null) return `今月は ${dollars(budget.spentUsd)} 使いました（API 換算）。PC の側で上限は決められていません。`;
+  if (budget.spentUsd >= budget.limitUsd) return `今月は ${dollars(budget.spentUsd)} 使い、PC の持ち主が決めた上限 ${dollars(budget.limitUsd)} に達しました（API 換算）。来月になるか、持ち主が PC で上限を上げるまで頼めません。`;
+  return `今月は ${dollars(budget.spentUsd)} 使いました。PC の持ち主が決めた上限は ${dollars(budget.limitUsd)} です（API 換算）。`;
+};
+
+/** The computer that is connected, in a sentence: what it calls itself, whose key connected it, and where the month stands. */
+export const computerLabel = (computer: LocalComputer): string => {
+  const named = computer.name ? `手元の PC「${computer.name}」` : '手元の PC ';
+  const by = computer.app ? `（${computer.app}、${computer.email}）` : `（${computer.email}）`;
+  return `${named}${by}がつながっています。「AI に聞く」と CLI から、その PC のエージェントに仕事を頼めます。${computer.budget ? budgetLabel(computer.budget) : ''}`;
+};
+
 /** What holds a Token: the app the person approved, or a CLI that was given a Login Code. */
 const holderLabel = (token: OperatorToken): string => token.client === null ? 'CLI' : token.client || 'アプリ';
 
 /** The CLIs and apps people have signed in with, and the way to sign in another or revoke one. */
-export const OperatorTokens = ({ accountId, tokens, endpoint, reload }: {
+export const OperatorTokens = ({ accountId, tokens, endpoint, computer, reload }: {
   accountId: string;
   tokens: readonly OperatorToken[];
   /** The MCP Server's URL, which an app such as Claude is given to connect. */
   endpoint: string;
+  /** The computer connected as the Local Agent, or null when none is. */
+  computer: LocalComputer | null;
   reload: () => Promise<void>;
 }) => {
   const [showing, setShowing] = useState(false);
@@ -114,9 +134,9 @@ export const OperatorTokens = ({ accountId, tokens, endpoint, reload }: {
   return <Section title="CLI とアプリからのログイン" lead="Claude Code などの CLI や、本人が接続を許可した Claude などのアプリが、その本人として90日間このアカウントを操作できます。">
     <Command label="MCP Server の URL" command={endpoint} rows={1} />
     <Note>Claude（claude.ai・デスクトップ・モバイル）では、カスタムコネクタにこの URL を入れて接続し、開いた画面で許可します。Claude Code では claude mcp add --transport http orangeagent にこの URL を続けて登録すると、初めて使うときに同じ画面が開きます。</Note>
-    <Note>{tokens.some((token) => token.local)
-      ? '手元の PC がつながっています。「AI に聞く」は、その PC の Claude Code に仕事を頼めます。'
-      : '手元の PC はつながっていません。つながるまで、「AI に聞く」は PC のアプリやファイルを使う仕事を頼めません。つなぐには、ログインコードを表示して PC で実行します。'}</Note>
+    <Note>{computer
+      ? computerLabel(computer)
+      : '手元の PC はつながっていません。つながるまで、「AI に聞く」は PC のアプリやファイルを使う仕事を頼めません。つなぐには、上の「ログインコードを表示」で出る URL とコードを、PC の OrangeDesk の「リモート操作」に入れます。'}</Note>
     {error && <Banner tone="danger" icon={<CircleAlert size={18} aria-hidden="true" />}>{error}</Banner>}
     {tokens.length === 0
       ? <Empty title="ログインしている CLI やアプリはありません" />

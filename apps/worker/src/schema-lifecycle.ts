@@ -76,6 +76,7 @@ import accountKeyBrowsersMigration from '../migrations/organization/0066_key_bro
 import accountPlainAccessTokensMigration from '../migrations/organization/0067_plain_access_tokens.sql';
 import accountContactsOnlyReachedMigration from '../migrations/organization/0068_contacts_only_reached.sql';
 import accountArtifactsMigration from '../migrations/organization/0069_artifacts.sql';
+import accountKeyIssuerMigration from '../migrations/organization/0070_key_issuer.sql';
 
 type SchemaKind = 'control' | 'organization';
 
@@ -223,6 +224,7 @@ const ORGANIZATION_MIGRATIONS: readonly SchemaMigration[] = [
   { name: '0067_plain_access_tokens.sql', sql: accountPlainAccessTokensMigration },
   { name: '0068_contacts_only_reached.sql', sql: accountContactsOnlyReachedMigration },
   { name: '0069_artifacts.sql', sql: accountArtifactsMigration },
+  { name: '0070_key_issuer.sql', sql: accountKeyIssuerMigration },
 ];
 const LEGACY_MIGRATION_CHECKSUMS = new Map<string, ReadonlySet<string>>([
   ['0001_tasks.sql', new Set(['4b2f3889191d0eafbbe45b78103db7139c7ce2b937c02cbbb6824f5131d7429f'])],

@@ -17,10 +17,33 @@ const core = () => {
   const callbacks = new Map<number, (event: { payload: unknown }) => void>();
   const listeners = new Map<string, number>();
   const sent: Line[] = [];
+  /** What the app kept for its owner's eyes alone, by name. */
+  const privately = new Set<string>();
+  /** Each agent the app started, as it asked for it. */
+  const startedAgents: Line[] = [];
+  /** Each socket the app opened to an Account, and what it said down it. */
+  const sockets: Line[] = [];
+  const said: string[] = [];
+  /** OrangeAgent, played: a Login Code's exchange. */
+  const posted = (args: Readonly<Record<string, unknown>>): unknown => {
+    const body = args['body'] as Line;
+    return { status: body['code'] === 'ABCD-EFGH' ? 200 : 410, body: JSON.stringify({ data: { token: 'key-1', expiresAt: '2027-03-21T00:00:00.000Z' } }) };
+  };
   const answer = (command: string, args: Readonly<Record<string, unknown>>): unknown => {
     if (command === 'store.read') return stored.get(String(args['name'])) ?? null;
-    if (command === 'store.write') return stored.set(String(args['name']), String(args['text']));
-    if (command === 'agent.start') return { id: 1 };
+    if (command === 'store.write') {
+      if (args['private'] === true) privately.add(String(args['name']));
+      return stored.set(String(args['name']), String(args['text']));
+    }
+    if (command === 'store.append') return stored.set(String(args['name']), `${stored.get(String(args['name'])) ?? ''}${String(args['text'])}`);
+    if (command === 'store.remove') return stored.delete(String(args['name']));
+    if (command === 'remote.post') return posted(args);
+    if (command === 'remote.open') return sockets.push(args);
+    if (command === 'remote.send') return said.push(String(args['text'])) > 0;
+    if (command === 'agent.start') {
+      startedAgents.push(args);
+      return { id: 1 };
+    }
     if (command === 'agent.send') return sent.push(JSON.parse(String(args['line'])) as Line) > 0;
     return null;
   };
@@ -36,7 +59,9 @@ const core = () => {
     },
   };
   const emit = (line: Line): void => callbacks.get(listeners.get('agent:line') ?? 0)?.({ payload: { id: 1, line: JSON.stringify(line) } });
-  return { internals, emit, sent, stored };
+  /** What the core says of the socket to an Account. */
+  const emitRemote = (event: Line): void => callbacks.get(listeners.get('remote') ?? 0)?.({ payload: event });
+  return { internals, emit, emitRemote, sent, stored, privately, startedAgents, sockets, said };
 };
 
 const assistant = (block: Line, parent: string | null = null): Line => ({ type: 'assistant', uuid: crypto.randomUUID(), parent_tool_use_id: parent, message: { id: `msg-${crypto.randomUUID()}`, content: [block] } });
@@ -187,5 +212,83 @@ describe('a conversation read from the agent\'s lines', () => {
     expect(doing()).toMatchObject({ subagents: [], programs: [] });
     const left = await read(conversation, conversation.id);
     expect(left.turnItems.find((item) => item.type === 'subagent')).toMatchObject({ status: 'interrupted' });
+  });
+
+  it('does a task an Account hands it as a conversation of its own, answers with what it cost, and refuses the next once the month’s limit is reached', async () => {
+    const remote = await import('./remote');
+    const { workspace } = await import('./workspace');
+    workspace.set({ root: '/project', recent: [] });
+    /** Lets what a message set going run as far as it can without the agent's next line. */
+    const settle = async (): Promise<void> => {
+      for (let turn = 0; turn < 50; turn += 1) await Promise.resolve();
+    };
+    const answers = (): Line[] => played.said.filter((text) => text.startsWith('{')).map((text) => JSON.parse(text) as Line).filter((line) => line['type'] === 'answer');
+    const states = (): Line[] => played.said.filter((text) => text.startsWith('{')).map((text) => JSON.parse(text) as Line).filter((line) => line['type'] === 'state');
+    const ask = (line: Line): void => played.emitRemote({ link: played.sockets.length, kind: 'message', text: JSON.stringify({ type: 'ask', ...line }) });
+
+    // Signed in with a Login Code: the key is kept for its owner alone, and the socket is opened with it.
+    await remote.startRemote();
+    expect(remote.remote.get()).toMatchObject({ ready: true, serverUrl: null, link: 'off' });
+    await expect(remote.signIn('https://orange.example/api/public/organizations/org-1/mcp', 'WRONG')).rejects.toThrow('ログインコード');
+    await remote.signIn('https://orange.example/api/public/organizations/org-1/mcp', 'ABCD-EFGH');
+    expect(played.sockets).toEqual([{ url: 'wss://orange.example/api/public/organizations/org-1/local', key: 'key-1' }]);
+    expect(played.privately.has('remote.json')).toBe(true);
+    played.emitRemote({ link: 1, kind: 'opened' });
+    expect(remote.remote.get().link).toBe('connected');
+    expect(states().at(-1)).toMatchObject({ app: expect.stringContaining('OrangeDesk'), budget: { limitUsd: null, spentUsd: 0 } });
+
+    // The owner sets what the Account may spend here in a month, and the Account is told.
+    await remote.setLimit(0.05);
+    expect(states().at(-1)).toMatchObject({ budget: { limitUsd: 0.05, spentUsd: 0 } });
+
+    // A task is a conversation here, begun in the mode a task nobody here typed is done in.
+    const before = played.startedAgents.length;
+    ask({ id: 'task-1', task: 'ビルドして' });
+    await settle();
+    expect(played.startedAgents.slice(before)).toMatchObject([{ cwd: '/project', mode: 'auto' }]);
+    expect(remote.remote.get().working).toBe(1);
+    played.emit(assistant({ type: 'text', text: 'ビルドできました。' }));
+    played.emit({ type: 'result', subtype: 'success', is_error: false, result: 'ok', total_cost_usd: 0.06 });
+    await settle();
+    const first = answers().at(-1) ?? {};
+    expect(first).toMatchObject({ id: 'task-1', text: 'ビルドできました。', costUsd: 0.06 });
+    expect(remote.remote.get()).toMatchObject({ working: 0, budget: { limitUsd: 0.05, spentUsd: 0.06 } });
+    expect(states().at(-1)).toMatchObject({ budget: { spentUsd: 0.06 } });
+    expect((await import('./threads')).threads.get()?.some((thread) => thread.id === first['conversation'] && thread.title === 'ビルドして')).toBe(true);
+
+    // The month is spent: the next task is refused in the owner's words, and no agent is asked anything.
+    ask({ id: 'task-2', task: 'テストも流して' });
+    await settle();
+    expect(answers().at(-1)).toMatchObject({ id: 'task-2', error: expect.stringContaining('今月の上限 $0.05') });
+    expect(played.startedAgents).toHaveLength(before + 1);
+
+    // With the limit raised, a task goes on with the conversation an earlier answer named, and is counted too.
+    await remote.setLimit(null);
+    ask({ id: 'task-3', task: 'テストも流して', conversation: first['conversation'] });
+    await settle();
+    played.emit(assistant({ type: 'text', text: 'テストも通りました。' }));
+    played.emit({ type: 'result', subtype: 'success', is_error: false, result: 'ok', total_cost_usd: 0.1 });
+    await settle();
+    expect(answers().at(-1)).toMatchObject({ id: 'task-3', text: 'テストも通りました。', conversation: first['conversation'] });
+    expect(remote.remote.get().budget.spentUsd).toBeCloseTo(0.1);
+    expect(played.startedAgents).toHaveLength(before + 1);
+
+    // A conversation this computer does not keep is said so, rather than begun anew under its name.
+    ask({ id: 'task-4', task: '続き', conversation: 'nowhere' });
+    await settle();
+    expect(answers().at(-1)).toMatchObject({ id: 'task-4', error: expect.stringContaining('この PC にありません') });
+
+    // A key the Account no longer takes is not offered again and again: the person is told.
+    played.emitRemote({ link: 1, kind: 'closed', detail: { status: 401, reason: '401 Unauthorized' } });
+    expect(remote.remote.get()).toMatchObject({ link: 'refused', trouble: expect.stringContaining('ログインし直して') });
+    expect(played.sockets).toHaveLength(1);
+
+    // Signed out, the key is gone from this computer, and what was spent stays counted.
+    await remote.signOut();
+    expect(played.stored.has('remote.json')).toBe(false);
+    expect(remote.remote.get()).toMatchObject({ serverUrl: null, link: 'off' });
+    expect(remote.remote.get().budget.spentUsd).toBeCloseTo(0.1);
+    const kept = (await agent.openConversation(String(first['conversation'])));
+    await kept?.rest();
   });
 });

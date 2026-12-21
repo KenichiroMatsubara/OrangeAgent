@@ -127,6 +127,26 @@ textarea.input { height: auto; padding: 6px 8px; resize: none; line-height: 1.45
 .rail-update:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 @keyframes rail-update-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .rail-badge { position: absolute; top: 1px; right: 0; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 8px; background: var(--accent); color: var(--accent-text); font-size: 10px; font-weight: 700; line-height: 15px; text-align: center; }
+.rail-dot { position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--add); box-shadow: 0 0 0 2px var(--panel); }
+.rail-dot[data-state='working'] { background: var(--accent); }
+.rail-dot[data-state='refused'] { background: var(--remove); }
+.remote { padding: 4px 12px 16px; display: flex; flex-direction: column; gap: 14px; }
+.remote-form, .remote-block { display: flex; flex-direction: column; gap: 8px; }
+.remote-block + .remote-block { padding-top: 14px; border-top: 1px solid var(--border); }
+.remote-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+.remote-field .input { color: var(--text); }
+.remote-field .input[aria-invalid='true'] { border-color: var(--remove); }
+.remote-note { margin: 0; font-size: 12px; line-height: 1.6; color: var(--muted); user-select: text; -webkit-user-select: text; }
+.remote-trouble { margin: 0; font-size: 12px; line-height: 1.6; color: var(--remove); }
+.remote-status { display: flex; align-items: center; gap: 8px; }
+.remote-address { margin: 0; font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.remote-figure { display: flex; align-items: baseline; gap: 8px; }
+.remote-figure strong { font-size: 22px; font-variant-numeric: tabular-nums; }
+.remote-figure span { font-size: 12px; color: var(--muted); }
+.remote-figure[data-reached] strong { color: var(--remove); }
+.remote-meter { height: 4px; border-radius: 2px; background: var(--raised); overflow: hidden; }
+.remote-meter span { display: block; height: 100%; background: var(--accent); }
+.remote-meter span[data-reached] { background: var(--remove); }
 .side { flex: 0 1 auto; min-width: 180px; display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-right: 1px solid var(--border); }
 /* The agent keeps its width; in a window too narrow for all three, the panels beside it give way. */
 .center { flex: 1 0 340px; display: flex; flex-direction: column; min-width: 340px; min-height: 0; background: var(--panel); }

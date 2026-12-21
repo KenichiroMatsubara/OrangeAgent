@@ -1,6 +1,8 @@
+import { KEY_RUN, selectTools, withoutBrowser } from '@mail/domain';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { app } from './app';
+import { mcpToolName } from './mcp-server';
 import type { TestApp } from '../test/app';
 import { createAutomationTestApp } from '../test/automation';
 
@@ -38,11 +40,8 @@ const connectLine = async (app_: TestApp): Promise<void> => {
   expect(response.status).toBe(200);
 };
 
-const issueToken = async (app_: TestApp, input: { tools?: string[] } = {}): Promise<string> => {
-  const issued = await app.fetch(app_.jsonRequest('/api/organizations/organization-1/access-tokens', {
-    name: 'cowork',
-    tools: input.tools ?? ['query_contacts', 'channel.send', 'reminder.schedule'],
-  }), app_.environment);
+const issueToken = async (app_: TestApp): Promise<string> => {
+  const issued = await app.fetch(app_.jsonRequest('/api/organizations/organization-1/access-tokens', { name: 'cowork' }), app_.environment);
   expect(issued.status).toBe(200);
   const body = await issued.json() as { data: { token: string } };
   return body.data.token;
@@ -60,7 +59,7 @@ const stubLine = (ok = true): void => {
 };
 
 describe('MCP Server endpoint', () => {
-  it('refuses a caller that presents no Access Token', async () => {
+  it('refuses a caller that presents no key', async () => {
     fixture = await createAutomationTestApp();
 
     const response = await app.fetch(rpc(fixture, null, { jsonrpc: '2.0', id: 1, method: 'tools/list' }), fixture.environment);
@@ -99,7 +98,7 @@ describe('MCP Server endpoint', () => {
 
     expect(((await listed.json()) as { result: { tools: Array<{ name: string }> } }).result.tools.map((tool) => tool.name)).toEqual(['tasks.search']);
     expect((await called.json()) as unknown).toMatchObject({ result: { isError: false, content: [{ type: 'text', text: '{"lists":[],"tasks":[]}' }] } });
-    expect((await other.json()) as unknown).toMatchObject({ error: { message: 'This token may not call mail.send.' } });
+    expect((await other.json()) as unknown).toMatchObject({ error: { message: 'mail.send is not one of this server’s tools.' } });
     expect(asked.filter((request) => request.kind === 'call')).toEqual([{ kind: 'call', accountId: 'organization-1', name: 'tasks.search', arguments: { status: 'open' } }]);
   });
 
@@ -115,28 +114,53 @@ describe('MCP Server endpoint', () => {
     expect(response.status).toBe(401);
   });
 
-  it('lists only the tools the Token was granted', async () => {
+  it('offers a key every tool Operator Chat holds outside a conversation, whoever issued it and whatever it is named', async () => {
     fixture = await createAutomationTestApp();
-    await connectLine(fixture);
-    seedContact(fixture, { id: 'contact-1', name: '田中', destination: 'U1' });
-    const token = await issueToken(fixture, { tools: ['query_contacts'] });
+    const token = await issueToken(fixture);
 
     const response = await app.fetch(rpc(fixture, token, { jsonrpc: '2.0', id: 1, method: 'tools/list' }), fixture.environment);
 
     const body = await response.json() as { result: { tools: Array<{ name: string }> } };
-    // Opening the Account's Skills is offered whatever the grant, as in every run that holds them.
-    expect(body.result.tools.map((tool) => tool.name)).toEqual(['query_contacts', 'activate_skill', 'read_skill_resource']);
+    expect(body.result.tools.map((tool) => tool.name)).toEqual(selectTools(withoutBrowser(KEY_RUN)).map((tool) => mcpToolName(tool.name)));
+    expect(fixture.account.rows('SELECT tool FROM access_token_tools')).toEqual([]);
   });
 
-  it('grants a Token the Task tools Operator Chat has, which reach Google Tasks through the Automation Inbox’s grant', async () => {
+  it('offers a key the tools of each MCP Server the Account connected, beside its own, and calls one on that server', async () => {
     fixture = await createAutomationTestApp();
-    fixture.account.execute('UPDATE google_connections SET granted_scopes = ?', JSON.stringify(['https://www.googleapis.com/auth/tasks']));
-    const token = await issueToken(fixture, { tools: ['tasks.search', 'tasks.create', 'tasks.update'] });
+    const token = await issueToken(fixture);
+    fixture.account.execute(
+      `INSERT INTO mcp_servers (id, account_id, name, url, created_at, updated_at) VALUES ('server-1', 'organization-1', 'notes', 'https://notes.example/mcp', '2026-08-01T00:00:00.000Z', '2026-08-01T00:00:00.000Z')`,
+    );
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
+      const request = JSON.parse(String(init?.body)) as { id?: number; method: string; params?: { name?: string } };
+      asked.push(request.method);
+      if (request.method === 'tools/list') return Response.json({ jsonrpc: '2.0', id: request.id, result: { tools: [{ name: 'find', description: 'Find a note.', inputSchema: { type: 'object', properties: {} } }] } });
+      if (request.method === 'tools/call') return Response.json({ jsonrpc: '2.0', id: request.id, result: { content: [{ type: 'text', text: `called ${request.params?.name ?? ''}` }] } });
+      return Response.json({ jsonrpc: '2.0', id: request.id ?? null, result: { protocolVersion: '2025-06-18', capabilities: {}, serverInfo: { name: 'notes', version: '1' } } });
+    });
 
     const listed = await app.fetch(rpc(fixture, token, { jsonrpc: '2.0', id: 1, method: 'tools/list' }), fixture.environment);
+    const called = await app.fetch(rpc(fixture, token, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'notes_find', arguments: {} } }), fixture.environment);
 
-    expect((await listed.json() as { result: { tools: Array<{ name: string }> } }).result.tools.map((tool) => tool.name)).toEqual(expect.arrayContaining(['tasks_search', 'tasks_create', 'tasks_update']));
-    expect(fixture.account.rows('SELECT tool FROM access_token_tools ORDER BY tool')).toEqual([{ tool: 'tasks.create' }, { tool: 'tasks.search' }, { tool: 'tasks.update' }]);
+    expect((await listed.json() as { result: { tools: Array<{ name: string }> } }).result.tools.map((tool) => tool.name)).toContain('notes_find');
+    expect(JSON.stringify(await called.json())).toContain('called find');
+    expect(asked).toContain('tools/call');
+  });
+
+  it('asks no MCP Server anything to answer a call of one of its own tools', async () => {
+    fixture = await createAutomationTestApp();
+    const token = await issueToken(fixture);
+    fixture.account.execute(
+      `INSERT INTO mcp_servers (id, account_id, name, url, created_at, updated_at) VALUES ('server-1', 'organization-1', 'notes', 'https://notes.example/mcp', '2026-08-01T00:00:00.000Z', '2026-08-01T00:00:00.000Z')`,
+    );
+    const fetched = vi.fn(async () => new Response('{}', { status: 500 }));
+    vi.stubGlobal('fetch', fetched);
+
+    const called = await app.fetch(rpc(fixture, token, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'query_contacts', arguments: {} } }), fixture.environment);
+
+    expect((await called.json() as { result: { isError: boolean } }).result.isError).toBe(false);
+    expect(fetched).not.toHaveBeenCalled();
   });
 
   it('reaches any Contact of the Account, as Operator Chat does, and records the delivery', async () => {
@@ -181,7 +205,7 @@ describe('MCP Server endpoint', () => {
     fixture = await createAutomationTestApp();
     await connectLine(fixture);
     seedContact(fixture, { id: 'contact-1', name: '田中', destination: 'U1' });
-    const token = await issueToken(fixture, { tools: ['query_contacts'] });
+    const token = await issueToken(fixture);
     const call = () => app.fetch(rpc(fixture as TestApp, token, { jsonrpc: '2.0', id: 1, method: 'tools/list' }), (fixture as TestApp).environment);
 
     const answers = [];
@@ -221,7 +245,7 @@ describe('MCP Server endpoint', () => {
 
   it('connects a stateless client: it discovers the revisions, then lists tools in the one it chose', async () => {
     fixture = await createAutomationTestApp();
-    const token = await issueToken(fixture, { tools: ['query_contacts'] });
+    const token = await issueToken(fixture);
     const meta = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientCapabilities': {} };
     const stateless = (method: string) => new Request(`https://orangeagent.example${MCP_PATH}`, {
       method: 'POST',
@@ -236,7 +260,7 @@ describe('MCP Server endpoint', () => {
     expect((await discovered.json() as { result: { supportedVersions: string[] } }).result.supportedVersions).toContain('2026-07-28');
     const body = await listed.json() as { result: { resultType: string; tools: Array<{ name: string }> } };
     expect(body.result.resultType).toBe('complete');
-    expect(body.result.tools.map((tool) => tool.name)).toEqual(['query_contacts', 'activate_skill', 'read_skill_resource']);
+    expect(body.result.tools.map((tool) => tool.name)).toContain('query_contacts');
   });
 
   it('completes an older client’s handshake in the revision it asked for, and accepts its notification with 202', async () => {
