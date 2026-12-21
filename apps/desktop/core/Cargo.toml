@@ -1,6 +1,6 @@
 [package]
 name = "desk-core"
-version = "0.3.0"
+version = "0.5.0"
 edition = "2021"
 description = "What the desktop app does on the machine: terminals, git, files, search, scripts, the coding agent's process, and the socket to an OrangeAgent Account"
 

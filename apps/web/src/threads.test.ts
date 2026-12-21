@@ -248,10 +248,10 @@ describe('the Operator Chat transport', () => {
   it('continues a conversation as a new one and reads what the chat offers', async () => {
     const transport = createThreadTransport({ accountId: 'org-1', threadId: 'thread-1', surroundings: surroundings().value });
     vi.mocked(api.forkChatThread).mockResolvedValue({ id: 'thread-2', title: '予定（続き）', createdAt: '', updatedAt: '' });
-    vi.mocked(api.chatCapabilities).mockResolvedValue({ models: ['model-a'], efforts: { 'model-a': { levels: ['low', 'high'], default: null } }, drivePicker: true });
+    vi.mocked(api.chatCapabilities).mockResolvedValue({ models: ['model-a'], efforts: { 'model-a': { levels: ['low', 'high'], default: null } }, carries: { levels: ['all', 'fold', 'ledger', 'gist'], default: 'fold' }, drivePicker: true });
 
     expect(await transport.fork('run-1')).toBe('thread-2');
-    expect(await transport.capabilities?.()).toEqual({ models: ['model-a'], efforts: { 'model-a': { levels: ['low', 'high'], default: null } }, drivePicker: true });
+    expect(await transport.capabilities?.()).toEqual({ models: ['model-a'], efforts: { 'model-a': { levels: ['low', 'high'], default: null } }, carries: { levels: ['all', 'fold', 'ledger', 'gist'], default: 'fold' }, drivePicker: true });
     expect(api.forkChatThread).toHaveBeenCalledWith('org-1', 'thread-1', 'run-1');
   });
 

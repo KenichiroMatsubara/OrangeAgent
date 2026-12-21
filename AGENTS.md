@@ -16,6 +16,7 @@
 - `apps/cli`：ターミナルから Account を使う CLI、`orange`。Worker には入らず、Node でそのまま動かします。ルートやツールの名前は持たせず、Account に聞いたものをそのまま呼びます（`apps/cli/README.md`）
 - `apps/local`：メンバーの PC で動く Claude Code の Channel。Worker には入らず、Node でそのまま動かします（`apps/local/README.md`）
 - `apps/desktop`：手元の Mac で動く開発用のアプリ（Tauri）。ターミナル、Git、エディタ、検索、エージェントとの対話を1つのウィンドウにまとめます。Worker には入らず、Cloudflare にも依存しません。OrangeAgent の Account につなぐ「リモート操作」は、使う人がつないだときだけ動き、つながなくてもアプリは変わらず使えます。マシンの上で行うことは Rust の `core` に、画面は `src` に置き、画面は `core` にコマンド名で頼みます。チャットの画面は `packages/t3chat` を使います（`apps/desktop/README.md`）
+- `packages/harness`：エージェントの動かし方の決まりのうち、Worker のエンジンと `apps/desktop` の Claude Code が同じように従うもの（いまは、答えが次の答えに何を残すかを決める尺取 `carry.ts`）。どちらのメッセージの形も知らず、何も読み込みません。それぞれが自分の持つものに当てはめます（`apps/worker/src/carry.ts`、`apps/desktop/src/carry.ts`）。画面（`packages/t3chat`）には入れません
 - `packages/domain`：Worker と管理画面の取り決め。route が返す形はここで一度だけ宣言し、両方から読み込みます
 - `packages/t3chat`：チャット画面。t3code（MIT）から一度だけ取り込んだもので、上流には合わせません。上の書き方のルールは当てはめず、Tailwind、Base UI、Effect atoms、複数単語のファイル名をそのまま使います。t3code と同じく React Compiler を通してビルドします（`packages/t3chat/vite.ts`）。Compiler が値を保つ前提で書かれているので、外すと描画が止まらなくなる箇所があります。LICENSE と NOTICE は消しません。このリポジトリのほかのパッケージ（`@mail/domain` など）は読み込ませません。ツールやモデルの呼び名は、管理画面が起動時に渡します（`apps/web/src/words.ts`）
 - `redirect`：旧 URL（`flarechat.<subdomain>.workers.dev`）に置く転送用の Worker。`npx wrangler deploy -c redirect/wrangler.jsonc` で出します

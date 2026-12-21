@@ -3,6 +3,7 @@
  * (`packages/t3chat`) keeps no words of a product's own; the app hands it these once, before it
  * shows a conversation. The agent is Claude Code, so the tools are Claude Code's.
  */
+import { CARRY_LABELS, isCarryLevel } from '@mail/harness';
 import type { ChatWords } from '@mail/t3chat/words';
 
 import { workspace } from './workspace';
@@ -32,7 +33,7 @@ const TOOLS: Readonly<Record<string, string>> = {
 };
 
 const MODELS: Readonly<Record<string, string>> = { fable: 'Fable', opus: 'Opus', sonnet: 'Sonnet', haiku: 'Haiku' };
-const EFFORTS: Readonly<Record<string, string>> = { low: '低い', medium: 'ふつう', high: '高い', xhigh: 'とても高い', max: '最大' };
+const EFFORTS: Readonly<Record<string, string>> = { low: '低', medium: '中', high: '高', xhigh: '特高', max: '最大' };
 
 /**
  * The models a message may be answered by, by Claude Code's aliases, the strongest at the top. A
@@ -99,6 +100,7 @@ export const words: ChatWords = {
   modelLabel: (model: string): string => MODELS[model] ?? model,
   shortModelLabel: (model: string): string => MODELS[model] ?? model,
   effortLabel: (effort: string): string => EFFORTS[effort] ?? effort,
+  carryLabel: (carry: string) => (isCarryLevel(carry) ? CARRY_LABELS[carry] : null),
   modes: {
     read_only: { label: 'プラン', description: '計画だけを立てます。ファイルは変えず、コマンドも実行しません。' },
     ask: { label: '要承認', description: 'ファイルを変える前とコマンドを実行する前に、毎回確認します。' },

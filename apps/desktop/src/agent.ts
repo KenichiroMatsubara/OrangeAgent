@@ -17,11 +17,13 @@
  * writing, waiting for the person, running subagents or programs — is told to the list of
  * conversations (`activity.ts`).
  */
+import { CARRY_LEVELS, DEFAULT_CARRY, isCarryLevel, type CarryLevel } from '@mail/harness';
 import type { ChatCapabilities, ChatCommand, ChatDecision, ChatSendOptions, ChatTransport } from '@mail/t3chat';
 import { encodeFrame, foldEvent, plainText, runtimeModeOf, toldText, utc, type ChatAttachment, type ChatMode, type DomainEvent, type Projection, type TurnItem } from '@mail/t3chat/wire';
 import { ids } from '@mail/t3chat/wire';
 
 import { activityOf, forget, markEnded, markSeen, report, tasksAfter, type Tasks, type Work } from './activity';
+import { carrySession } from './carry';
 import { askCommands, commandsIn } from './commands';
 import { call, listen, reason } from './host';
 import { fail } from './notice';
@@ -180,6 +182,7 @@ const MODEL_KEY = 'desk:agent:model';
 const MODE_KEY = 'desk:agent:mode2';
 const FORMER_MODE_KEY = 'desk:agent:mode';
 const EFFORT_KEY = 'desk:agent:effort';
+const CARRY_KEY = 'desk:agent:carry';
 
 /** How long an agent started only to list its commands is waited for. */
 const LISTING = 30 * 1000;
@@ -249,6 +252,7 @@ const offered = (model: string | null): string => (model !== null && MODEL_CHOIC
 const capabilities: ChatCapabilities = {
   models: MODEL_CHOICES,
   efforts: Object.fromEntries(MODEL_CHOICES.map((model) => [model, { levels: EFFORT_CHOICES, default: START_EFFORT }])),
+  carries: { levels: CARRY_LEVELS, default: DEFAULT_CARRY },
   drivePicker: false,
 };
 
@@ -455,7 +459,11 @@ const create = (meta: ThreadMeta, loaded: Projection, keptChildren: Children = n
     flush();
     push(runEvent('run.updated', done.run, now()));
     const anchor = meta.anchors[ended.runId];
-    if (anchor) anchor.after = meta.last;
+    if (anchor) {
+      anchor.after = meta.last;
+      // Only an answer that ended by answering is carried; one stopped or failed stays as the agent left it.
+      if (outcome.kind === 'completed') anchor.carry = chosenCarry();
+    }
     const said = [...ended.items.values()].filter((item) => item.type === 'assistant_message').at(-1);
     const settled: Settled = { kind: outcome.kind, text: said?.type === 'assistant_message' ? said.text : '', failure: outcome.kind === 'failed' ? outcome.message : null, costUsd: spent };
     spent = null;
@@ -698,12 +706,43 @@ const create = (meta: ThreadMeta, loaded: Projection, keptChildren: Children = n
     finish({ kind: 'failed', message: event.stderr || `エージェントが途中で終了しました${event.code === null ? '' : `（${event.code}）`}。` });
   };
 
+  /**
+   * Carries the session on (carry.ts) before the agent's process is started again: every answer
+   * that ended since it was last carried keeps only what its level keeps, in a session of the
+   * app's own that the agent then goes on from. The session it was made from stays as it was.
+   * Nothing is carried while the process runs, which holds the conversation itself until then.
+   */
+  const carryOver = async (): Promise<void> => {
+    const from = meta.session;
+    const waiting = Object.values(meta.anchors).filter((anchor) => anchor.after !== null && anchor.carry !== undefined && anchor.carry !== 'all' && anchor.carried !== true);
+    if (from === null || !waiting.length) return;
+    const { text } = await call<{ text: string }>('session.read', { session: from });
+    const to = crypto.randomUUID();
+    const carried = carrySession({ text, from, to, turns: waiting.flatMap((anchor) => (anchor.after !== null && anchor.carry ? [{ before: anchor.before, after: anchor.after, level: anchor.carry }] : [])) });
+    for (const anchor of waiting) anchor.carried = true;
+    if (carried !== null) {
+      await call('session.write', { from, session: to, text: carried.text });
+      meta.session = to;
+      // A place in the session that was left out is the message kept before it.
+      const stand = (id: string | null): string | null => (id !== null && carried.gone.has(id) ? carried.gone.get(id) ?? null : id);
+      for (const anchor of Object.values(meta.anchors)) {
+        anchor.before = stand(anchor.before);
+        anchor.after = stand(anchor.after);
+      }
+      meta.last = stand(meta.last);
+      meta.resumeAt = stand(meta.resumeAt);
+    }
+    save();
+  };
+
   /** The agent's process for the model and effort asked for, started, or started again in the same session, when it is not running so. */
   const ensure = async (model: string, effort: string | null): Promise<void> => {
     if (idleTimer !== null) window.clearTimeout(idleTimer);
     idleTimer = null;
     if (running && (running.model !== model || running.effort !== effort)) await rest();
     if (running) return;
+    // A session that cannot be carried is gone on with as it is.
+    await carryOver().catch(() => undefined);
     startListening();
     const { id } = await call<{ id: number }>('agent.start', {
       cwd: meta.root, program: null, mode: CLI_MODES[meta.mode], model: model === 'default' ? null : model, effort, resume: meta.session, resume_at: meta.resumeAt, fork: meta.fork,
@@ -739,6 +778,17 @@ const create = (meta: ThreadMeta, loaded: Projection, keptChildren: Children = n
   // Each conversation keeps its own model, so choosing one in another conversation neither changes this one nor ends its agent.
   const chosenModel = (): string => offered(meta.model ?? kept<string | null>(MODEL_KEY, null));
   const chosenEffort = (): string => meta.effort ?? kept<string | null>(EFFORT_KEY, null) ?? START_EFFORT;
+  /** The level this conversation's answers are carried at: its own, or the one last chosen anywhere, or the harness's. */
+  const chosenCarry = (): CarryLevel => {
+    const last = kept<string | null>(CARRY_KEY, null);
+    return meta.carry ?? (isCarryLevel(last) ? last : DEFAULT_CARRY);
+  };
+  const chooseCarry = (carry: string): void => {
+    if (!isCarryLevel(carry)) return;
+    meta.carry = carry;
+    keep(CARRY_KEY, carry);
+    save();
+  };
   /** Keeps a model or a level for this conversation, and for the conversations started after it. */
   const choose = (model: string, effort: string | null): void => {
     meta.model = model;
@@ -765,6 +815,7 @@ const create = (meta: ThreadMeta, loaded: Projection, keptChildren: Children = n
     const effort = options.effort ?? chosenEffort();
     meta.model = model;
     meta.effort = effort;
+    if (isCarryLevel(options.carry)) meta.carry = options.carry;
     await ensure(model, effort);
     begin(text, attachments, model, effort);
     try {
@@ -860,7 +911,7 @@ const create = (meta: ThreadMeta, loaded: Projection, keptChildren: Children = n
       const events = forkOf(projection, runId, id, now());
       const anchor = meta.anchors[runId];
       if (events === null || !anchor?.after || meta.session === null) throw new Error('この答えからは、新しい会話で続けられません。');
-      const copy: ThreadMeta = { id, root: meta.root, title: `${meta.title}（続き）`, createdAt: now(), updatedAt: now(), session: meta.session, resumeAt: anchor.after, fork: true, mode: meta.mode, model: chosenModel(), effort: chosenEffort(), anchors: { ...meta.anchors }, last: anchor.after };
+      const copy: ThreadMeta = { id, root: meta.root, title: `${meta.title}（続き）`, createdAt: now(), updatedAt: now(), session: meta.session, resumeAt: anchor.after, fork: true, mode: meta.mode, model: chosenModel(), effort: chosenEffort(), carry: chosenCarry(), anchors: Object.fromEntries(Object.entries(meta.anchors).map(([run, at]) => [run, { ...at }])), last: anchor.after };
       const start = emptyProjection(threadOf({ id, title: copy.title, createdAt: copy.createdAt, updatedAt: copy.updatedAt, mode: copy.mode }));
       await saveThread(copy, events.reduce(foldEvent, start), new Map([...children].map(([child, kept]) => [child, kept.projection])));
       return id;
@@ -872,6 +923,8 @@ const create = (meta: ThreadMeta, loaded: Projection, keptChildren: Children = n
     chooseModel: (model) => choose(model, chosenEffort()),
     chosenEffort,
     chooseEffort: (effort) => choose(chosenModel(), effort),
+    chosenCarry,
+    chooseCarry,
     attachmentUrls: urls,
   };
 

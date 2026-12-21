@@ -1,4 +1,4 @@
-import { EFFORT_LABELS, TOOL_LABELS, isModelEffort, modelLabel, shortModelLabel, toolLabel } from '@mail/domain';
+import { CHAT_CARRY_LABELS, EFFORT_LABELS, TOOL_LABELS, isChatCarry, isModelEffort, modelLabel, shortModelLabel, toolLabel } from '@mail/domain';
 import type { ChatWords } from '@mail/t3chat/words';
 
 /**
@@ -12,4 +12,5 @@ export const words: ChatWords = {
   modelLabel,
   shortModelLabel,
   effortLabel: (effort: string): string => (isModelEffort(effort) ? EFFORT_LABELS[effort] : effort),
+  carryLabel: (carry: string) => (isChatCarry(carry) ? CHAT_CARRY_LABELS[carry] : null),
 };

@@ -768,7 +768,7 @@ const table: { [K in Method]: Row<K> } = {
   },
   chatCapabilities: {
     kind: 'json', route: 'GET /api/organizations/:accountId/chat-capabilities', call: (c) => c.chatCapabilities(A),
-    sends: { method: 'GET', path: '/api/organizations/org-1/chat-capabilities' }, data: { models: ['model-a', 'model-b'], efforts: { 'model-a': { levels: ['low', 'high'], default: null } }, drivePicker: true },
+    sends: { method: 'GET', path: '/api/organizations/org-1/chat-capabilities' }, data: { models: ['model-a', 'model-b'], efforts: { 'model-a': { levels: ['low', 'high'], default: null } }, carries: { levels: ['all', 'fold', 'ledger', 'gist'], default: 'fold' }, drivePicker: true },
   },
   // Null where Google Picker is not configured.
   chatDrivePicker: {

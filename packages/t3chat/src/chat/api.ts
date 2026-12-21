@@ -24,6 +24,19 @@ export interface ChatEfforts {
   readonly default: ChatEffort | null;
 }
 
+/**
+ * How much of an answer's work the answers after it are told (尺取), by the name the agent gives
+ * the level. The chat offers the levels the agent names, the fullest first, and reads each by the
+ * product's words (words.ts); it knows no level of its own, nor what any keeps.
+ */
+export type ChatCarry = string;
+
+/** The levels an agent carries an answer at, the fullest first, and the one a message that names none is carried at. */
+export interface ChatCarries {
+  readonly levels: ReadonlyArray<ChatCarry>;
+  readonly default: ChatCarry;
+}
+
 /** How a person answers a write that waits for approval. */
 export type ChatDecision = 'accept' | 'acceptForSession' | 'acceptAlways' | 'decline' | 'cancel';
 
@@ -50,6 +63,8 @@ export interface ChatSendOptions {
   readonly model?: string;
   /** One of the levels of effort the server says the model takes; left out, the model's own. */
   readonly effort?: ChatEffort;
+  /** One of the levels the server carries an answer at; left out, the server's own. */
+  readonly carry?: ChatCarry;
 }
 
 /** What the chat offers a person besides writing, as the server says. */
@@ -58,6 +73,8 @@ export interface ChatCapabilities {
   readonly models: ReadonlyArray<string>;
   /** The levels of effort each model takes, the lightest first, and the one it thinks at when none is named; a model left out offers no choice of effort. */
   readonly efforts: Readonly<Record<string, ChatEfforts>>;
+  /** The levels an answer may be carried at; left out, where the server carries every answer its own way, no choice is offered. */
+  readonly carries?: ChatCarries;
   /** Whether Google Picker is configured: a Drive file can be attached, and a file saved in a Drive folder the person chooses. */
   readonly drivePicker: boolean;
 }
@@ -113,7 +130,7 @@ export interface ChatTransport {
    * and then the `files` added: the answer it began and every answer after it are taken back.
    * Rejects, in words a person reads, when it was not.
    */
-  rewind(messageId: string, text: string, options?: { readonly model?: string; readonly effort?: ChatEffort; readonly drop?: ReadonlyArray<string>; readonly files?: ReadonlyArray<File> }): Promise<void>;
+  rewind(messageId: string, text: string, options?: { readonly model?: string; readonly effort?: ChatEffort; readonly carry?: ChatCarry; readonly drop?: ReadonlyArray<string>; readonly files?: ReadonlyArray<File> }): Promise<void>;
   /** Continues the conversation from the answer of `runId` as a new conversation, and resolves with its id. */
   fork(runId: string): Promise<string>;
   /**
@@ -143,6 +160,10 @@ export interface ChatTransport {
   chosenEffort?(): ChatEffort | null;
   /** Remembers the level of effort chosen, for the next message and the next screen. */
   chooseEffort?(effort: ChatEffort): void;
+  /** The level this browser last chose for what an answer carries on, or null. */
+  chosenCarry?(): ChatCarry | null;
+  /** Remembers the level chosen, for the next message and the next screen. */
+  chooseCarry?(carry: ChatCarry): void;
   /**
    * Saves a file of the conversation to Drive, in a folder the person chooses each time; there is no
    * default folder. Resolves with where it was saved, or null when the person chose no folder.
@@ -180,7 +201,7 @@ export interface ChatStartModes {
 }
 
 /** What the box a conversation starts from needs: what a conversation's composer offers, and a way to start one. */
-export type ChatStarterSource = Pick<ChatTransport, 'capabilities' | 'chosenModel' | 'chooseModel' | 'chosenEffort' | 'chooseEffort' | 'pickDriveFiles'> & {
+export type ChatStarterSource = Pick<ChatTransport, 'capabilities' | 'chosenModel' | 'chooseModel' | 'chosenEffort' | 'chooseEffort' | 'chosenCarry' | 'chooseCarry' | 'pickDriveFiles'> & {
   /** The approval modes offered and the one a new conversation starts in; until they are read, or where they cannot be, no mode is offered. */
   readonly modes: () => Promise<ChatStartModes>;
   /**

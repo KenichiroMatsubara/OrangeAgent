@@ -60,8 +60,12 @@ export { CONTACT_CSV_COLUMNS, CONTACT_CSV_INSTRUCTIONS, CONTACT_CSV_SAMPLE, Cont
 export type { ContactCsv, ContactCsvColumn, ContactCsvField, ContactCsvProblem, ContactCsvRow } from './roster';
 export {
   CHAT_ATTACHMENT_TYPES,
+  CHAT_CARRIES,
+  CHAT_CARRY_LABELS,
   CHAT_THREAD_FORM,
   CHAT_THREAD_GONE,
+  DEFAULT_CHAT_CARRY,
+  isChatCarry,
   isChatDelivery,
   CHAT_STOPPED_NOTE,
   CONVERSATION_TITLE_LENGTH,
@@ -73,7 +77,7 @@ export {
   unreadableChatAttachmentText,
   unsupportedChatAttachmentText,
 } from './chat';
-export type { ChatAttachmentType } from './chat';
+export type { ChatAttachmentType, ChatCarry } from './chat';
 export {
   SKILL_DESCRIPTION_LIMIT,
   SKILL_INSTRUCTIONS_FILE,

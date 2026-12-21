@@ -1,4 +1,4 @@
-import { CHAT_MODE_LABELS, CHAT_THREAD_FORM, isChatApproval, isChatDelivery, isChatMode, isChatShownType, isModelEffort, type ChatCapabilities, type ChatMode, type ChatDelivery, type ChatDrivePicker, type ChatDriveSave, type ChatDriveSaved, type ChatThread, type ChatStartModes, type ChatThreadApproval, type ChatThreadCreate, type ChatThreadDeleted, type ChatThreadDispatch, type ChatThreadFork, type ChatThreadMessage, type ChatThreadMode, type ChatThreadModes, type ChatThreadQueue, type ChatThreadRename, type ChatThreadSuggestion, type ModelEffort, type ModelEfforts } from '@mail/domain';
+import { CHAT_CARRIES, CHAT_MODE_LABELS, CHAT_THREAD_FORM, DEFAULT_CHAT_CARRY, isChatApproval, isChatCarry, isChatDelivery, isChatMode, isChatShownType, isModelEffort, type ChatCapabilities, type ChatCarry, type ChatMode, type ChatDelivery, type ChatDrivePicker, type ChatDriveSave, type ChatDriveSaved, type ChatThread, type ChatStartModes, type ChatThreadApproval, type ChatThreadCreate, type ChatThreadDeleted, type ChatThreadDispatch, type ChatThreadFork, type ChatThreadMessage, type ChatThreadMode, type ChatThreadModes, type ChatThreadQueue, type ChatThreadRename, type ChatThreadSuggestion, type ModelEffort, type ModelEfforts } from '@mail/domain';
 
 import { aiConnection, requiredAiConnection, withModel, type AiConnection } from '../ai';
 import { modelEfforts } from '../effort';
@@ -68,7 +68,14 @@ interface SentFields {
 /** The level of effort a message names, none when it names none; a value that names no level is refused. */
 const askedEffort = (value: unknown): ModelEffort | undefined => {
   if (value === undefined || value === null || value === '') return undefined;
-  if (!isModelEffort(value)) throw invalid('考える深さを読み取れませんでした。');
+  if (!isModelEffort(value)) throw invalid('Effort を読み取れませんでした。');
+  return value;
+};
+
+/** The level a message's answer is carried at (carry.ts): the one it names, or the product's own; a value that names no level is refused. */
+const askedCarry = (value: unknown): ChatCarry => {
+  if (value === undefined || value === null || value === '') return DEFAULT_CHAT_CARRY;
+  if (!isChatCarry(value)) throw invalid('圧縮のレベルを読み取れませんでした。');
   return value;
 };
 
@@ -142,7 +149,7 @@ export const threadRoutes = (providers: Providers) => {
     };
   };
 
-  const sentMessage = async (request: AccountRequest<unknown>): Promise<ChatThreadMessage & { files: File[] }> => {
+  const sentMessage = async (request: AccountRequest<unknown>): Promise<ChatThreadMessage & { carry: ChatCarry; files: File[] }> => {
     const { field, files } = await sentFields(request);
     const delivery = field(CHAT_THREAD_FORM.delivery);
     const effort = askedEffort(field(CHAT_THREAD_FORM.effort));
@@ -150,6 +157,7 @@ export const threadRoutes = (providers: Providers) => {
       text: field(CHAT_THREAD_FORM.text),
       ...(field(CHAT_THREAD_FORM.model) ? { model: field(CHAT_THREAD_FORM.model) } : {}),
       ...(effort ? { effort } : {}),
+      carry: askedCarry(field(CHAT_THREAD_FORM.carry)),
       ...(isChatDelivery(delivery) ? { delivery } : {}),
       files,
     };
@@ -172,7 +180,7 @@ export const threadRoutes = (providers: Providers) => {
     const object = await threadObject(request);
     const files = await putUploads({ bucket: request.env.RECOVERY_RECEIPTS, accountId: request.accountId, files: uploads });
     const delivery: ChatDelivery = sent.delivery ?? 'steer';
-    const answered = await object.fetch('/dispatch', { method: 'POST', body: JSON.stringify({ request: text, model, ...(sent.effort ? { effort: sent.effort } : {}), by: actorOf(request), files, delivery }) });
+    const answered = await object.fetch('/dispatch', { method: 'POST', body: JSON.stringify({ request: text, model, ...(sent.effort ? { effort: sent.effort } : {}), carry: sent.carry, by: actorOf(request), files, delivery }) });
     if (!answered.ok) {
       await dropUploads(request.env.RECOVERY_RECEIPTS, files);
       throw invalid(await answered.text());
@@ -299,7 +307,7 @@ export const threadRoutes = (providers: Providers) => {
     const object = await threadObject(request);
     const closed = await object.fetch('/close', { method: 'POST' });
     if (!closed.ok && closed.status !== 404) throw invalid(await closed.text());
-    await deleteThread({ database: request.database, bucket: request.env.RECOVERY_RECEIPTS, threadId });
+    await deleteThread({ database: request.database, bucket: request.env.RECOVERY_RECEIPTS, accountId: request.accountId, threadId });
     return { id: threadId, deleted: true };
   }));
 
@@ -320,11 +328,12 @@ export const threadRoutes = (providers: Providers) => {
     const uploads = await readChatUploads(parts);
     const asked = field(CHAT_THREAD_FORM.model).trim() || undefined;
     const effort = askedEffort(field(CHAT_THREAD_FORM.effort) || undefined);
+    const carry = askedCarry(field(CHAT_THREAD_FORM.carry));
     // Refused before anything is kept, as is a model the Connection does not name.
     const { model } = withModel(await requiredAiConnection(request.env, request.accountId, request.database), asked);
     const object = await threadObject(request);
     const files = await putUploads({ bucket: request.env.RECOVERY_RECEIPTS, accountId: request.accountId, files: uploads });
-    const answered = await object.fetch('/rewind', { method: 'POST', body: JSON.stringify({ messageId, request: text, model, ...(effort ? { effort } : {}), by: actorOf(request), ...(drop.length ? { drop } : {}), ...(files.length ? { files } : {}) }) });
+    const answered = await object.fetch('/rewind', { method: 'POST', body: JSON.stringify({ messageId, request: text, model, ...(effort ? { effort } : {}), carry, by: actorOf(request), ...(drop.length ? { drop } : {}), ...(files.length ? { files } : {}) }) });
     if (!answered.ok) {
       await dropUploads(request.env.RECOVERY_RECEIPTS, files);
       throw invalid(await answered.text());
@@ -357,6 +366,7 @@ export const threadRoutes = (providers: Providers) => {
       createdBy: actorOf(request),
       events: fork.events,
       files: fork.files,
+      carried: { bucket: request.env.RECOVERY_RECEIPTS, runs: fork.carried ?? [] },
       timestamp: now(),
     }));
   }));
@@ -367,6 +377,7 @@ export const threadRoutes = (providers: Providers) => {
     return {
       models: connection?.models ?? [],
       efforts: await connectionEfforts(connection),
+      carries: { levels: [...CHAT_CARRIES], default: DEFAULT_CHAT_CARRY },
       drivePicker: pickerConfigured(env),
     };
   }));
