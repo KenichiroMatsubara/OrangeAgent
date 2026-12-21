@@ -847,6 +847,11 @@ const table: { [K in Method]: Row<K> } = {
     kind: 'json', route: 'GET /api/organizations/:accountId/mcp-endpoint', call: (c) => c.mcpEndpoint(A),
     sends: { method: 'GET', path: '/api/organizations/org-1/mcp-endpoint' }, data: { url: 'https://orangeagent.example/api/public/organizations/org-1/mcp' },
   },
+  local: {
+    kind: 'json', route: 'GET /api/organizations/:accountId/local', call: (c) => c.local(A),
+    sends: { method: 'GET', path: '/api/organizations/org-1/local' },
+    data: { email: 'owner@example.com', name: '書斎の Mac', app: 'OrangeDesk 0.3.0', budget: { month: '2026-08', limitUsd: 20, spentUsd: 3.5 } },
+  },
   issueLoginCode: {
     kind: 'json', route: 'POST /api/organizations/:accountId/login-codes', call: (c) => c.issueLoginCode(A),
     sends: { method: 'POST', path: '/api/organizations/org-1/login-codes' }, data: loginCode,

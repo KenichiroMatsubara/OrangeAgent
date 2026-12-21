@@ -659,6 +659,7 @@ const accountReads: ReadonlyArray<readonly [RegExp, (path: string) => unknown]> 
   [/^\/push$/u, () => ({ publicKey: 'BMockPublicKeyOfTheMockedOrangeAgentForItsNotificationsOnly' })],
   [/^\/access-tokens$/u, () => accessTokens],
   [/^\/operator-tokens$/u, () => operatorTokens],
+  [/^\/local$/u, () => ({ email: 'taro@example.com', name: '書斎の Mac', app: 'OrangeDesk 0.3.0', budget: { month: '2026-10', limitUsd: 20, spentUsd: 3.5 } })],
   [/^\/mcp-endpoint$/u, () => ({ url: 'https://orangeagent.example.workers.dev/api/public/organizations/organization-1/mcp' })],
   [/^\/automations$/u, () => automations],
   [/^\/automations\/[^/?]+$/u, (path) => automations.find((entry) => path === `/automations/${entry.id}`) ?? automations[0]],

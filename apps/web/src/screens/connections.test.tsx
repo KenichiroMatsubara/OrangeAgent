@@ -19,6 +19,7 @@ describe('Connections screen', () => {
     vi.mocked(api.accessTokens).mockResolvedValue([]);
     vi.mocked(api.operatorTokens).mockResolvedValue([]);
     vi.mocked(api.mcpEndpoint).mockResolvedValue({ url: 'https://orangeagent.example/api/public/organizations/org-1/mcp' });
+    vi.mocked(api.local).mockResolvedValue(null);
     vi.mocked(api.mcpServers).mockResolvedValue([{ id: 'server-1', name: 'notion', url: 'https://example.com/mcp', revision: null, authentication: 'token', signInError: null, updatedAt: '2026-08-18T09:00:00.000Z' }]);
   });
 
@@ -297,12 +298,25 @@ describe('Connections screen', () => {
     expect(within(section).getByText(/手元の PC はつながっていません。つながるまで、「AI に聞く」は PC のアプリやファイルを使う仕事を頼めません。/u)).toBeTruthy();
   });
 
-  it('says which login\'s computer is connected as the Local Agent', async () => {
+  it('says which computer is connected as the Local Agent, and where the month stands against the limit its owner set there', async () => {
     vi.mocked(api.operatorTokens).mockResolvedValue([{ id: 'operator-1', email: 'owner@example.com', client: null, createdAt: '2026-08-18T09:00:00.000Z', expiresAt: '2026-11-16T09:00:00.000Z', lastUsedAt: null, local: true }]);
+    vi.mocked(api.local).mockResolvedValue({ email: 'owner@example.com', name: '書斎の Mac', app: 'OrangeDesk 0.3.0', budget: { month: '2026-08', limitUsd: 20, spentUsd: 3.5 } });
     renderScreen('connections', connections);
 
     const section = await screen.findByRole('region', { name: 'CLI とアプリからのログイン' });
     expect(within(section).getByText(/まだ使われていません ・ 手元の PC としてつながっています/u)).toBeTruthy();
-    expect(within(section).getByText(/手元の PC がつながっています。/u)).toBeTruthy();
+    expect(within(section).getByText(/手元の PC「書斎の Mac」（OrangeDesk 0\.3\.0、owner@example\.com）がつながっています。/u)).toBeTruthy();
+    expect(within(section).getByText(/今月は \$3\.50 使いました。PC の持ち主が決めた上限は \$20\.00 です（API 換算）。/u)).toBeTruthy();
+  });
+
+  it('says so when the month’s limit is reached, and what a computer that says nothing of itself is', async () => {
+    vi.mocked(api.local).mockResolvedValue({ email: 'owner@example.com', name: '書斎の Mac', app: 'OrangeDesk 0.3.0', budget: { month: '2026-08', limitUsd: 20, spentUsd: 20.4 } });
+    const first = renderScreen('connections', connections);
+    expect(await screen.findByText(/上限 \$20\.00 に達しました/u)).toBeTruthy();
+    first.unmount();
+
+    vi.mocked(api.local).mockResolvedValue({ email: 'owner@example.com', name: null, app: null, budget: null });
+    renderScreen('connections', connections);
+    expect(await screen.findByText(/手元の PC （owner@example\.com）がつながっています。/u)).toBeTruthy();
   });
 });
