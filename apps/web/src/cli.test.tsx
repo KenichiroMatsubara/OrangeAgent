@@ -2,7 +2,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
-import { claudeCodeCommand, exchangeCommand, localAgentCommand, LoginCodeNotice } from './cli';
+import { cliLoginCommand, exchangeCommand, localAgentCommand, LoginCodeNotice } from './cli';
 
 describe('Login Code', () => {
   const issued = {
@@ -25,13 +25,11 @@ describe('Login Code', () => {
     );
   });
 
-  it('registers the MCP Server with Claude Code only when a token came back', () => {
-    const command = claudeCodeCommand(issued);
-
-    expect(command).toContain(exchangeCommand(issued));
-    expect(command).toContain(`sed -nE 's/.*"token":"([^"]+)".*/\\1/p'`);
-    expect(command).toContain('[ -n "$TOKEN" ] && claude mcp add --transport http orangeagent');
-    expect(command).toContain(`${issued.serverUrl} --header "Authorization: Bearer $TOKEN"`);
+  it('signs the orange CLI in with the MCP Server address and the code, so the key is never on a screen', () => {
+    expect(cliLoginCommand(issued)).toBe(`npx orange login ${issued.serverUrl} K7QF-2M9X`);
+    const markup = renderToStaticMarkup(<LoginCodeNotice issued={issued} />);
+    expect(markup).toContain('orange CLI でログインする');
+    expect(markup).toContain('npx orange claude');
   });
 
   it('signs a computer in as the Local Agent with the MCP Server address and the code, which the program exchanges itself', () => {

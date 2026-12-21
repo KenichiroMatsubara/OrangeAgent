@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { ACCESS_TOKEN_RUN, ACCESS_TOKEN_TOOLS, AUTOMATION_TOOLS, OPERATOR_CHAT_RUN, OPERATOR_TOKEN_RUN, TOOLS, automationRun, selectTools, toolLabel, toolNamed, withCode, withLocal, withoutBrowser, withoutMailbox, BROWSER_TOOLS, type ToolNeed, type ToolRun } from './tools';
+import { AUTOMATION_TOOLS, KEY_RUN, OPERATOR_CHAT_RUN, TOOLS, automationRun, selectTools, toolLabel, toolNamed, withCode, withLocal, withoutBrowser, withoutMailbox, BROWSER_TOOLS, type ToolNeed, type ToolRun } from './tools';
 
 const names = (run: ToolRun): string[] => selectTools(run).map((tool) => tool.name);
 
@@ -48,45 +48,41 @@ describe('the one list of tools', () => {
     for (const run of [chat, timed]) expect(names(run)).toEqual(expect.arrayContaining(['drive.search', 'drive.read', ...filing]));
     expect(names(automationRun('read_only'))).toEqual(expect.arrayContaining(['drive.search', 'drive.read']));
     expect(names(automationRun('read_only'))).not.toEqual(expect.arrayContaining(['drive.move']));
-    expect(ACCESS_TOKEN_TOOLS.map((tool) => tool.name)).toEqual(expect.arrayContaining(['drive.search', 'drive.read', ...filing]));
   });
 
   it('reads Meet transcripts in any run that holds the Google grant and transcribes a meeting in any that may write', () => {
     for (const run of [chat, timed]) expect(names(run)).toEqual(expect.arrayContaining(['meet.search', 'meet.read', 'meet.transcribe']));
     expect(names(automationRun('read_only'))).toEqual(expect.arrayContaining(['meet.search', 'meet.read']));
     expect(names(automationRun('read_only'))).not.toContain('meet.transcribe');
-    expect(ACCESS_TOKEN_TOOLS.map((tool) => tool.name)).toEqual(expect.arrayContaining(['meet.search', 'meet.read', 'meet.transcribe']));
   });
 
   it('lets every run read the Account’s Skills whatever its grant', () => {
     for (const run of [chat, timed]) expect(names(run)).toEqual(expect.arrayContaining(['activate_skill', 'read_skill_resource']));
     expect(names({ ...timed, grant: [] })).toEqual(UNGRANTED);
-    expect(names({ ...ACCESS_TOKEN_RUN, grant: [] })).toEqual(['activate_skill', 'read_skill_resource']);
   });
 
-  it('lets every run that thinks in OrangeAgent issue a Run Token whatever its grant, and neither an outside agent nor the person’s CLI', () => {
+  it('lets every run that thinks in OrangeAgent issue a Run Token whatever its grant, and no key', () => {
     for (const run of [chat, timed, automationRun('read_only'), automationRun('approval')]) expect(names(run)).toContain('run.token');
     expect(names({ ...timed, grant: [] })).toContain('run.token');
     expect(AUTOMATION_TOOLS.map((tool) => tool.name)).not.toContain('run.token');
-    expect(names(OPERATOR_TOKEN_RUN)).not.toContain('run.token');
-    expect(ACCESS_TOKEN_TOOLS.map((tool) => tool.name)).not.toContain('run.token');
+    expect(names(KEY_RUN)).not.toContain('run.token');
   });
 
-  it('lets a run a person is at or an outside agent keep and recall memories, and an Automation only recall them', () => {
-    for (const run of [chat, OPERATOR_TOKEN_RUN, withoutMailbox(chat)]) expect(names(run)).toEqual(expect.arrayContaining(['memory.search', 'memory.add']));
+  it('lets a run a person is at, in Operator Chat or with a key, keep and recall memories, and an Automation only recall them', () => {
+    for (const run of [chat, KEY_RUN, withoutMailbox(chat)]) expect(names(run)).toEqual(expect.arrayContaining(['memory.search', 'memory.add']));
     for (const executionMode of ['read_only', 'approval', 'unattended'] as const) {
       expect(names(automationRun(executionMode))).toContain('memory.search');
       expect(names(automationRun(executionMode))).not.toContain('memory.add');
     }
     expect(AUTOMATION_TOOLS.map((tool) => tool.name)).toContain('memory.search');
     expect(names({ ...timed, grant: [] })).not.toContain('memory.search');
-    expect(ACCESS_TOKEN_TOOLS.map((tool) => tool.name)).toEqual(expect.arrayContaining(['memory.search', 'memory.add']));
     expect(names({ ...chat, executionMode: 'read_only' })).toContain('memory.search');
   });
 
-  it('offers an Access Token whatever the person’s own CLI is offered, so a tool added for Operator Chat reaches it too', () => {
-    expect(ACCESS_TOKEN_TOOLS.map((tool) => tool.name)).toEqual(names(OPERATOR_TOKEN_RUN).filter((name) => toolNamed(name)?.ungranted !== true));
-    expect(ACCESS_TOKEN_TOOLS.map((tool) => tool.name)).toEqual(expect.arrayContaining([
+  it('offers every key whatever Operator Chat is offered but what only a run thinking in OrangeAgent is lent, so a tool added for Operator Chat reaches it too', () => {
+    const lent: string[] = selectTools(chat).filter((tool) => tool.needs.includes('run_token') || tool.needs.includes('generated_files')).map((tool) => tool.name);
+    expect(names(KEY_RUN)).toEqual(names(chat).filter((name) => !lent.includes(name)));
+    expect(names(KEY_RUN)).toEqual(expect.arrayContaining([
       'query_contacts', 'channel.send', 'mail.search', 'mail.send', 'calendar.search', 'drive.read', 'tasks.create', 'skill.write', 'memory.add', 'web.search',
     ]));
   });
@@ -102,8 +98,7 @@ describe('the one list of tools', () => {
     expect(names(timed)).toContain('web.search');
     expect(names({ ...timed, grant: ['tasks.search'] })).not.toContain('web.search');
     expect(names({ ...timed, grant: ['web.search'] })).toEqual(['activate_skill', 'read_skill_resource', 'web.search', 'run.token', 'agent.run']);
-    expect(ACCESS_TOKEN_TOOLS.map((tool) => tool.name)).toContain('web.search');
-    expect(names(OPERATOR_TOKEN_RUN)).toContain('web.search');
+    expect(names(KEY_RUN)).toContain('web.search');
   });
 
   it('operates a browser in every unattended run, chat, Automation, or a key alike, unless the Account turned it off', () => {
@@ -118,33 +113,30 @@ describe('the one list of tools', () => {
     expect(browserIn(withoutBrowser(chat))).toEqual([]);
     expect(browserIn(withoutBrowser(timed))).toEqual([]);
     expect(browserIn({ ...timed, grant: ['browser.open', 'browser.read'] })).toEqual(['browser.open', 'browser.read']);
-    // An outside agent and the person's own CLI operate the Account's browser too, kept open between their calls.
-    expect(ACCESS_TOKEN_TOOLS.map((tool) => tool.name).filter((name) => name.startsWith('browser.'))).toEqual(BROWSER_TOOLS);
-    expect(browserIn(OPERATOR_TOKEN_RUN)).toEqual(BROWSER_TOOLS);
-    expect(browserIn(withoutBrowser(OPERATOR_TOKEN_RUN))).toEqual([]);
+    // A key operates the Account's browser too, kept open between its calls.
+    expect(browserIn(KEY_RUN)).toEqual(BROWSER_TOOLS);
+    expect(browserIn(withoutBrowser(KEY_RUN))).toEqual([]);
     expect(TOOLS.filter((tool) => tool.acts).every((tool) => !tool.writes)).toBe(true);
   });
 
   it('hands the person a file, saves one to Drive, makes a PDF of it, or puts it into a Skill, only in a conversation that holds its files', () => {
     const own = (name: string): boolean => name === 'file.hand' || name === 'drive.save_file' || name === 'drive.make_pdf' || name === 'skill.save_file';
     expect(names(chat)).toEqual(expect.arrayContaining(['file.hand', 'drive.save_file', 'drive.make_pdf', 'skill.save_file']));
-    expect(names(OPERATOR_TOKEN_RUN).filter(own)).toEqual([]);
+    expect(names(KEY_RUN).filter(own)).toEqual([]);
     expect(AUTOMATION_TOOLS.map((tool) => tool.name).filter(own)).toEqual([]);
-    expect(ACCESS_TOKEN_TOOLS.map((tool) => tool.name).filter(own)).toEqual([]);
   });
 
-  it('changes the Account’s Skills from every run, an Automation or an Access Token only when granted', () => {
+  it('changes the Account’s Skills from every run, an Automation only when granted', () => {
     const writes = ['skill.write', 'skill.delete_file'];
     expect(names(chat)).toEqual(expect.arrayContaining(writes));
-    expect(names(OPERATOR_TOKEN_RUN)).toEqual(expect.arrayContaining(writes));
+    expect(names(KEY_RUN)).toEqual(expect.arrayContaining(writes));
     expect(AUTOMATION_TOOLS.map((tool) => tool.name)).toEqual(expect.arrayContaining(writes));
     expect(names({ ...timed, grant: [] })).toEqual(UNGRANTED);
     expect(names(automationRun('read_only'))).not.toContain('skill.write');
-    expect(ACCESS_TOKEN_TOOLS.map((tool) => tool.name)).toEqual(expect.arrayContaining(writes));
   });
 
   it('offers a run of an Account with no mailbox no mail, calendar, Drive, Meet, or Task tool, and everything else it would have', () => {
-    for (const run of [chat, automationRun('unattended'), OPERATOR_TOKEN_RUN]) {
+    for (const run of [chat, automationRun('unattended'), KEY_RUN]) {
       const without = names(withoutMailbox(run));
       expect(without.filter((name) => /^(mail|calendar|drive|meet|tasks)\./u.test(name))).toEqual([]);
       expect(without).toEqual(expect.arrayContaining(['query_contacts', 'channel.send', 'activate_skill']));
@@ -166,24 +158,24 @@ describe('the environment OrangeAgent lends every model', () => {
     expect(names(withCode(chat))).toContain('code.run');
     expect(names(timed)).not.toContain('code.run');
     expect(AUTOMATION_TOOLS.map((tool) => tool.name)).not.toContain('code.run');
-    expect(ACCESS_TOKEN_TOOLS.map((tool) => tool.name)).not.toContain('code.run');
     expect(withCode(lent)).toEqual(lent);
   });
 });
 
 describe('the Local Agent', () => {
-  it('is asked only by an Operator Chat answer whose Account has a computer connected, and by no Automation or key', () => {
+  it('is asked only by a run a person is at whose Account has a computer connected, and by no Automation', () => {
     expect(names(chat)).not.toContain('local.ask');
     expect(names(withLocal(chat))).toContain('local.ask');
     expect(withLocal(withLocal(chat))).toEqual(withLocal(chat));
     // It works on a member's computer the moment it is asked, so a person is asked first and a read-only conversation is not offered it.
     expect(toolNamed('local.ask')).toMatchObject({ acts: true, writes: false });
     expect(names({ ...withLocal(chat), executionMode: 'read_only' })).not.toContain('local.ask');
-    // No run but the chat's is ever handed one, so no grant can name it.
+    // No Automation is ever handed one, so no grant can name it.
     expect(names(timed)).not.toContain('local.ask');
     expect(AUTOMATION_TOOLS.map((tool) => tool.name)).not.toContain('local.ask');
-    expect(ACCESS_TOKEN_TOOLS.map((tool) => tool.name)).not.toContain('local.ask');
-    expect(names(OPERATOR_TOKEN_RUN)).not.toContain('local.ask');
+    // A key is a person's, so it asks the computer as that person's conversation does.
+    expect(names(KEY_RUN)).not.toContain('local.ask');
+    expect(names(withLocal(KEY_RUN))).toContain('local.ask');
   });
 });
 

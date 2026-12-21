@@ -2,7 +2,7 @@
  * The one list of tools the product implements itself: one tool for each
  * capability, described once and performed by one handler.
  *
- * Operator Chat, every Automation, and an Access Token all select from this
+ * Operator Chat, every Automation, and every key all select from this
  * list. What a run may call follows from what the run is — its
  * Execution Mode, its Tool Grant, and what it holds — never from which
  * entrance started it, so a tool added here reaches every run that can use
@@ -89,8 +89,9 @@ export type ToolWrites = 'planned' | 'performed';
  * the Account saved a sign-in for, once the Account turned it on, or an
  * environment of OrangeAgent's own to run code in, which every run that thinks
  * in OrangeAgent holds when its Worker binds one (ADR 0203), or the Account's
- * Local Agent, a member's own Claude Code on their own computer, which only an
- * Operator Chat answer holds, and only while that computer is connected.
+ * Local Agent, a member's own Claude Code on their own computer, which a run a
+ * person is at holds, an Operator Chat answer or a key's, and only while that
+ * computer is connected.
  */
 export type ToolNeed = 'google' | 'skills' | 'memory' | 'generated_files' | 'web' | 'run_token' | 'browser' | 'code' | 'local';
 
@@ -180,7 +181,7 @@ export const TOOLS: readonly Tool[] = [
   // A subagent reaches only what the run that starts it reaches, and plans every write, so it grants no reach; only a run that thinks in OrangeAgent starts one.
   { ...read('agent.run', ['run_token']), ungranted: true },
   // The Local Agent works on a member's own computer with that member's own reach there, the moment it is asked, so
-  // only a conversation a person is at asks it: no Automation and no key outside OrangeAgent holds it.
+  // only a run a person is at asks it, in Operator Chat or with a key: no Automation holds it.
   { ...read('local.ask', ['local']), acts: true },
   // A Task is kept in Google Tasks and reaches nobody: telling its assignee is a send of its own.
   write('tasks.create', false, { performedNeeds: 'google' }),
@@ -239,7 +240,7 @@ export interface ToolRun {
   executionMode: 'read_only' | 'approval' | 'unattended';
   writes: ToolWrites;
   holds: readonly ToolNeed[];
-  /** The names a Tool Grant allows; absent for a run that holds the Account's whole set. */
+  /** The names an Automation's Tool Grant allows; absent for a run that holds the Account's whole set. */
   grant?: readonly string[];
 }
 
@@ -282,25 +283,17 @@ export const automationRun = (executionMode: ToolRun['executionMode']): Omit<Too
 export const AUTOMATION_TOOLS: readonly Tool[] = grantable(automationRun('unattended'));
 
 /**
- * What a run outside OrangeAgent is when it reaches the MCP Server, an outside
- * agent's Access Token or the person's own CLI with an Operator Token: Operator
- * Chat without what only a run thinking in OrangeAgent can be lent. The files
- * Claude writes in a conversation and a Run Token to answer belong to a run
- * OrangeAgent itself drives; an outside caller writes its own files and thinks
- * where it runs. It holds the Automation Inbox's Google grant, the Skills, the
- * Memory, the web, and the Account's browser, kept open between its calls, as
- * Operator Chat does, so a tool added there reaches it too.
+ * What a key's run is when it reaches the MCP Server, whichever kind of key it
+ * is (`credential.ts`): Operator Chat without what only a run thinking in
+ * OrangeAgent can be lent. The files Claude writes in a conversation and a Run
+ * Token to answer belong to a run OrangeAgent itself drives; a caller outside
+ * it writes its own files and thinks where it runs. It holds the Automation
+ * Inbox's Google grant, the Skills, the Memory, the web, and the Account's
+ * browser, kept open between its calls, as Operator Chat does, so a tool added
+ * there reaches it too. No key is narrowed by a Tool Grant: a key is the
+ * person it acts as, and reaches what that person reaches.
  */
-const OUTSIDE_RUN: Omit<ToolRun, 'grant'> = { ...OPERATOR_CHAT_RUN, holds: OPERATOR_CHAT_RUN.holds.filter((need) => need !== 'run_token' && need !== 'generated_files') };
-
-/**
- * What an outside agent's Access Token is: a run outside OrangeAgent, narrowed
- * by its Tool Grant and by the one Contact List it may reach.
- */
-export const ACCESS_TOKEN_RUN: Omit<ToolRun, 'grant'> = OUTSIDE_RUN;
-
-/** What the person's own CLI is when it presents an Operator Token: a run outside OrangeAgent with no grant, since it holds the Account's whole set. */
-export const OPERATOR_TOKEN_RUN: Omit<ToolRun, 'grant'> = OUTSIDE_RUN;
+export const KEY_RUN: Omit<ToolRun, 'grant'> = { ...OPERATOR_CHAT_RUN, holds: OPERATOR_CHAT_RUN.holds.filter((need) => need !== 'run_token' && need !== 'generated_files') };
 
 /**
  * A run of an Account whose mailbox is not connected: it holds no Google grant,
@@ -326,8 +319,8 @@ export const withCode = <Run extends Pick<ToolRun, 'holds'>>(run: Run): Run =>
   (run.holds.includes('code') ? run : { ...run, holds: [...run.holds, 'code'] });
 
 /**
- * An Operator Chat answer of an Account whose Local Agent is connected as the
- * answer starts: it is offered `local.ask`.
+ * A run a person is at, an Operator Chat answer or a key's, of an Account
+ * whose Local Agent is connected as it starts: it is offered `local.ask`.
  */
 export const withLocal = <Run extends Pick<ToolRun, 'holds'>>(run: Run): Run =>
   (run.holds.includes('local') ? run : { ...run, holds: [...run.holds, 'local'] });
@@ -335,14 +328,11 @@ export const withLocal = <Run extends Pick<ToolRun, 'holds'>>(run: Run): Run =>
 /** The product's tools that operate a browser. */
 export const BROWSER_TOOLS: readonly ToolName[] = TOOLS.filter((tool) => tool.needs.includes('browser')).map((tool) => tool.name);
 
-/** What an Access Token can be granted. */
-export const ACCESS_TOKEN_TOOLS: readonly Tool[] = grantable(ACCESS_TOKEN_RUN);
-
 export const toolNamed = (name: string): Tool | undefined => TOOLS.find((tool) => tool.name === name);
 
 /**
  * What each tool does, in the words every screen names it by: the tools an
- * Automation or an Access Token may be granted, and a tool Operator Chat
+ * Automation may be granted, and a tool Operator Chat
  * waits for approval to call. A name this table does not know is an MCP
  * Server's tool, named `<server>.<tool>`.
  */

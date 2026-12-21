@@ -64,6 +64,7 @@ import type {
   McpServerTool,
   McpServerToolResult,
   McpEndpoint,
+  LocalComputer,
   OperatorToken,
   PushDevice,
   PushDeviceState,
@@ -388,6 +389,8 @@ export const api = {
   revokeAccessToken: (accountId: string, id: string): Promise<{ id: string }> => remove(account(accountId, `/access-tokens/${segment(id)}`)),
   operatorTokens: (accountId: string): Promise<OperatorToken[]> => request(account(accountId, '/operator-tokens')),
   mcpEndpoint: (accountId: string): Promise<McpEndpoint> => request(account(accountId, '/mcp-endpoint')),
+  /** The member's computer connected as the Account's Local Agent, or null when none is. */
+  local: (accountId: string): Promise<LocalComputer | null> => request(account(accountId, '/local')),
   issueLoginCode: (accountId: string): Promise<IssuedLoginCode> => post(account(accountId, '/login-codes')),
   revokeOperatorToken: (accountId: string, id: string): Promise<{ id: string }> => remove(account(accountId, `/operator-tokens/${segment(id)}`)),
   automations: (accountId: string): Promise<Automation[]> => request(account(accountId, '/automations')),

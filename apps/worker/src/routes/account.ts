@@ -4,6 +4,7 @@ import { databaseUnavailable, invalid, notFound } from '../refusal';
 import { accountKeyFor } from '../keys';
 import { activeAccountDatabase, createRequestContext } from './request-context';
 import { accountDatabase, type AccountDatabase } from '../storage/database';
+import type { Credential } from '../credential';
 import type { AccountRow, Bindings, SessionRow } from '../types';
 
 export type RouteContext = Context<{ Bindings: Bindings }>;
@@ -16,7 +17,10 @@ export type RouteContext = Context<{ Bindings: Bindings }>;
  */
 export interface AccountRequest<Body> {
   env: Bindings;
+  /** The person the request acts as, whether a browser's session or a key admitted it. */
   session: SessionRow;
+  /** The key the request presented, or null when a browser's session admitted it. */
+  credential: Credential | null;
   account: AccountRow;
   accountId: string;
   /** The raw Account D1, for modules that open their own Drizzle handle. */
@@ -71,9 +75,12 @@ const memoised = <T>(compute: () => Promise<T>): (() => Promise<T>) => {
 };
 
 /**
- * Declares a route handler against an Account. The session is resolved, the
- * access and the Account's state are checked, and the Account database
- * must be reachable, all before the handler sees the request.
+ * Declares a route handler against an Account. Who asks is resolved, from the
+ * browser's session or from a key of the Account in the Authorization header
+ * (`credential.ts`), the access and the Account's state are checked, and the
+ * Account database must be reachable, all before the handler sees the
+ * request. Every route declared this way is reached by a key exactly as a
+ * signed-in browser reaches it.
  */
 export const accountRoute = <Body = Record<string, never>, T = unknown>(
   handler: (request: AccountRequest<Body>) => Promise<RouteResult<T>>,
@@ -94,6 +101,7 @@ export const accountRoute = <Body = Record<string, never>, T = unknown>(
     const request: AccountRequest<Body> = {
       env: context.env,
       session: access.session,
+      credential: access.credential,
       account: access.account,
       accountId: access.account.id,
       database: access.database,

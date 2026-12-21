@@ -115,12 +115,6 @@ export const operatorTokenStands = async (input: { db: AccountDatabase; tokenId:
   return Boolean(row);
 };
 
-/** Records when a Token was last used. */
-export const recordOperatorTokenUse = async (input: { db: AccountDatabase; tokenId: string; at: Date }): Promise<void> => {
-  const timestamp = input.at.toISOString();
-  await input.db.update(operatorTokens).set({ lastUsedAt: timestamp, updatedAt: timestamp }).where(eq(operatorTokens.id, input.tokenId)).run();
-};
-
 /** Whether the Identity is still an active person of the Account, which every Operator Token is only as good as. */
 export const isActiveIdentity = async (input: { control: D1Database; accountId: string; identityId: string }): Promise<boolean> => {
   const row = await controlDatabase(input.control).select({ state: accountIdentities.state }).from(accountIdentities).where(and(

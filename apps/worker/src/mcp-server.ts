@@ -1,20 +1,16 @@
 /**
  * OrangeAgent as an MCP Server.
  *
- * The third entrance to the engine, beside Operator Chat and the Trigger. An
- * outside agent presents an Access Token carrying one Tool Grant and one bound
- * Contact List, so no authorization concept is invented for it; the person's
- * own CLI or app presents an Operator Token and holds what Operator Chat holds. Either way
- * the tools it is offered are selected from the product's one list as every
- * run's are.
+ * The third entrance to the engine, beside Operator Chat and the Trigger. A
+ * caller presents a key of the Account (`credential.ts`) and holds what
+ * Operator Chat holds, whichever kind of key it is: the tools it is offered
+ * are selected from the product's one list as every run's are, with the tools
+ * of each MCP Server the Account connected beside them.
  */
-
-import { ACCESS_TOKEN_TOOLS, ACCESS_TOKEN_RUN, type ToolName, type ToolRun } from '@mail/domain';
 
 import { decodeText, toBase64 } from './encoding';
 import { FileAnswer, type ToolHandlers, type TurnFile } from './turns';
 import type { RunCallTool } from './rendezvous';
-import { describedTools } from './tools';
 
 /**
  * The revisions this server speaks, newest first: the stateless one, which a
@@ -81,15 +77,6 @@ export interface JsonRpcResponse {
   error?: { code: number; message: string; data?: unknown };
 }
 
-/** Denies by default: only names that are both granted and an Access Token's to call, in the list's order. */
-export const grantedServerTools = (grant: readonly string[]): ToolName[] => {
-  const named = new Set(grant);
-  return ACCESS_TOKEN_TOOLS.flatMap((tool) => named.has(tool.name) ? [tool.name] : []);
-};
-
-/** What an Access Token's run is: a run outside OrangeAgent, narrowed by its Tool Grant. */
-export const accessTokenRun = (grant: readonly string[]): ToolRun => ({ ...ACCESS_TOKEN_RUN, grant: grantedServerTools(grant) });
-
 /**
  * The name a tool is listed and called by on this server: its name with each
  * dot made an underscore, as clients such as Claude show it anyway, so what
@@ -122,11 +109,16 @@ const refusal = (result: unknown): string | null => {
 export const handleMcpServerRequest = async (input: {
   request: JsonRpcRequest;
   /**
-   * What the caller's run is: an Access Token's, narrowed by its grant, or an
-   * Operator Token's; or, for a Run Token, the tools of the run that issued
-   * it, as that run offers them.
+   * The tools the caller is offered: a key's, as its run resolves them, or,
+   * for a Run Token, those of the run that issued it.
    */
-  run: ToolRun | { tools: readonly RunCallTool[] };
+  tools: readonly RunCallTool[];
+  /**
+   * Whether tools are listed by the names a Skill's scripts are written with,
+   * dots and all, as a program a run handed a Run Token calls them; a client
+   * outside sees each dot as an underscore, as it shows them anyway.
+   */
+  dotted?: boolean;
   prompts: readonly McpServerPrompt[];
   /** The handlers the caller's run calls, already bounded as that run is. */
   handlers: ToolHandlers;
@@ -148,9 +140,8 @@ export const handleMcpServerRequest = async (input: {
       : result,
   });
   const fail = (code: number, message: string): JsonRpcResponse => ({ jsonrpc: '2.0', id, error: { code, message } });
-  const tools: readonly RunCallTool[] = 'tools' in input.run ? input.run.tools : describedTools(input.run);
-  // A program a run handed a Run Token calls tools by the names its Skill's scripts are written with; an outside client sees them as it shows them.
-  const listedName = 'tools' in input.run ? (name: string): string => name : mcpToolName;
+  const tools = input.tools;
+  const listedName = input.dotted ? (name: string): string => name : mcpToolName;
   // Read only when a client opens or discovers the server, since it lists the Account's Skills.
   const instructed = async (): Promise<{ instructions?: string }> => input.instructions ? { instructions: await input.instructions(tools.map(({ name }) => listedName(name))) } : {};
 
@@ -190,7 +181,7 @@ export const handleMcpServerRequest = async (input: {
       const name = typeof input.request.params?.name === 'string' ? input.request.params.name : '';
       const tool = tools.find((candidate) => candidate.name === name) ?? tools.find((candidate) => mcpToolName(candidate.name) === name);
       const handler = tool ? input.handlers[tool.name] : undefined;
-      if (!handler) return fail(-32602, `This token may not call ${name}.`);
+      if (!handler) return fail(-32602, `${name} is not one of this server’s tools.`);
       const arguments_ = (input.request.params?.arguments ?? {}) as Record<string, unknown>;
       try {
         const result = await handler(arguments_);

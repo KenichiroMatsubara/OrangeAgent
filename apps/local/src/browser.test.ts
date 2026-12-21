@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { loginsUrl, playwrightArguments, takeLogins, writeState } from './browser.ts';
+import { browserOptions, loginsUrl, takeLogins, writeState } from './browser.ts';
 
 const LOCAL = 'wss://orangeagent.example.workers.dev/api/public/organizations/organization-1/local';
 const CONFIG = { url: LOCAL, token: 'operator-token', expiresAt: '2027-03-02T00:00:00.000Z' };
@@ -37,14 +37,17 @@ describe("this computer's browser, signed in as the Account's is", () => {
     await expect(takeLogins({ config: CONFIG, fetch: async () => Response.json({ data: [] }) })).rejects.toThrow('without the browser');
   });
 
-  it('keeps the sign-ins in a file only its owner reads, and starts Playwright with them in a profile kept in memory', async () => {
+  it('keeps the sign-ins in a file only its owner reads', async () => {
     const path = join(await mkdtemp(join(tmpdir(), 'orangeagent-browser-')), 'nested', 'state.json');
 
     await writeState(path, STATE);
 
     expect(JSON.parse(await readFile(path, 'utf8'))).toEqual(STATE);
     expect((await stat(path)).mode & 0o777).toBe(0o600);
-    expect(playwrightArguments(path, ['--headless'])).toEqual(['--isolated', '--storage-state', path, '--headless']);
-    expect(playwrightArguments(null, [])).toEqual(['--isolated']);
+  });
+
+  it('runs without a window when asked, and names back the options it does not know', () => {
+    expect(browserOptions(['--headless'])).toEqual({ headless: true, unknown: [] });
+    expect(browserOptions(['--caps', 'vision'])).toEqual({ headless: false, unknown: ['--caps', 'vision'] });
   });
 });
