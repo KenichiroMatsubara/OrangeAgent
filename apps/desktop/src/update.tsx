@@ -14,12 +14,7 @@ import { fail } from './notice';
 import { askConfirm } from './overlay';
 import { createStore, useStore } from './store';
 import { terminals } from './terminals';
-
-interface Update {
-  readonly running: string;
-  /** The version of the build on disk, when it is not the one running. */
-  readonly newer: string | null;
-}
+import { type Update, updateLabel, whatEnds } from './version';
 
 /** How often the build on disk is looked at while the window stays in front. */
 const EVERY = 60 * 1000;
@@ -29,21 +24,6 @@ const update = createStore<Update | null>(null);
 const look = async (): Promise<void> => {
   const read = await askWindow<Update>('app_update');
   if (read !== null) update.set((current) => (current?.newer === read.newer && current?.running === read.running ? current : read));
-};
-
-/** What the button says it will do, naming both builds. */
-export const updateLabel = (found: Update): string =>
-  found.newer === found.running
-    ? `新しいビルド（${found.newer}）が入りました。押すと再起動して切り替えます`
-    : `OrangeDesk ${found.newer ?? ''} が入りました（いまは ${found.running}）。押すと再起動して切り替えます`;
-
-/** What ends when the app restarts, in words, or null when nothing is running. */
-export const whatEnds = (answering: number, running: number): string | null => {
-  const parts = [
-    answering > 0 ? `答えを書いている会話 ${answering} 件` : null,
-    running > 0 ? `動いているターミナル ${running} 個` : null,
-  ].filter((part): part is string => part !== null);
-  return parts.length === 0 ? null : `${parts.join('と')}は、ここで止まります。会話はそのまま残ります。`;
 };
 
 const restart = async (): Promise<void> => {
