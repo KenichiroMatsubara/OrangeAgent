@@ -3,7 +3,7 @@
  * commit to go to, one file's commits to show, and the last thing done to a branch that can
  * still be put back.
  */
-import { createStore, type Store } from './store';
+import { createProjectStore, type ProjectStore } from './project';
 import { openHistory } from './tabs';
 
 export interface Asked {
@@ -15,7 +15,7 @@ export interface Asked {
   readonly turn: number;
 }
 
-export const asked: Store<Asked> = createStore<Asked>({ hash: null, path: null, turn: 0 });
+export const asked: ProjectStore<Asked> = createProjectStore<Asked>({ hash: null, path: null, turn: 0 });
 
 /** Opens the history at a commit. */
 export const showCommit = (hash: string): void => {
@@ -31,7 +31,6 @@ export const showFileHistory = (path: string): void => {
 
 /** Something done to a branch that can be put back for as long as the branch stays where it left it. */
 export interface Undoable {
-  readonly root: string;
   /** What was done, in a word, as the screen names it. */
   readonly name: string;
   readonly branch: string;
@@ -44,4 +43,4 @@ export interface Undoable {
   readonly snapshot: string | null;
 }
 
-export const undoable: Store<Undoable | null> = createStore<Undoable | null>(null);
+export const undoable: ProjectStore<Undoable | null> = createProjectStore<Undoable | null>(null);

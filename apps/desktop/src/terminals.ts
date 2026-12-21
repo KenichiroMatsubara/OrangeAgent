@@ -2,7 +2,8 @@
  * The terminals. Each is a shell the core runs on a pseudo-terminal and a screen (xterm.js) that
  * stays alive whether or not it is shown, so a terminal out of sight keeps its output and its
  * place. The list says, for each, whether it is running and whether it wrote since it was last
- * looked at, which is how many are kept an eye on at once.
+ * looked at, which is how many are kept an eye on at once. Each belongs to the project it was
+ * started in and goes on while another project is in front.
  */
 import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';
@@ -10,10 +11,13 @@ import { Terminal, type ITheme } from '@xterm/xterm';
 
 import { call, listen, openExternal } from './host';
 import { fail } from './notice';
+import { front } from './project';
 import { createStore, type Store } from './store';
 
 export interface Session {
   readonly id: number;
+  /** The project it belongs to. */
+  readonly root: string;
   /** The name shown: the command it was started for, or what the shell names itself. */
   readonly title: string;
   /** Whether the name was given by the app and is kept whatever the shell says. */
@@ -29,7 +33,8 @@ export interface Session {
 
 interface Terminals {
   readonly sessions: ReadonlyArray<Session>;
-  readonly active: number | null;
+  /** The terminal shown in each project, by the project's folder. */
+  readonly active: Readonly<Record<string, number>>;
 }
 
 interface Screen {
@@ -42,7 +47,7 @@ interface Screen {
   start: () => void;
 }
 
-export const terminals: Store<Terminals> = createStore<Terminals>({ sessions: [], active: null });
+export const terminals: Store<Terminals> = createStore<Terminals>({ sessions: [], active: {} });
 
 const screens = new Map<number, Screen>();
 const byPty = new Map<number, number>();
@@ -78,9 +83,16 @@ const theme = (): ITheme => ({
 const update = (id: number, change: Partial<Session>): void =>
   terminals.set((current) => ({ ...current, sessions: current.sessions.map((session) => (session.id === id ? { ...session, ...change } : session)) }));
 
+/** Whether a terminal is the one its project shows, and its project is in front. */
+const looked = (id: number): boolean => {
+  const root = front.get();
+  return root !== null && terminals.get().active[root] === id;
+};
+
 const write = (id: number, bytes: Uint8Array): void => {
   screens.get(id)?.terminal.write(bytes);
-  if (terminals.get().active !== id) update(id, { unread: true });
+  if (looked(id) || terminals.get().sessions.find((session) => session.id === id)?.unread !== false) return;
+  update(id, { unread: true });
 };
 
 let listening = false;
@@ -109,6 +121,8 @@ const startListening = (): void => {
 };
 
 interface Start {
+  /** The project it belongs to. */
+  readonly root: string;
   readonly cwd: string;
   readonly command?: string;
   readonly title?: string;
@@ -117,7 +131,7 @@ interface Start {
 const shellName = (cwd: string): string => cwd.split('/').pop() || 'ターミナル';
 
 /** Opens a terminal in a folder, to wait for a person or to run one command, and brings it to the front. */
-export const startTerminal = ({ cwd, command, title }: Start): number => {
+export const startTerminal = ({ root, cwd, command, title }: Start): number => {
   startListening();
   const id = next++;
   const terminal = new Terminal({
@@ -149,8 +163,8 @@ export const startTerminal = ({ cwd, command, title }: Start): number => {
     const session = terminals.get().sessions.find((entry) => entry.id === id);
     if (session && !session.named && shown.trim()) update(id, { title: shown.trim() });
   });
-  const session: Session = { id, title: title ?? command ?? shellName(cwd), named: title !== undefined, cwd, command: command ?? null, running: true, code: null, unread: false };
-  terminals.set((current) => ({ sessions: [...current.sessions, session], active: id }));
+  const session: Session = { id, root, title: title ?? command ?? shellName(cwd), named: title !== undefined, cwd, command: command ?? null, running: true, code: null, unread: false };
+  terminals.set((current) => ({ sessions: [...current.sessions, session], active: { ...current.active, [root]: id } }));
 
   // The shell is started at the size the screen is shown at. zsh, a Mac's shell, ends its first
   // line with a mark and a row of spaces as wide as the terminal it was told of; started at a
@@ -199,7 +213,10 @@ export const fitTerminal = (id: number): void => {
 export const focusTerminal = (id: number): void => screens.get(id)?.terminal.focus();
 
 export const showTerminal = (id: number): void => {
-  terminals.set((current) => ({ ...current, active: id }));
+  terminals.set((current) => {
+    const session = current.sessions.find((entry) => entry.id === id);
+    return session ? { ...current, active: { ...current.active, [session.root]: id } } : current;
+  });
   update(id, { unread: false });
 };
 
@@ -220,15 +237,20 @@ export const closeTerminal = (id: number): void => {
   screen?.element.remove();
   screens.delete(id);
   terminals.set((current) => {
-    const index = current.sessions.findIndex((session) => session.id === id);
-    const sessions = current.sessions.filter((session) => session.id !== id);
-    const beside = sessions[Math.min(index, sessions.length - 1)]?.id ?? null;
-    return { sessions, active: current.active === id ? beside : current.active };
+    const root = current.sessions.find((session) => session.id === id)?.root;
+    if (root === undefined) return current;
+    const own = current.sessions.filter((session) => session.root === root);
+    const left = own.filter((session) => session.id !== id);
+    const beside = left[Math.min(own.findIndex((session) => session.id === id), left.length - 1)]?.id;
+    const { [root]: shown, ...others } = current.active;
+    const next = shown === id ? beside : shown;
+    return { sessions: current.sessions.filter((session) => session.id !== id), active: next === undefined ? others : { ...others, [root]: next } };
   });
 };
 
-export const closeAllTerminals = (): void => {
-  for (const session of terminals.get().sessions) closeTerminal(session.id);
+/** Ends every terminal of a project, when the project is closed. */
+export const closeTerminals = (root: string): void => {
+  for (const session of terminals.get().sessions) if (session.root === root) closeTerminal(session.id);
 };
 
 /** Runs the same command again in the same terminal's place: the old one is closed and a new one takes its name. */
@@ -236,5 +258,5 @@ export const restartTerminal = (id: number): number | null => {
   const session = terminals.get().sessions.find((entry) => entry.id === id);
   if (!session) return null;
   closeTerminal(id);
-  return startTerminal({ cwd: session.cwd, ...(session.command ? { command: session.command } : {}), ...(session.named ? { title: session.title } : {}) });
+  return startTerminal({ root: session.root, cwd: session.cwd, ...(session.command ? { command: session.command } : {}), ...(session.named ? { title: session.title } : {}) });
 };

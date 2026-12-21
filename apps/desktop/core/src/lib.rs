@@ -4,12 +4,14 @@
 //! OrangeAgent Account sends down its socket).
 
 pub mod agent;
+pub mod branch;
 pub mod environment;
 pub mod files;
 pub mod git;
 pub mod process;
 pub mod pty;
 pub mod remote;
+pub mod repositories;
 pub mod scripts;
 pub mod search;
 pub mod session;
@@ -57,6 +59,7 @@ impl Core {
         match command {
             "app.info" => environment::info(),
             "app.open" => environment::open(arguments(args)?),
+            "app.reveal" => environment::reveal(arguments(args)?),
             // A screen that starts knows no terminal or agent: whatever an earlier screen left running is ended.
             "app.reset" => {
                 self.shutdown();
@@ -89,6 +92,8 @@ impl Core {
             "store.append" => store::append(arguments(args)?),
             "store.remove" => store::remove(arguments(args)?),
             "store.list" => store::list(arguments(args)?),
+            name if name.starts_with("branch.") => branch::call(name, args),
+            name if name.starts_with("repositories.") => repositories::call(name, args),
             name if name.starts_with("git.") => git::call(name, args),
             other => Err(format!("知らないコマンドです: {other}")),
         }

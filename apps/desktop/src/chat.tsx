@@ -5,22 +5,26 @@
  */
 import { lazy, type ReactElement, Suspense, useEffect, useState } from 'react';
 
-import { openConversation, restAll, startConversation, type Conversation } from './agent';
+import { openConversation, startConversation, type Conversation } from './agent';
 import { fail } from './notice';
-import { keep, kept, useStore } from './store';
-import { loadThreads, shown, threads, wanted, wantThread } from './threads';
+import { useProject } from './project';
+import { keep, kept } from './store';
+import { loadThreads, shown, threads, wanted, wantThread, type Wanted } from './threads';
 import { Empty } from './ui';
 
 const Surface = lazy(() => import('@mail/t3chat/surface'));
 
+/** The last asking of each project that was answered: the chat is drawn anew each time its project comes to the front, and answers none twice. */
+const answered = new Map<string, Wanted>();
+
 const Chat = ({ root }: { readonly root: string }): ReactElement => {
   const key = `desk:thread:${root}`;
   const [conversation, setConversation] = useState<Conversation | null>(null);
-  const asked = useStore(wanted, (state) => state);
+  const asked = useProject(wanted, (state) => state);
 
   const show = (next: Conversation): void => {
     setConversation(next);
-    shown.set(next.id);
+    shown.at(root).set(next.id);
     keep(key, next.id);
   };
 
@@ -30,29 +34,29 @@ const Chat = ({ root }: { readonly root: string }): ReactElement => {
       if (threads.get() === null) await loadThreads();
       // The conversation last shown here, else the project's latest, else a new one.
       const here = (threads.get() ?? []).filter((thread) => thread.root === root);
-      const last = here.find((thread) => thread.id === kept<string | null>(key, null)) ?? here[0];
-      const before = last ? await openConversation(last.id) : null;
+      const last = kept<string | null>(key, null);
+      // One just begun and not yet written to is in no list, but is still open.
+      const before = (last === null ? null : await openConversation(last)) ?? (here[0] ? await openConversation(here[0].id) : null);
       const opened = before ?? (await startConversation(root));
       if (!stale) show(opened);
     };
     start().catch(fail);
     return () => {
       stale = true;
-      shown.set(null);
-      // The project is closed: its agents end, and each conversation is kept to go on with.
-      void restAll();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [root]);
 
   // The list asked for another conversation, or a new one.
   useEffect(() => {
-    if (asked === null) return;
+    if (asked === null || answered.get(root) === asked) return;
     let stale = false;
     const open = async (): Promise<void> => {
       const found = asked.id === null ? null : await openConversation(asked.id);
       const next = found ?? (await startConversation(root));
-      if (!stale) show(next);
+      if (stale) return;
+      answered.set(root, asked);
+      show(next);
     };
     open().catch(fail);
     return () => {

@@ -6,6 +6,7 @@ import type { CarryLevel } from '@mail/harness';
 import { decodeProjection, encodeProjection, runtimeModeOf, type ChatMode, type Projection } from '@mail/t3chat/wire';
 
 import { call } from './host';
+import { createProjectStore, type ProjectStore } from './project';
 import { createStore, type Store } from './store';
 
 /** Where the agent's session stood around one answer, by the ids the agent gives its messages. */
@@ -128,8 +129,8 @@ export const removeThread = async (id: string): Promise<void> => {
   await keepIndex((threads.get() ?? []).filter((entry) => entry.id !== id));
 };
 
-/** The conversation the window shows; null until one is opened. */
-export const shown: Store<string | null> = createStore<string | null>(null);
+/** The conversation each project shows; null until one is opened. */
+export const shown: ProjectStore<string | null> = createProjectStore<string | null>(null);
 
 /** What the list of conversations asks of the chat: to show one kept before, or (`id` null) to start a new one. */
 export interface Wanted {
@@ -138,6 +139,6 @@ export interface Wanted {
   readonly turn: number;
 }
 
-export const wanted: Store<Wanted | null> = createStore<Wanted | null>(null);
+export const wanted: ProjectStore<Wanted | null> = createProjectStore<Wanted | null>(null);
 
 export const wantThread = (id: string | null): void => wanted.set((current) => ({ id, turn: (current?.turn ?? 0) + 1 }));

@@ -2,15 +2,15 @@
  * The window. The agent's conversation is the middle of it and what it is worked from; at the
  * left are the conversations, the files, the search, git, and the scripts; at the right, opened
  * when wanted, what is looked at beside the conversation: the changes, a file, a page, and the
- * terminals. Every part belongs to the one project the window shows.
+ * terminals. Every part belongs to the project in front; the others open stay behind it as they
+ * were left, their terminals and agents going on.
  */
-import { ChevronDownIcon, FilesIcon, FolderIcon, GitBranchIcon, GlobeIcon, HistoryIcon, MessagesSquareIcon, PanelBottomIcon, PanelLeftIcon, PanelRightIcon, PlayIcon, RadioTowerIcon, SearchIcon, XIcon } from 'lucide-react';
-import { lazy, type ReactElement, Suspense, useEffect, useRef, useState } from 'react';
+import { ChevronDownIcon, FilesIcon, FolderGit2Icon, FolderIcon, GitBranchIcon, GlobeIcon, HistoryIcon, MessagesSquareIcon, PanelBottomIcon, PanelLeftIcon, PanelRightIcon, PlayIcon, RadioTowerIcon, SearchIcon, XIcon } from 'lucide-react';
+import { lazy, type ReactElement, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 
 import { activities } from './activity';
 import { Branches, Sync } from './branches';
 import { Browser } from './browser';
-import { Changes } from './changes';
 import { Compare } from './compare';
 import { Dock } from './dock';
 import { Files } from './files';
@@ -20,20 +20,24 @@ import { History } from './history';
 import { connected, listen, native } from './host';
 import { type Command, commandOf, isCommand } from './keys';
 import { fail } from './notice';
-import { menuUnder, setFinder } from './overlay';
+import { askConfirm, overlay, seekFor } from './overlay';
+import { GitPanel } from './panel';
+import { ProjectRoot, useFront, useProject } from './project';
 import { remote, startRemote } from './remote';
+import { Repositories } from './repositories';
 import { Review } from './review';
 import { startPulse, useRefresh } from './pulse';
 import { Scripts } from './scripts';
 import { Search } from './search';
 import { Sessions } from './sessions';
 import { keep, kept, useStore } from './store';
-import { activate, closeAllTabs, closeTab, openBrowser, openChanges, openCompare, openHistory, tabs, type Tab } from './tabs';
-import { closeAllTerminals, startTerminal, terminals } from './terminals';
-import { wantThread } from './threads';
+import { activate, closeTab, openBrowser, openChanges, openCompare, openHistory, tabs, type Tab } from './tabs';
+import { BranchSwitcher, RepositorySwitcher } from './switcher';
+import { showTerminal, startTerminal, terminals } from './terminals';
+import { threads, wantThread } from './threads';
 import { Empty, IconButton, MenuHost, NoticeHost, QuestionHost, Resizer, useSize } from './ui';
 import { UpdateButton } from './update';
-import { basename, chooseFolder, closeWorkspace, forgetWorkspace, info, openWorkspace, short, startWorkspace, workspace } from './workspace';
+import { basename, chooseFolder, info, listed, opened, openWorkspace, short, startWorkspace, workspace } from './workspace';
 
 const Chat = lazy(() => import('./chat'));
 // The editor is beside the point until a file is opened, so it is read only then.
@@ -41,7 +45,7 @@ const Editor = lazy(() => import('./editor').then((module) => ({ default: module
 // Remote operation is set up once and then left alone, so its panel is read only when opened.
 const Pairing = lazy(() => import('./pairing').then((module) => ({ default: module.Pairing })));
 
-type Activity = 'chats' | 'files' | 'search' | 'git' | 'scripts' | 'remote';
+type Activity = 'repositories' | 'chats' | 'files' | 'search' | 'git' | 'scripts' | 'remote';
 
 interface Layout {
   readonly activity: Activity;
@@ -64,6 +68,14 @@ const tabName = (tab: Tab): string => {
   return 'ブラウザ';
 };
 
+/** Closes a tab, asking first when the file in it has changes not saved. */
+const leaveTab = (id: string): void => {
+  const { dirty, open } = tabs.get();
+  const tab = open.find((one) => one.id === id);
+  if (!tab || !dirty[id]) return closeTab(id);
+  void askConfirm({ title: `${tabName(tab)} を閉じますか？`, body: '保存していない編集は消えます。', action: '保存せずに閉じる', danger: true }).then((sure) => (sure ? closeTab(id) : undefined));
+};
+
 const TabIcon = ({ tab }: { readonly tab: Tab }): ReactElement | null => {
   if (tab.kind === 'changes') return <GitBranchIcon size={13} />;
   if (tab.kind === 'history') return <HistoryIcon size={13} />;
@@ -74,18 +86,20 @@ const TabIcon = ({ tab }: { readonly tab: Tab }): ReactElement | null => {
 
 /** What is looked at beside the conversation: its tabs, and the one in front. A tab out of sight stays as it was left. */
 const Main = ({ root }: { readonly root: string }): ReactElement => {
-  const open = useStore(tabs, (state) => state.open);
-  const active = useStore(tabs, (state) => state.active);
-  const dirty = useStore(tabs, (state) => state.dirty);
+  const open = useProject(tabs, (state) => state.open);
+  const active = useProject(tabs, (state) => state.active);
+  const dirty = useProject(tabs, (state) => state.dirty);
+  // Out of sight with its project, nothing here is in front: a page is taken off the screen, and nothing is read.
+  const inFront = useFront();
   return (
     <div className="main">
       <div className="tabs">
         <div className="tab-strip" role="tablist" aria-label="開いているもの">
           {open.map((tab) => (
-            <div key={tab.id} className="tab" role="tab" aria-selected={tab.id === active} title={tab.kind === 'file' ? short(tab.path) : tabName(tab)} onPointerDown={() => activate(tab.id)} onAuxClick={(event) => { if (event.button === 1) closeTab(tab.id); }}>
+            <div key={tab.id} className="tab" role="tab" aria-selected={tab.id === active} title={tab.kind === 'file' ? short(tab.path) : tabName(tab)} onPointerDown={() => activate(tab.id)} onAuxClick={(event) => { if (event.button === 1) leaveTab(tab.id); }}>
               <TabIcon tab={tab} />
               <span className="tab-name">{tabName(tab)}</span>
-              <button type="button" className="tab-close" data-dirty={dirty[tab.id] || undefined} aria-label={`${tabName(tab)} を閉じる`} onPointerDown={(event) => event.stopPropagation()} onClick={() => closeTab(tab.id)}><XIcon size={13} /></button>
+              <button type="button" className="tab-close" data-dirty={dirty[tab.id] || undefined} aria-label={`${tabName(tab)} を閉じる`} onPointerDown={(event) => event.stopPropagation()} onClick={() => leaveTab(tab.id)}><XIcon size={13} /></button>
             </div>
           ))}
         </div>
@@ -99,7 +113,7 @@ const Main = ({ root }: { readonly root: string }): ReactElement => {
         <Empty>
           <span>会話の横に、変更・ファイル・履歴・ページを開けます。</span>
           <span style={{ display: 'flex', gap: 8 }}>
-            <button type="button" className="button" onClick={() => setFinder(true)}>ファイルを開く</button>
+            <button type="button" className="button" onClick={() => seekFor('files')}>ファイルを開く</button>
             <button type="button" className="button" onClick={openChanges}>変更</button>
             <button type="button" className="button" onClick={openCompare}>ブランチ差分</button>
             <button type="button" className="button" onClick={openHistory}>履歴</button>
@@ -108,31 +122,36 @@ const Main = ({ root }: { readonly root: string }): ReactElement => {
       ) : null}
       {open.map((tab) => (
         <div key={tab.id} className="pane" hidden={tab.id !== active}>
-          {tab.kind === 'file' ? <Suspense fallback={null}><Editor id={tab.id} path={tab.path} active={tab.id === active} /></Suspense> : null}
-          {tab.kind === 'changes' ? <Review root={root} active={tab.id === active} /> : null}
-          {tab.kind === 'history' ? <History root={root} active={tab.id === active} /> : null}
-          {tab.kind === 'compare' ? <Compare root={root} active={tab.id === active} /> : null}
-          {tab.kind === 'browser' ? <Browser id={tab.id} url={tab.url} active={tab.id === active} /> : null}
+          {tab.kind === 'file' ? <Suspense fallback={null}><Editor id={tab.id} path={tab.path} active={inFront && tab.id === active} /></Suspense> : null}
+          {tab.kind === 'changes' ? <Review root={root} active={inFront && tab.id === active} /> : null}
+          {tab.kind === 'history' ? <History root={root} active={inFront && tab.id === active} /> : null}
+          {tab.kind === 'compare' ? <Compare root={root} active={inFront && tab.id === active} /> : null}
+          {tab.kind === 'browser' ? <Browser id={tab.id} url={tab.url} active={inFront && tab.id === active} /> : null}
         </div>
       ))}
     </div>
   );
 };
 
-/** One project: read again at every pulse, and closed with everything it started. */
+/** One project. It stays as it was left while another is in front, read again only when it comes back. */
 const Project = ({ root }: { readonly root: string }): ReactElement => {
   const [layout, setLayout] = useState<Layout>(() => ({ ...FIRST_LAYOUT, ...kept<Partial<Layout>>(LAYOUT_KEY, {}) }));
   const [sideWidth, setSideWidth] = useSize({ key: 'side', initial: 270, min: 180, max: 560 });
   const [dockHeight, setDockHeight] = useSize({ key: 'dock', initial: 280, min: 100, max: 900 });
   const [toolsWidth, setToolsWidth] = useSize({ key: 'tools', initial: 640, min: 340, max: 1600 });
-  const state = useStore(status, (current) => current) ?? NO_STATUS;
-  const recent = useStore(workspace, (current) => current.recent);
+  const state = useProject(status, (current) => current) ?? NO_STATUS;
+  const inFront = useFront();
+  const sought = useStore(overlay, (current) => current.sought);
   const platform = useStore(info, (current) => current?.platform ?? '');
-  const asks = useStore(tabs, (current) => current.asks);
-  const sessions = useStore(terminals, (current) => current.sessions.length);
+  const asks = useProject(tabs, (current) => current.asks);
+  const sessions = useStore(terminals, (current) => current.sessions.filter((session) => session.root === root).length);
   const changed = state.files.length;
   // The conversations whose agent waits for the person, counted on the button that opens their list.
-  const waiting = useStore(activities, (all) => Object.values(all).filter((activity) => activity.asking).length);
+  const all = useStore(threads, (current) => current);
+  const doing = useStore(activities, (current) => current);
+  const asking = useMemo(() => (all ?? []).filter((thread) => doing[thread.id]?.asking), [all, doing]);
+  const waiting = asking.filter((thread) => thread.root === root).length;
+  const waitingElsewhere = asking.length - waiting;
   const link = useStore(remote, (current) => current.link);
   const remoteWork = useStore(remote, (current) => current.working);
 
@@ -147,12 +166,12 @@ const Project = ({ root }: { readonly root: string }): ReactElement => {
   useRefresh(() => readStatus(root), [root]);
   useEffect(() => {
     startPulse();
-    return () => {
-      closeAllTerminals();
-      closeAllTabs();
-      status.set(null);
-    };
-  }, [root]);
+  }, []);
+  // The terminal in sight is looked at again when its project comes to the front.
+  useEffect(() => {
+    const showing = terminals.get().active[root];
+    if (inFront && layout.tools && layout.dock && showing !== undefined) showTerminal(showing);
+  }, [inFront, layout.tools, layout.dock, root]);
 
   // Whatever is opened beside the conversation brings its pane into sight: a file, the changes, a page, a terminal.
   const firstAsks = useRef(asks);
@@ -168,7 +187,9 @@ const Project = ({ root }: { readonly root: string }): ReactElement => {
   }, [sessions]);
 
   const run = (command: Command): void => {
-    if (command === 'finder') return setFinder(true);
+    if (command === 'repositories') return seekFor('repositories');
+    if (command === 'branches') return state.repository ? seekFor('branches') : undefined;
+    if (command === 'finder') return seekFor('files');
     if (command === 'search') return change({ side: true, activity: 'search' });
     if (command === 'files') return change({ side: true, activity: 'files' });
     if (command === 'git') return change({ side: true, activity: 'git' });
@@ -176,11 +197,12 @@ const Project = ({ root }: { readonly root: string }): ReactElement => {
     if (command === 'dock') return change(layout.tools ? { dock: !layout.dock } : { tools: true, dock: true });
     if (command === 'tools') return change({ tools: !layout.tools });
     if (command === 'thread') return wantThread(null);
-    if (command === 'terminal') return void startTerminal({ cwd: root });
-    const front = tabs.get().active;
-    if (front !== null) closeTab(front);
+    if (command === 'terminal') return void startTerminal({ root, cwd: root });
+    const active = tabs.at(root).get().active;
+    if (active !== null) leaveTab(active);
   };
   useEffect(() => {
+    if (!inFront) return;
     const keys = (event: KeyboardEvent): void => {
       const command = commandOf(event, platform === 'macos');
       if (command === null) return;
@@ -198,11 +220,6 @@ const Project = ({ root }: { readonly root: string }): ReactElement => {
     };
   });
 
-  const choose = async (): Promise<void> => {
-    const chosen = await chooseFolder();
-    if (chosen !== null) openWorkspace(chosen);
-  };
-
   return (
     <div className="app" data-platform={platform} data-native={native || undefined}>
       <header className="topbar" data-tauri-drag-region>
@@ -210,25 +227,17 @@ const Project = ({ root }: { readonly root: string }): ReactElement => {
         <button
           type="button"
           className="chip chip-strong"
-          title={short(root)}
-          onClick={(event) =>
-            menuUnder(event.currentTarget, [
-              { heading: '最近開いたプロジェクト' },
-              ...recent.filter((path) => path !== root).map((path) => ({ label: short(path), onSelect: () => openWorkspace(path) })),
-              'separator',
-              ...(native ? [{ label: 'フォルダを開く…', onSelect: () => void choose().catch(fail) }] : []),
-              { label: 'プロジェクトを閉じる', onSelect: closeWorkspace },
-            ])
-          }
+          title={`${short(root)}（⌘⇧O で切り替え）`}
+          onClick={() => seekFor('repositories')}
         >
           <FolderIcon size={14} />
           <span>{basename(root)}</span>
           <ChevronDownIcon size={13} />
         </button>
-        <Branches root={root} status={state} />
+        <Branches status={state} />
         <Sync root={root} status={state} />
         <div className="topbar-space" data-tauri-drag-region />
-        <button type="button" className="finder-button" onClick={() => setFinder(true)}>
+        <button type="button" className="finder-button" onClick={() => seekFor('files')}>
           <SearchIcon size={13} />
           <span>ファイルを開く</span>
           <kbd>⌘P</kbd>
@@ -239,6 +248,10 @@ const Project = ({ root }: { readonly root: string }): ReactElement => {
       </header>
       <div className="body">
         <nav className="rail" aria-label="パネル">
+          <button type="button" className="rail-button" title={waitingElsewhere > 0 ? `リポジトリ（ほかのプロジェクトで確認待ち ${waitingElsewhere} 件）` : 'リポジトリ'} aria-label="リポジトリ" aria-pressed={layout.side && layout.activity === 'repositories'} onClick={() => show('repositories')}>
+            <FolderGit2Icon size={18} />
+            {waitingElsewhere > 0 ? <span className="rail-badge">{waitingElsewhere}</span> : null}
+          </button>
           <button type="button" className="rail-button" title={waiting > 0 ? `会話（確認待ち ${waiting} 件）` : '会話'} aria-label="会話" aria-pressed={layout.side && layout.activity === 'chats'} onClick={() => show('chats')}>
             <MessagesSquareIcon size={18} />
             {waiting > 0 ? <span className="rail-badge">{waiting}</span> : null}
@@ -259,10 +272,11 @@ const Project = ({ root }: { readonly root: string }): ReactElement => {
         {layout.side ? (
           <>
             <aside className="side" style={{ width: sideWidth }}>
+              {layout.activity === 'repositories' ? <Repositories /> : null}
               {layout.activity === 'chats' ? <Sessions root={root} /> : null}
               {layout.activity === 'files' ? <Files root={root} /> : null}
               {layout.activity === 'search' ? <Search root={root} /> : null}
-              {layout.activity === 'git' ? <Changes root={root} status={state} /> : null}
+              {layout.activity === 'git' ? <GitPanel root={root} state={state} /> : null}
               {layout.activity === 'scripts' ? <Scripts root={root} onRun={() => change({ tools: true, dock: true })} /> : null}
               {layout.activity === 'remote' ? <Suspense fallback={null}><Pairing /></Suspense> : null}
             </aside>
@@ -271,7 +285,8 @@ const Project = ({ root }: { readonly root: string }): ReactElement => {
         ) : null}
         <main className="center" aria-label="エージェント">
           <Suspense fallback={<Empty>エージェントを読み込んでいます…</Empty>}>
-            <Chat root={root} />
+            {/* The chat is of the conversation in front alone. What its agents do goes on without it, and it is drawn again from their record. */}
+            {inFront ? <Chat root={root} /> : null}
           </Suspense>
         </main>
         {layout.tools ? (
@@ -291,14 +306,15 @@ const Project = ({ root }: { readonly root: string }): ReactElement => {
           </>
         ) : null}
       </div>
-      <Finder root={root} />
+      {inFront && sought === 'files' ? <Finder root={root} /> : null}
+      {inFront && sought === 'branches' ? <BranchSwitcher root={root} state={state} /> : null}
     </div>
   );
 };
 
 /** The screen before a project is opened: the folders opened before, and a way to open another. */
 const Welcome = (): ReactElement => {
-  const recent = useStore(workspace, (state) => state.recent);
+  const some = useStore(listed, (state) => state.places.length > 0);
   const [path, setPath] = useState('');
   const choose = async (): Promise<void> => {
     const chosen = await chooseFolder();
@@ -316,18 +332,7 @@ const Welcome = (): ReactElement => {
           <input className="input" value={path} placeholder="フォルダのパス（/Users/you/project）" spellCheck={false} onChange={(event) => setPath(event.target.value)} />
           <button type="submit" className="button" disabled={!path.trim()}>開く</button>
         </form>
-        {recent.length > 0 ? (
-          <div className="welcome-list">
-            {recent.map((folder) => (
-              <div key={folder} className="row" role="button" tabIndex={0} onClick={() => openWorkspace(folder)} onKeyDown={(event) => { if (event.key === 'Enter') openWorkspace(folder); }}>
-                <FolderIcon size={14} />
-                <span className="row-name" style={{ fontWeight: 600 }}>{basename(folder)}</span>
-                <span className="row-dim">{short(folder)}</span>
-                <span className="row-tools"><IconButton label="一覧から消す" onClick={(event) => { event.stopPropagation(); forgetWorkspace(folder); }}><XIcon size={13} /></IconButton></span>
-              </div>
-            ))}
-          </div>
-        ) : null}
+        {some ? <div className="welcome-list"><Repositories /></div> : null}
       </div>
     </div>
   );
@@ -335,6 +340,8 @@ const Welcome = (): ReactElement => {
 
 export const App = (): ReactElement => {
   const root = useStore(workspace, (state) => state.root);
+  const projects = useStore(opened, (state) => state);
+  const sought = useStore(overlay, (state) => state.sought);
   const [ready, setReady] = useState(false);
   const terminalCount = useStore(terminals, (state) => state.sessions.length);
   useEffect(() => {
@@ -355,7 +362,13 @@ export const App = (): ReactElement => {
   }
   return (
     <>
-      {ready ? (root === null ? <div className="app" data-platform="" style={{ gridTemplateRows: 'minmax(0, 1fr)' }}><Welcome /></div> : <Project key={root} root={root} />) : null}
+      {ready ? projects.map((path) => (
+        <ProjectRoot.Provider key={path} value={path}>
+          <div className="project" hidden={path !== root}><Project root={path} /></div>
+        </ProjectRoot.Provider>
+      )) : null}
+      {ready && root === null ? <div className="app" data-platform="" style={{ gridTemplateRows: 'minmax(0, 1fr)' }}><Welcome /></div> : null}
+      {sought === 'repositories' ? <RepositorySwitcher /> : null}
       <MenuHost />
       <QuestionHost />
       <NoticeHost />
