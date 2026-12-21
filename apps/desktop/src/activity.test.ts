@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { activities, activityOf, forget, markEnded, markSeen, marksOf, report, tasksAfter, IDLE, type Tasks } from './activity';
+import { activities, activityOf, forget, markEnded, markSeen, marksOf, report, tasksAfter, together, IDLE, type Tasks } from './activity';
 
 const NONE: Tasks = new Map();
 
@@ -83,5 +83,14 @@ describe('the marks the list keeps', () => {
 
     report('t1', { answering: false, asking: false, subagents: [], programs: [] });
     expect(activities.get()).toEqual({});
+  });
+});
+
+describe('what several conversations are doing, as one', () => {
+  it('asks when any asks, counts what runs in all of them, and tells of a failure before a success', () => {
+    const one = { ...IDLE, answering: true, programs: ['Build'], ended: 'completed' as const };
+    const two = { ...IDLE, asking: true, programs: ['Test'], ended: 'failed' as const };
+    expect(together([one, two])).toEqual({ answering: true, asking: true, subagents: [], programs: ['Build', 'Test'], ended: 'failed' });
+    expect(together([])).toEqual(IDLE);
   });
 });

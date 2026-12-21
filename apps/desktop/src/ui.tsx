@@ -154,7 +154,7 @@ export const MenuHost = (): ReactElement | null => {
   );
 };
 
-/** The question being asked, if any: a name to type, or a yes or no. */
+/** The question being asked, if any: a name to type, a yes or no, or a choice. */
 export const QuestionHost = (): ReactElement | null => {
   const question = useStore(overlay, (state) => state.question);
   const [value, setValue] = useState('');
@@ -164,7 +164,8 @@ export const QuestionHost = (): ReactElement | null => {
   const submit = (): void => question.answer(typed ? value : '');
   const keys = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (event.key === 'Escape') question.answer(null);
-    if (event.key === 'Enter' && !event.nativeEvent.isComposing) submit();
+    // Among several ways to go on, Enter presses the button it is on.
+    if (event.key === 'Enter' && !event.nativeEvent.isComposing && !question.choices) submit();
   };
   return (
     <div className="dialog-backdrop" onPointerDown={() => question.answer(null)}>
@@ -174,7 +175,11 @@ export const QuestionHost = (): ReactElement | null => {
         {typed ? <input autoFocus className="input" value={value} placeholder={question.placeholder} spellCheck={false} onChange={(event) => setValue(event.target.value)} onFocus={(event) => event.target.select()} /> : null}
         <div className="dialog-actions">
           <button type="button" className="button" onClick={() => question.answer(null)}>キャンセル</button>
-          <button type="button" className="button" data-kind={question.danger ? 'danger' : 'primary'} autoFocus={!typed} onClick={submit}>{question.action}</button>
+          {question.choices ? question.choices.map((choice, index, all) => (
+            <button key={choice.value} type="button" className="button" data-kind={choice.kind} autoFocus={index === all.length - 1} onClick={() => question.answer(choice.value)}>{choice.label}</button>
+          )) : (
+            <button type="button" className="button" data-kind={question.danger ? 'danger' : 'primary'} autoFocus={!typed} onClick={submit}>{question.action}</button>
+          )}
         </div>
       </div>
     </div>

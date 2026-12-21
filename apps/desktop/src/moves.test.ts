@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import type { Branch, Change, Status } from './git';
-import { branchMoves, commitMoves, indexOf, lost, seek } from './moves';
+import { asideOn, branchMoves, commitMoves, indexOf, lost, seek } from './moves';
 
 const HEAD = 'a'.repeat(40);
 const OTHER = 'b'.repeat(40);
 const on: Status = { repository: true, top: '/repo', branch: 'main', oid: HEAD, upstream: null, ahead: 0, behind: 0, state: null, files: [] };
-const branch = (name: string, extra: Partial<Branch> = {}): Branch => ({ name, remote: false, current: false, hash: OTHER.slice(0, 7), upstream: null, ahead: 0, behind: 0, gone: false, time: 0, subject: '', ...extra });
+const branch = (name: string, extra: Partial<Branch> = {}): Branch => ({ name, remote: false, current: false, hash: OTHER.slice(0, 7), upstream: null, ahead: 0, behind: 0, gone: false, worktree: null, merged: false, time: 0, subject: '', ...extra });
 const change = (path: string, index: string, work: string): Change => ({ path, orig: null, index, work, conflicted: false });
 
 describe('what a commit offers the branch checked out', () => {
@@ -37,9 +37,10 @@ describe('what a branch of the list offers', () => {
     expect(branchMoves(on, branch('main', { current: true, hash: HEAD.slice(0, 7) }))).toEqual({ checkout: false, merge: false, rebase: false, remove: false, why: null });
   });
 
-  it('does not merge a branch at the same commit, and does not delete a remote one', () => {
+  it('does not merge a branch at the same commit, and does not delete one another worktree has checked out', () => {
     expect(branchMoves(on, branch('same', { hash: HEAD.slice(0, 7) }))).toMatchObject({ checkout: true, merge: false, rebase: false, remove: true });
-    expect(branchMoves(on, branch('origin/side', { remote: true }))).toMatchObject({ checkout: true, merge: true, rebase: true, remove: false });
+    expect(branchMoves(on, branch('origin/side', { remote: true }))).toMatchObject({ checkout: true, merge: true, rebase: true, remove: true });
+    expect(branchMoves(on, branch('there', { worktree: '/w' }))).toMatchObject({ merge: true, remove: false });
   });
 
   it('still checks a branch out with none checked out, which is the way back to one', () => {
@@ -106,5 +107,15 @@ describe('finding a branch\'s newest commit', () => {
     const sought = await seek('6666666', history.slice(0, 2), true, pages(2, calls), 2, 4);
     expect(calls).toEqual([2]);
     expect(sought).toMatchObject({ index: -1, more: true });
+  });
+});
+
+describe('changes put aside on a branch', () => {
+  it('knows the branch by how git words it, with a message or without', () => {
+    const stashes = [{ subject: 'WIP on feature/a: abc1234 Add a thing' }, { subject: 'On main: later' }];
+    expect(asideOn(stashes, 'feature/a')).toBe(true);
+    expect(asideOn(stashes, 'main')).toBe(true);
+    expect(asideOn(stashes, 'feature')).toBe(false);
+    expect(asideOn([], 'main')).toBe(false);
   });
 });

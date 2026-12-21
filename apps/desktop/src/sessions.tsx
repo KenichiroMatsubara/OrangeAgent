@@ -14,6 +14,7 @@ import { closeConversation } from './agent';
 import { ago } from './git';
 import { fail } from './notice';
 import { askConfirm } from './overlay';
+import { useProject } from './project';
 import { useStore } from './store';
 import { removeThread, shown, threads, wantThread } from './threads';
 import { Empty, IconButton } from './ui';
@@ -27,10 +28,8 @@ const ICONS: Readonly<Record<Mark['kind'], (size: number) => ReactElement>> = {
   failed: (size) => <CircleAlertIcon size={size} />,
 };
 
-/** The marks of one conversation, each said in words to a pointer resting on it and to a screen reader. */
-export const Marks = ({ id }: { readonly id: string }): ReactElement | null => {
-  const activity = useStore(activities, (all) => all[id] ?? IDLE);
-  const marks = useMemo(() => marksOf(activity), [activity]);
+/** Marks of what agents are doing, each said in words to a pointer resting on it and to a screen reader. */
+export const MarkList = ({ marks }: { readonly marks: ReadonlyArray<Mark> }): ReactElement | null => {
   if (marks.length === 0) return null;
   return (
     <span className="session-marks">
@@ -44,9 +43,15 @@ export const Marks = ({ id }: { readonly id: string }): ReactElement | null => {
   );
 };
 
+/** The marks of one conversation. */
+const Marks = ({ id }: { readonly id: string }): ReactElement | null => {
+  const activity = useStore(activities, (all) => all[id] ?? IDLE);
+  return <MarkList marks={useMemo(() => marksOf(activity), [activity])} />;
+};
+
 export const Sessions = ({ root }: { readonly root: string }): ReactElement => {
   const all = useStore(threads, (state) => state);
-  const current = useStore(shown, (state) => state);
+  const current = useProject(shown, (state) => state);
   const mine = useMemo(() => (all ?? []).filter((thread) => thread.root === root), [all, root]);
   const remove = async (id: string, title: string): Promise<void> => {
     const sure = await askConfirm({ title: `「${title}」を削除しますか？`, body: '会話の記録を削除します。エージェントが変えたファイルはそのままです。', action: '削除する', danger: true });

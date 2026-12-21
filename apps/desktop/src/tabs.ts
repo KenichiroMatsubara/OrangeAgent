@@ -1,8 +1,9 @@
 /**
  * The tabs of the main area. A file has a tab of its own; the changes, the history, and the
- * branch comparison have one tab each, which shows whatever was last chosen in it.
+ * branch comparison have one tab each, which shows whatever was last chosen in it. Each project
+ * has tabs of its own; opening one opens it in the project in front.
  */
-import { createStore, type Store } from './store';
+import { createProjectStore, type ProjectStore } from './project';
 
 export type Tab =
   | { readonly id: string; readonly kind: 'file'; readonly path: string }
@@ -29,7 +30,7 @@ interface Tabs {
   readonly asks: number;
 }
 
-export const tabs: Store<Tabs> = createStore<Tabs>({ open: [], active: null, places: {}, dirty: {}, asks: 0 });
+export const tabs: ProjectStore<Tabs> = createProjectStore<Tabs>({ open: [], active: null, places: {}, dirty: {}, asks: 0 });
 
 const fileId = (path: string): string => `file:${path}`;
 
@@ -60,19 +61,21 @@ export const openBrowser = (url: string): void => {
 export const activate = (id: string): void => tabs.set((current) => ({ ...current, active: id }));
 
 /** Takes the place a file's tab was asked to show, so it is shown once. */
-export const takePlace = (id: string): Place | null => {
-  const place = tabs.get().places[id] ?? null;
+export const takePlace = (root: string | null, id: string): Place | null => {
+  const own = tabs.at(root);
+  const place = own.get().places[id] ?? null;
   if (place === null) return null;
-  tabs.set((current) => {
+  own.set((current) => {
     const { [id]: _taken, ...places } = current.places;
     return { ...current, places };
   });
   return place;
 };
 
-export const markDirty = (id: string, dirty: boolean): void => {
-  if ((tabs.get().dirty[id] ?? false) === dirty) return;
-  tabs.set((current) => ({ ...current, dirty: { ...current.dirty, [id]: dirty } }));
+export const markDirty = (root: string | null, id: string, dirty: boolean): void => {
+  const own = tabs.at(root);
+  if ((own.get().dirty[id] ?? false) === dirty) return;
+  own.set((current) => ({ ...current, dirty: { ...current.dirty, [id]: dirty } }));
 };
 
 /** Closes a tab; the one beside it comes to the front. */
@@ -85,8 +88,6 @@ export const closeTab = (id: string): void => {
   const { [id]: _closed, ...dirty } = current.dirty;
   tabs.set({ ...current, open, active: current.active === id ? beside : current.active, dirty });
 };
-
-export const closeAllTabs = (): void => tabs.set({ open: [], active: null, places: {}, dirty: {}, asks: 0 });
 
 /** A file that was renamed or deleted: its tab follows the new path, or closes. */
 export const moveFile = (from: string, to: string | null): void => {

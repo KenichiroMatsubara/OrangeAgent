@@ -3,7 +3,7 @@
  * status read again at every pulse for every part of the screen that shows it.
  */
 import { call } from './host';
-import { createStore, type Store } from './store';
+import { createProjectStore, type ProjectStore } from './project';
 
 export interface Change {
   readonly path: string;
@@ -62,6 +62,10 @@ export interface Branch {
   readonly behind: number;
   readonly gone: boolean;
   readonly time: number;
+  /** The folder of the other worktree that has it checked out. */
+  readonly worktree: string | null;
+  /** Whether the repository's main branch holds every commit of it. */
+  readonly merged: boolean;
   readonly subject: string;
 }
 
@@ -90,14 +94,15 @@ export const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
 export const NO_STATUS: Status = { repository: false, top: '', branch: null, oid: null, upstream: null, ahead: 0, behind: 0, state: null, files: [] };
 
 /** The project's status as last read; null until it has been read once. */
-export const status: Store<Status | null> = createStore<Status | null>(null);
+export const status: ProjectStore<Status | null> = createProjectStore<Status | null>(null);
 
 const same = (a: Status | null, b: Status): boolean => a !== null && JSON.stringify(a) === JSON.stringify(b);
 
 /** Reads the status again; what shows it is told only when it changed. */
 export const readStatus = async (root: string): Promise<void> => {
   const read = await call<Status>('git.status', { root });
-  if (!same(status.get(), read)) status.set(read);
+  const own = status.at(root);
+  if (!same(own.get(), read)) own.set(read);
 };
 
 /** A change that is staged, in whole or in part. */
@@ -128,7 +133,7 @@ export interface Picked {
   readonly staged: boolean;
 }
 
-export const picked: Store<Picked | null> = createStore<Picked | null>(null);
+export const picked: ProjectStore<Picked | null> = createProjectStore<Picked | null>(null);
 
 /** A path under the top of the repository as a whole path. */
 export const wholePath = (state: Status, path: string): string => `${state.top}/${path}`;

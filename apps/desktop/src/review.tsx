@@ -10,8 +10,8 @@ import { call } from './host';
 import { attempt } from './notice';
 import { askConfirm } from './overlay';
 import { PatchView, type HunkAction } from './patch';
+import { useProject } from './project';
 import { pulse, useRefresh } from './pulse';
-import { useStore } from './store';
 import { openFile } from './tabs';
 import { Empty } from './ui';
 
@@ -38,8 +38,8 @@ interface Loaded {
 }
 
 export const Review = ({ root, active }: { readonly root: string; readonly active: boolean }): ReactElement => {
-  const state = useStore(status, (current) => current);
-  const pick = useStore(picked, (current) => current);
+  const state = useProject(status, (current) => current);
+  const pick = useProject(picked, (current) => current);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const shown = state?.repository ? shownOf(state, pick) : null;
   const key = shown ? `${shown.change.path}\n${shown.staged}` : '';

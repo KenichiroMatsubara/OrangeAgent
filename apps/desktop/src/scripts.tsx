@@ -50,7 +50,7 @@ export const Scripts = ({ root, onRun }: ScriptsProps): ReactElement => {
     onRun();
     const already = running(pack, script);
     if (already !== null) return showTerminal(already);
-    startTerminal({ cwd: folder(pack.dir), command: lineOf(script), title: pack.dir === '' ? script.name : `${script.name}（${pack.name}）` });
+    startTerminal({ root, cwd: folder(pack.dir), command: lineOf(script), title: pack.dir === '' ? script.name : `${script.name}（${pack.name}）` });
   };
   const some = listed.packages.some((pack) => pack.scripts.length > 0);
   return (
