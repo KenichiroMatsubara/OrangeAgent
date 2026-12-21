@@ -1,9 +1,6 @@
-// @vitest-environment jsdom
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-vi.mock('./agent', () => ({ busyCount: async () => 0, keepAll: async () => undefined }));
-
-const { updateLabel, whatEnds } = await import('./update');
+import { updateLabel, whatEnds } from './version';
 
 describe('the update button', () => {
   it('names the new version and the one running, or says it is a new build of the same one', () => {
