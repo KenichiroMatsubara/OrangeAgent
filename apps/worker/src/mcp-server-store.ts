@@ -1,47 +1,15 @@
 /**
- * Binds OrangeAgent's MCP Server to one Account's database: which Token called,
- * what it was granted, and how its writes actually happen.
+ * Binds OrangeAgent's MCP Server to one Account's database: the published
+ * Skills it offers as prompts, and the repeats a Suppression Window holds back.
  */
 
 import { asc, eq } from 'drizzle-orm';
 
-import { accessTokenHash } from './access-token';
 import { publishedSkill, type SkillStore } from './skills';
 import { suppressionExpiry, suppressionHolds, type SuppressionWindow } from './suppression';
 import { accountDatabase as drizzleAccountDatabase } from './storage/database';
-import {
-  accessTokens,
-  accessTokenTools,
-  skills,
-  suppressions,
-} from './storage/account-schema';
+import { skills, suppressions } from './storage/account-schema';
 import type { McpServerPrompt } from './mcp-server';
-
-export interface AuthenticatedAccessToken {
-  id: string;
-  name: string;
-  grant: string[];
-}
-
-/** Resolves the presented credential, or null when it is not this Account's. */
-export const authenticateAccessToken = async (input: {
-  database: D1Database;
-  presented: string;
-}): Promise<AuthenticatedAccessToken | null> => {
-  const db = drizzleAccountDatabase(input.database);
-  const hash = await accessTokenHash(input.presented);
-  const row = await db.select().from(accessTokens).where(eq(accessTokens.tokenHash, hash)).get();
-  if (!row) return null;
-  const grantRows = await db.select({ tool: accessTokenTools.tool }).from(accessTokenTools).where(eq(accessTokenTools.tokenId, row.id)).all();
-  return { id: row.id, name: row.name, grant: grantRows.map(({ tool }) => tool) };
-};
-
-/** Records when a Token was last used; every call it makes is admitted. */
-export const recordAccessTokenUse = async (input: { database: D1Database; token: AuthenticatedAccessToken; at: Date }): Promise<void> => {
-  const timestamp = input.at.toISOString();
-  await drizzleAccountDatabase(input.database).update(accessTokens).set({ lastUsedAt: timestamp, updatedAt: timestamp })
-    .where(eq(accessTokens.id, input.token.id)).run();
-};
 
 export const suppressionPort = (input: { database: D1Database; scope: string; window: SuppressionWindow; at: Date }) => {
   const db = drizzleAccountDatabase(input.database);

@@ -1,9 +1,9 @@
-import { ACCESS_TOKEN_TOOLS, OPERATOR_TOKEN_RUN } from '@mail/domain';
+import { KEY_RUN, selectTools } from '@mail/domain';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { SERVER_PROTOCOL_VERSIONS, accessTokenRun, grantedServerTools, handleMcpServerRequest, mcpToolName, readEra, serveMcpServerRequest, type JsonRpcRequest, type McpServerPrompt } from './mcp-server';
+import { SERVER_PROTOCOL_VERSIONS, handleMcpServerRequest, mcpToolName, readEra, serveMcpServerRequest, type JsonRpcRequest, type McpServerPrompt } from './mcp-server';
 import type { ChannelPorts } from './sending';
-import { toolHandlers } from './tools';
+import { describedTools, toolHandlers } from './tools';
 import { FileAnswer } from './turns';
 import { createMigratedTestD1, type TestD1Database } from '../test/d1';
 
@@ -47,7 +47,8 @@ const SERVER_INFO = {
   ],
 };
 
-const base = (overrides: { request?: ReturnType<typeof call>; grant?: string[]; prompts?: McpServerPrompt[] } = {}) => {
+/** A server offering `only` these tools, or else every tool a key's run holds. */
+const base = (overrides: { request?: ReturnType<typeof call>; only?: string[]; prompts?: McpServerPrompt[] } = {}) => {
   const sending = ports();
   const database = account();
   return {
@@ -56,7 +57,7 @@ const base = (overrides: { request?: ReturnType<typeof call>; grant?: string[]; 
     input: {
       request: overrides.request ?? call('tools/list'),
       origin: 'https://orangeagent.example/',
-      run: accessTokenRun(overrides.grant ?? ACCESS_TOKEN_TOOLS.map((tool) => tool.name)),
+      tools: describedTools(KEY_RUN).filter((tool) => !overrides.only || overrides.only.includes(tool.name)),
       prompts: overrides.prompts ?? [],
       handlers: toolHandlers({
         database: database.binding, accountId: 'organization-1', mail: { kind: 'none' },
@@ -66,17 +67,14 @@ const base = (overrides: { request?: ReturnType<typeof call>; grant?: string[]; 
   };
 };
 
-/** Opening the Account's Skills, which every run that holds them is offered whatever its grant. */
-const SKILL_READS = ['activate_skill', 'read_skill_resource'];
-
 const listed = (result: unknown): string[] => (result as { tools: Array<{ name: string }> }).tools.map((tool) => tool.name);
 const text = (result: unknown): string => (result as { content: Array<{ text: string }> }).content[0]?.text ?? '';
 
 describe('OrangeAgent as an MCP Server', () => {
-  it('offers every tool an Access Token can be granted, described as every other run is told it', async () => {
+  it('offers every tool a key’s run holds, described as every other run is told it', async () => {
     const response = await handleMcpServerRequest(base().input);
 
-    expect(listed(response.result)).toEqual(expect.arrayContaining(ACCESS_TOKEN_TOOLS.map((tool) => mcpToolName(tool.name))));
+    expect(listed(response.result)).toEqual(selectTools(KEY_RUN).map((tool) => mcpToolName(tool.name)));
     const tools = (response.result as { tools: Array<{ name: string; inputSchema: { required?: string[] } }> }).tools;
     expect(tools.find((tool) => tool.name === 'channel_send')?.inputSchema.required).toEqual(['channel', 'text']);
   });
@@ -88,38 +86,24 @@ describe('OrangeAgent as an MCP Server', () => {
   });
 
   it('tells a client only of the tools it is offered, by their listed names', async () => {
-    const { input } = base({ grant: ['query_contacts'], request: call('initialize', { protocolVersion: '2025-11-25' }) });
+    const { input } = base({ only: ['query_contacts', 'mail.search'], request: call('initialize', { protocolVersion: '2025-11-25' }) });
     let told: readonly string[] = [];
     await handleMcpServerRequest({ ...input, instructions: async (tools) => { told = tools; return ''; } });
-    expect(told).toEqual(['query_contacts', ...SKILL_READS]);
+    expect(told).toEqual(['query_contacts', 'mail_search']);
   });
 
-  it('lists only the tools the Access Token was granted', async () => {
-    const response = await handleMcpServerRequest(base({ grant: ['query_contacts'] }).input);
-
-    expect(listed(response.result)).toEqual(['query_contacts', ...SKILL_READS]);
-  });
-
-  it('offers the Account’s mailbox, calendar, and Google Tasks when the grant names them, as Operator Chat has them', async () => {
-    const response = await handleMcpServerRequest(base({ grant: ['mail.search', 'mail.read', 'mail.send', 'calendar.search', 'tasks.search', 'tasks.create', 'tasks.update', 'query_contacts'] }).input);
+  it('offers the Account’s mailbox, calendar, and Google Tasks, as Operator Chat has them', async () => {
+    const response = await handleMcpServerRequest(base().input);
 
     expect(listed(response.result)).toEqual(expect.arrayContaining(['mail_search', 'mail_read', 'mail_send', 'calendar_search', 'tasks_search', 'tasks_create', 'tasks_update', 'query_contacts']));
   });
 
-  it('refuses a call to a Task tool the grant does not name', async () => {
-    const { input } = base({ grant: ['query_contacts'], request: call('tools/call', { name: 'tasks.create', arguments: { title: '会費を集める', due: null } }) });
+  it('refuses a call to a tool the server does not offer rather than performing it', async () => {
+    const { input, sending } = base({ only: ['query_contacts'], request: call('tools/call', { name: 'channel.send', arguments: { contactId: 'contact-1', channel: 'line', text: 'hi' } }) });
 
     const response = await handleMcpServerRequest(input);
 
-    expect(response.error).toMatchObject({ code: -32602, message: 'This token may not call tasks.create.' });
-  });
-
-  it('refuses a tool outside the grant rather than performing it', async () => {
-    const { input, sending } = base({ grant: ['query_contacts'], request: call('tools/call', { name: 'channel.send', arguments: { contactId: 'contact-1', channel: 'line', text: 'hi' } }) });
-
-    const response = await handleMcpServerRequest(input);
-
-    expect(response.error?.message).toContain('channel.send');
+    expect(response.error).toMatchObject({ code: -32602, message: 'channel.send is not one of this server’s tools.' });
     expect(sending.sendToContact).not.toHaveBeenCalled();
   });
 
@@ -256,13 +240,13 @@ describe('OrangeAgent as an MCP Server', () => {
   });
 
   it('marks a stateless result complete, and leaves a handshake result as that revision shaped it', async () => {
-    const stateless = await handleMcpServerRequest({ ...base({ grant: ['query_contacts'] }).input, era: { kind: 'stateless', version: '2026-07-28' } });
-    const handshake = await handleMcpServerRequest(base({ grant: ['query_contacts'] }).input);
+    const stateless = await handleMcpServerRequest({ ...base({ only: ['query_contacts'] }).input, era: { kind: 'stateless', version: '2026-07-28' } });
+    const handshake = await handleMcpServerRequest(base({ only: ['query_contacts'] }).input);
 
     expect(stateless.result).toMatchObject({ resultType: 'complete', ttlMs: 0, cacheScope: 'private' });
-    expect(listed(stateless.result)).toEqual(['query_contacts', ...SKILL_READS]);
+    expect(listed(stateless.result)).toEqual(['query_contacts']);
     expect(handshake.result).not.toHaveProperty('resultType');
-    expect(listed(handshake.result)).toEqual(['query_contacts', ...SKILL_READS]);
+    expect(listed(handshake.result)).toEqual(['query_contacts']);
   });
 });
 
@@ -333,7 +317,7 @@ describe('the MCP endpoint’s answer', () => {
   });
 });
 
-describe('an Operator Token’s run', () => {
+describe('a key’s run', () => {
   it('hands the files a tool read over as themselves: an image as an image, text as its words, anything else as its bytes', async () => {
     const files = [
       { filename: 'map.png', mediaType: 'image/png', bytes: new Uint8Array([137, 80, 78, 71]) },
@@ -343,7 +327,7 @@ describe('an Operator Token’s run', () => {
     const response = await handleMcpServerRequest({
       request: call('tools/call', { name: 'mail.read', arguments: { messageId: 'm1' } }),
       origin: 'https://orangeagent.example',
-      run: OPERATOR_TOKEN_RUN,
+      tools: describedTools(KEY_RUN),
       prompts: [],
       handlers: { 'mail.read': async () => new FileAnswer({ subject: '遠足' }, files) },
     });
@@ -357,19 +341,5 @@ describe('an Operator Token’s run', () => {
         { type: 'resource', resource: { uri: `orangeagent://files/${encodeURIComponent('案内.pdf')}`, mimeType: 'application/pdf', blob: 'JVBERg==' } },
       ],
     });
-  });
-});
-
-describe('granted server tools', () => {
-  it('denies by default when a Token names nothing', () => {
-    expect(grantedServerTools([])).toEqual([]);
-  });
-
-  it('ignores a name that is not an Access Token’s to call', () => {
-    expect(grantedServerTools(['query_contacts', 'contacts.delete', 'run.token'])).toEqual(['query_contacts']);
-  });
-
-  it('reads a grant stored under an old name as the tool that replaced it, once', () => {
-    expect(grantedServerTools(['contacts.search', 'query_contacts'])).toEqual(['query_contacts']);
   });
 });

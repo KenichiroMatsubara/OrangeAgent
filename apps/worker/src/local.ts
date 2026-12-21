@@ -11,7 +11,10 @@
  * offered the tool, and a task whose computer goes away fails as it is.
  */
 
-import { isActiveIdentity, operatorTokenStands } from './operator';
+import type { LocalState } from '@mail/domain';
+
+import { stands } from './credential';
+import { isActiveIdentity } from './operator';
 import type { AccountDatabase } from './storage/database';
 import type { Bindings } from './types';
 
@@ -30,13 +33,28 @@ export interface LocalHolder {
 /** What the Worker asks the Account's object: who is on the socket, to do a task, or to let the socket go. */
 export type LocalEntrance =
   | { kind: 'present' }
-  | { kind: 'ask'; task: string }
+  | { kind: 'ask'; task: string; conversation?: string }
   | { kind: 'dismiss' };
 
-/** The Local Agent as an answer holds it. */
+/** Who is on the socket and what their computer last said of itself. */
+export interface LocalPresence extends LocalHolder {
+  state: LocalState | null;
+}
+
+/** What one task came to: the Local Agent's own answer, or why it gave none. */
+export type LocalOutcome =
+  | { answer: string; conversation?: string; costUsd?: number }
+  | { isError: true; message: string };
+
+/** The Local Agent as a run holds it. */
 export interface LocalAgent {
-  /** Hands the task over and waits for what came of it: `{ answer }`, or a refusal saying why there is none. */
-  ask: (task: string) => Promise<unknown>;
+  /**
+   * Hands the task over and waits for what came of it: the answer, with the
+   * conversation it was done in and what it cost when the computer says, or a
+   * refusal saying why there is none. `conversation` goes on with one an
+   * earlier answer named.
+   */
+  ask: (task: string, conversation?: string) => Promise<LocalOutcome>;
 }
 
 /** The part of a Durable Object namespace the Account's object is reached through. */
@@ -56,10 +74,10 @@ export const serveLocal = (input: { namespace: LocalNamespace; accountId: string
     headers: { Upgrade: 'websocket', [LOCAL_HOLDER_HEADER]: JSON.stringify(input.holder) },
   });
 
-/** Whose computer is connected as the Account's Local Agent now, or null when none is. */
-export const presentLocal = async (input: { namespace: LocalNamespace; accountId: string }): Promise<LocalHolder | null> => {
+/** Whose computer is connected as the Account's Local Agent now and what it says of itself, or null when none is. */
+export const presentLocal = async (input: { namespace: LocalNamespace; accountId: string }): Promise<LocalPresence | null> => {
   const present = await objectOf(input.namespace, input.accountId).fetch('https://local-calls.internal/entrance', { method: 'POST', body: JSON.stringify({ kind: 'present' } satisfies LocalEntrance) });
-  return present.ok ? await present.json() as LocalHolder : null;
+  return present.ok ? await present.json() as LocalPresence : null;
 };
 
 /**
@@ -77,19 +95,19 @@ export const reachLocal = async (input: { namespace: LocalNamespace; accountId: 
     return null;
   }
   return {
-    ask: async (task) => {
-      const answered = await put({ kind: 'ask', task });
+    ask: async (task, conversation) => {
+      const answered = await put({ kind: 'ask', task, ...(conversation ? { conversation } : {}) });
       if (answered.status === 404) return { isError: true, message: 'The Local Agent is no longer connected, so the task was not handed over. Say so, and that the computer must be on with Claude Code running.' };
       if (!answered.ok) return { isError: true, message: 'The Local Agent did not answer in ten minutes. It may still be working or may have finished without answering, so do not ask it again for the same work; say what you asked and that no answer came.' };
-      return answered.json();
+      return await answered.json() as LocalOutcome;
     },
   };
 };
 
 /**
- * The Local Agent an Operator Chat answer of this Account holds, or null: no
- * object is bound, no computer is connected, or the Operator Token that
- * admitted it was revoked, has expired, or its member has left the Account.
+ * The Local Agent a run of this Account a person is at holds, or null: no
+ * object is bound, no computer is connected, or the key that admitted it was
+ * revoked, has expired, or its member has left the Account.
  */
 export const accountLocal = (input: { env: Bindings; accountId: string; db: AccountDatabase; at: Date }): Promise<LocalAgent | null> => {
   const { env, accountId, db, at } = input;
@@ -97,7 +115,7 @@ export const accountLocal = (input: { env: Bindings; accountId: string; db: Acco
   return reachLocal({
     namespace: env.LOCAL_CALLS,
     accountId,
-    stands: async (holder) => await operatorTokenStands({ db, tokenId: holder.tokenId, at })
+    stands: async (holder) => await stands({ db, keyId: holder.tokenId, at })
       && await isActiveIdentity({ control: env.CONTROL_DB, accountId, identityId: holder.identityId }),
   });
 };

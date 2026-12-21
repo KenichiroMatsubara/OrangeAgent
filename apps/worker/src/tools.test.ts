@@ -1,4 +1,4 @@
-import { OPERATOR_CHAT_RUN, OPERATOR_TOKEN_RUN, TOOLS, automationRun, withLocal } from '@mail/domain';
+import { KEY_RUN, OPERATOR_CHAT_RUN, TOOLS, automationRun, withLocal } from '@mail/domain';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { McpFetch } from './mcp';
@@ -72,7 +72,7 @@ describe('every entrance selects from the one list', () => {
     const files = (run: Parameters<typeof describedTools>[0]) => Object.keys((describedTools(run).find((tool) => tool.name === name)?.parameters.properties ?? {}) as Record<string, unknown>).includes('files');
 
     expect(files(OPERATOR_CHAT_RUN)).toBe(true);
-    expect(files(OPERATOR_TOKEN_RUN)).toBe(false);
+    expect(files(KEY_RUN)).toBe(false);
     expect(files(automationRun('unattended'))).toBe(false);
   });
 
@@ -107,13 +107,14 @@ describe('one way to ask the Local Agent', () => {
     await expect(none['local.ask']?.({ task: 'ls' })).resolves.toMatchObject({ isError: true, message: expect.stringContaining('holds no Local Agent') });
   });
 
-  it('is described to a conversation whose Account has a computer connected, and to no other run', () => {
+  it('is described to a run a person is at whose Account has a computer connected, and to no other run', () => {
     const offered = (run: Parameters<typeof describedTools>[0]) => describedTools(run).some((tool) => tool.name === 'local.ask');
 
     expect(offered(withLocal(OPERATOR_CHAT_RUN))).toBe(true);
     expect(offered(OPERATOR_CHAT_RUN)).toBe(false);
     expect(offered(automationRun('unattended'))).toBe(false);
-    expect(offered(OPERATOR_TOKEN_RUN)).toBe(false);
+    expect(offered(withLocal(KEY_RUN))).toBe(true);
+    expect(offered(KEY_RUN)).toBe(false);
   });
 });
 

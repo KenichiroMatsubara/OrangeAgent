@@ -165,8 +165,8 @@ const transcriptSummary: TranscriptSummary = {
 const transcriptDetail: TranscriptDetail = {
   ...transcriptSummary, lines: [{ at: 0.5, speaker: '話者1', text: '開会します。' }], minutes: null, minutesError: null, minutesModel: null, minutesInstructions: '',
 };
-const accessToken: AccessToken = { id: 'token-1', name: 'Agent', lastUsedAt: null, tools: ['send_message'] };
-const issuedToken: IssuedAccessToken = { id: 'token-1', name: 'Agent', tools: ['send_message'], token: 'secret', url: 'https://orangeagent.example/api/public/organizations/org-1/mcp' };
+const accessToken: AccessToken = { id: 'token-1', name: 'Agent', lastUsedAt: null };
+const issuedToken: IssuedAccessToken = { id: 'token-1', name: 'Agent', token: 'secret', url: 'https://orangeagent.example/api/public/organizations/org-1/mcp' };
 const operatorToken: OperatorToken = { id: 'operator-1', email: 'owner@example.com', client: 'Claude', createdAt: AT, expiresAt: AT, lastUsedAt: null, local: false };
 const loginCode: IssuedLoginCode = {
   code: 'ABCD-EFGH', expiresAt: AT,
@@ -825,13 +825,13 @@ const table: { [K in Method]: Row<K> } = {
     kind: 'json', route: 'GET /api/organizations/:accountId/access-tokens', call: (c) => c.accessTokens(A),
     sends: { method: 'GET', path: '/api/organizations/org-1/access-tokens' }, data: [accessToken],
   },
-  // Reads `name`, `contactListId`, `tools`, `suppressionWindow`.
+  // Reads `name`.
   issueAccessToken: {
     kind: 'json', route: 'POST /api/organizations/:accountId/access-tokens',
-    call: (c) => c.issueAccessToken(A, { name: 'Agent', tools: ['send_message'] }),
+    call: (c) => c.issueAccessToken(A, { name: 'Agent' }),
     sends: {
       method: 'POST', path: '/api/organizations/org-1/access-tokens',
-      body: { json: { name: 'Agent', tools: ['send_message'] } },
+      body: { json: { name: 'Agent' } },
     },
     data: issuedToken,
   },
@@ -846,6 +846,11 @@ const table: { [K in Method]: Row<K> } = {
   mcpEndpoint: {
     kind: 'json', route: 'GET /api/organizations/:accountId/mcp-endpoint', call: (c) => c.mcpEndpoint(A),
     sends: { method: 'GET', path: '/api/organizations/org-1/mcp-endpoint' }, data: { url: 'https://orangeagent.example/api/public/organizations/org-1/mcp' },
+  },
+  local: {
+    kind: 'json', route: 'GET /api/organizations/:accountId/local', call: (c) => c.local(A),
+    sends: { method: 'GET', path: '/api/organizations/org-1/local' },
+    data: { email: 'owner@example.com', name: '書斎の Mac', app: 'OrangeDesk 0.3.0', budget: { month: '2026-08', limitUsd: 20, spentUsd: 3.5 } },
   },
   issueLoginCode: {
     kind: 'json', route: 'POST /api/organizations/:accountId/login-codes', call: (c) => c.issueLoginCode(A),

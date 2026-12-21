@@ -3,9 +3,9 @@
 import { env, exports } from 'cloudflare:workers';
 import { evictDurableObject, runInDurableObject } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
-import { LOCAL_PING, LOCAL_PONG, type LocalAnswer, type LocalAsk } from '@mail/domain';
+import { LOCAL_PING, LOCAL_PONG, type LocalAnswer, type LocalAsk, type LocalState } from '@mail/domain';
 
-import { accountLocal, localName, reachLocal, serveLocal, type LocalHolder } from './local';
+import { accountLocal, localName, presentLocal, reachLocal, serveLocal, type LocalHolder } from './local';
 import { exchangeLoginCode, issueLoginCode, revokeOperatorToken } from './operator';
 import { accountDatabase } from './storage/database';
 import { ACCOUNT, OWNER, seedAccount } from '../test/runtime';
@@ -50,6 +50,40 @@ const reach = (stands = true) => reachLocal({ namespace: calls, accountId: ACCOU
 const object = () => calls.get(calls.idFromName(localName(ACCOUNT)));
 
 describe('an Account\'s Local Agent object in the Workers runtime', () => {
+  it('hands the computer the conversation to go on with, and hands back the one it worked in and what the work cost', async () => {
+    const asked: LocalAsk[] = [];
+    const computer = await connect((ask) => {
+      asked.push(ask);
+      return { type: 'answer', id: ask.id, text: '続けました。', conversation: 'conversation-7', costUsd: 0.42 };
+    });
+
+    const local = await reach();
+    const first = await local?.ask('ビルドして');
+    const second = await local?.ask('テストも流して', 'conversation-7');
+
+    expect(first).toEqual({ answer: '続けました。', conversation: 'conversation-7', costUsd: 0.42 });
+    expect(second).toEqual(first);
+    expect(asked.map((ask) => ask.conversation)).toEqual([undefined, 'conversation-7']);
+    computer.socket.close();
+  });
+
+  it('keeps what the computer last said of itself, read as no more than it may say, and forgets it when another computer connects', async () => {
+    const STATE: LocalState = { type: 'state', name: '書斎の Mac', app: 'OrangeDesk 0.5.0', budget: { month: '2026-12', limitUsd: 20, spentUsd: 3.5 } };
+    const first = await connect();
+    first.socket.send(JSON.stringify(STATE));
+    await reach();
+
+    await expect(presentLocal({ namespace: calls, accountId: ACCOUNT })).resolves.toEqual({ ...HOLDER, state: STATE });
+
+    first.socket.send(JSON.stringify({ type: 'state', name: 'x'.repeat(200), app: 'a', budget: { month: 'December', limitUsd: -1, spentUsd: 'much' } }));
+    await reach();
+    await expect(presentLocal({ namespace: calls, accountId: ACCOUNT })).resolves.toEqual({ ...HOLDER, state: { type: 'state', name: 'x'.repeat(80), app: 'a', budget: null } });
+
+    const second = await connect();
+    await expect(presentLocal({ namespace: calls, accountId: ACCOUNT })).resolves.toEqual({ ...HOLDER, state: null });
+    second.socket.close();
+  });
+
   it('hands a task to the computer on the socket, and the computer\'s answer back', async () => {
     const computer = await connect();
 

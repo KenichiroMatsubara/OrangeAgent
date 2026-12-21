@@ -191,6 +191,7 @@ describe('Account database resolver', () => {
       { name: '0067_plain_access_tokens.sql' },
       { name: '0068_contacts_only_reached.sql' },
       { name: '0069_artifacts.sql' },
+      { name: '0070_key_issuer.sql' },
     ]);
   });
 
