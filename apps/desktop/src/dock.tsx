@@ -4,7 +4,7 @@
  * whether it has written since it was last looked at.
  */
 import { Columns2Icon, Maximize2Icon, Minimize2Icon, PlusIcon, RotateCwIcon, XIcon } from 'lucide-react';
-import { type ReactElement, useEffect, useLayoutEffect, useRef } from 'react';
+import { type ReactElement, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 
 import { useStore } from './store';
 import { closeTerminal, fitTerminal, focusTerminal, restartTerminal, screenOf, showTerminal, startTerminal, terminals, type Session } from './terminals';
@@ -49,8 +49,9 @@ interface DockProps {
 }
 
 export const Dock = ({ root, full, grid, onFull, onGrid, onHide }: DockProps): ReactElement => {
-  const sessions = useStore(terminals, (state) => state.sessions);
-  const active = useStore(terminals, (state) => state.active);
+  const all = useStore(terminals, (state) => state.sessions);
+  const active = useStore(terminals, (state) => state.active[root] ?? null);
+  const sessions = useMemo(() => all.filter((session) => session.root === root), [all, root]);
   const shown = sessions.find((session) => session.id === active) ?? null;
   const columns = Math.ceil(Math.sqrt(sessions.length));
   return (
@@ -66,7 +67,7 @@ export const Dock = ({ root, full, grid, onFull, onGrid, onHide }: DockProps): R
           ))}
         </div>
         <div className="tabs-tools">
-          <IconButton label="新しいターミナル" onClick={() => startTerminal({ cwd: root })}><PlusIcon size={15} /></IconButton>
+          <IconButton label="新しいターミナル" onClick={() => startTerminal({ root, cwd: root })}><PlusIcon size={15} /></IconButton>
           {shown && !shown.running && shown.command ? <IconButton label="もう一度実行" onClick={() => restartTerminal(shown.id)}><RotateCwIcon size={14} /></IconButton> : null}
           <IconButton label="すべて並べて表示" active={grid} disabled={sessions.length < 2} onClick={onGrid}><Columns2Icon size={15} /></IconButton>
           <IconButton label={full ? '元の大きさに戻す' : '広げる'} onClick={onFull}>{full ? <Minimize2Icon size={14} /> : <Maximize2Icon size={14} />}</IconButton>
@@ -77,7 +78,7 @@ export const Dock = ({ root, full, grid, onFull, onGrid, onHide }: DockProps): R
         {sessions.length === 0 ? (
           <Empty>
             <span>ターミナルはまだありません。</span>
-            <button type="button" className="button" onClick={() => startTerminal({ cwd: root })}>ターミナルを開く</button>
+            <button type="button" className="button" onClick={() => startTerminal({ root, cwd: root })}>ターミナルを開く</button>
           </Empty>
         ) : null}
         {grid && sessions.length > 1 ? (

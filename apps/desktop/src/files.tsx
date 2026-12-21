@@ -9,8 +9,9 @@ import { status, type Status } from './git';
 import { call } from './host';
 import { attempt } from './notice';
 import { askConfirm, askText, openMenu } from './overlay';
+import { useFront, useProject } from './project';
 import { pulse } from './pulse';
-import { keep, kept, useStore } from './store';
+import { keep, kept } from './store';
 import { moveFile, openFile, tabs } from './tabs';
 import { startTerminal } from './terminals';
 import { Empty, IconButton } from './ui';
@@ -59,8 +60,9 @@ export const Files = ({ root }: { readonly root: string }): ReactElement => {
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(kept<string[]>(openKey, [])));
   const [listing, setListing] = useState<Listing>({});
   const [again, setAgain] = useState(0);
-  const state = useStore(status, (current) => current);
-  const active = useStore(tabs, (current) => current.active);
+  const state = useProject(status, (current) => current);
+  const inFront = useFront();
+  const active = useProject(tabs, (current) => current.active);
   const marks = useMemo(() => letters(root, state), [root, state]);
 
   useEffect(() => {
@@ -81,10 +83,11 @@ export const Files = ({ root }: { readonly root: string }): ReactElement => {
   }, [root, open, state, again]);
 
   useEffect(() => {
+    if (!inFront) return;
     const refresh = (): void => setAgain((count) => count + 1);
     window.addEventListener('focus', refresh);
     return () => window.removeEventListener('focus', refresh);
-  }, []);
+  }, [inFront]);
 
   const toggle = (path: string): void => {
     const next = new Set(open);
@@ -132,7 +135,7 @@ export const Files = ({ root }: { readonly root: string }): ReactElement => {
         { label: '新しいファイル…', onSelect: () => void create(dir, false) },
         { label: '新しいフォルダ…', onSelect: () => void create(dir, true) },
         'separator',
-        { label: 'ここでターミナルを開く', onSelect: () => startTerminal({ cwd: whole(dir) }) },
+        { label: 'ここでターミナルを開く', onSelect: () => startTerminal({ root, cwd: whole(dir) }) },
         { label: 'パスをコピー', onSelect: () => void navigator.clipboard.writeText(whole(entry?.path ?? '')) },
         ...(entry === null ? [] : ['separator' as const, { label: '名前を変える…', onSelect: () => void rename(entry) }, { label: '削除…', danger: true, onSelect: () => void remove(entry) }]),
       ],

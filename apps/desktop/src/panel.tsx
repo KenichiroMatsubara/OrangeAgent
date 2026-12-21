@@ -1,0 +1,52 @@
+/** The Git panel: what is changed and the commit, or the branches. */
+import { GitCompareIcon, HistoryIcon } from 'lucide-react';
+import { type ReactElement, useState } from 'react';
+
+import { Changes } from './changes';
+import type { Status } from './git';
+import { call } from './host';
+import { attempt } from './notice';
+import { pulse } from './pulse';
+import { RefList, useRefs } from './refs';
+import { keep, kept } from './store';
+import { openCompare, openHistory } from './tabs';
+import { showCommit } from './trace';
+import { Empty, IconButton } from './ui';
+
+type Side = 'changes' | 'branches';
+
+const KEY = 'desk:git:side';
+
+const Branches = ({ root, state }: { readonly root: string; readonly state: Status }): ReactElement => <RefList root={root} state={state} refs={useRefs(root, true)} onStash={(stash) => showCommit(stash.hash)} />;
+
+export const GitPanel = ({ root, state }: { readonly root: string; readonly state: Status }): ReactElement => {
+  const [side, setSide] = useState<Side>(() => kept<Side>(KEY, 'changes'));
+  if (!state.repository) {
+    return (
+      <>
+        <div className="panel-head"><span>Git</span></div>
+        <Empty>
+          <span>このフォルダは git のリポジトリではありません。</span>
+          <button type="button" className="button" onClick={() => void attempt(() => call('git.init', { root })).then(pulse)}>リポジトリを作る（git init）</button>
+        </Empty>
+      </>
+    );
+  }
+  const turn = (next: Side): void => {
+    keep(KEY, next);
+    setSide(next);
+  };
+  return (
+    <>
+      <div className="panel-head">
+        <span className="sides" role="tablist" aria-label="Git">
+          <button type="button" role="tab" aria-selected={side === 'changes'} onClick={() => turn('changes')}>変更{state.files.length > 0 ? ` ${state.files.length}` : ''}</button>
+          <button type="button" role="tab" aria-selected={side === 'branches'} onClick={() => turn('branches')}>ブランチ</button>
+        </span>
+        <IconButton label="ブランチ差分" onClick={openCompare}><GitCompareIcon size={14} /></IconButton>
+        <IconButton label="履歴" onClick={openHistory}><HistoryIcon size={14} /></IconButton>
+      </div>
+      {side === 'changes' ? <Changes root={root} status={state} /> : <Branches root={root} state={state} />}
+    </>
+  );
+};

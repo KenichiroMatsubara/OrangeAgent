@@ -6,6 +6,7 @@
  */
 import { useEffect, useRef } from 'react';
 
+import { useFront } from './project';
 import { createStore, useStore, type Store } from './store';
 
 const INTERVAL = 3000;
@@ -26,8 +27,14 @@ export const startPulse = (): void => {
   window.addEventListener('focus', pulse);
 };
 
-/** The number of the latest pulse, for an effect to depend on. */
-export const usePulse = (): number => useStore(beat, (count) => count);
+/** The number of the latest pulse, for an effect to depend on. In a project not in front it stands still, and catches up when the project comes to the front. */
+export const usePulse = (): number => {
+  const inFront = useFront();
+  const last = useRef(beat.get());
+  const count = useStore(beat, (current) => (inFront ? current : last.current));
+  last.current = count;
+  return count;
+};
 
 /**
  * Runs `load` now, at every pulse, and whenever `keys` change, never two at once: a pulse that

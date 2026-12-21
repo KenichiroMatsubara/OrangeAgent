@@ -141,6 +141,15 @@ export const markSeen = (id: string): void => put(id, { ...(activities.get()[id]
 /** A conversation removed has nothing to show. */
 export const forget = (id: string): void => put(id, IDLE);
 
+/** What several conversations are doing, as one: a project's, for a list of projects. */
+export const together = (all: ReadonlyArray<Activity>): Activity => ({
+  answering: all.some((activity) => activity.answering),
+  asking: all.some((activity) => activity.asking),
+  subagents: all.flatMap((activity) => activity.subagents),
+  programs: all.flatMap((activity) => activity.programs),
+  ended: all.some((activity) => activity.ended === 'failed') ? 'failed' : all.some((activity) => activity.ended === 'completed') ? 'completed' : null,
+});
+
 /** One mark of the list, in the order they are shown: what needs the person first. */
 export interface Mark {
   readonly kind: 'asking' | 'answering' | 'subagents' | 'programs' | 'completed' | 'failed';

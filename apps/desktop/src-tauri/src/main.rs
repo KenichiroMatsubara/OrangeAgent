@@ -196,6 +196,8 @@ fn menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
             &item("terminal", "新しいターミナル", "CmdOrCtrl+T")?,
             &line()?,
             &item("finder", "ファイルを開く…", "CmdOrCtrl+P")?,
+            &item("repositories", "リポジトリを切り替える…", "CmdOrCtrl+Shift+O")?,
+            &item("branches", "ブランチを切り替える…", "CmdOrCtrl+Shift+B")?,
             &line()?,
             &item("close", "タブを閉じる", "CmdOrCtrl+W")?,
         ],

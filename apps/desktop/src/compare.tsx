@@ -9,13 +9,14 @@ import { type ReactElement, useEffect, useState } from 'react';
 import { status, type Based, type Branch } from './git';
 import { call, reason } from './host';
 import { menuUnder } from './overlay';
+import { useProject } from './project';
 import { usePulse } from './pulse';
 import { RangeView } from './range';
-import { keep, kept, useStore } from './store';
+import { keep, kept } from './store';
 import { Empty } from './ui';
 
 export const Compare = ({ root, active }: { readonly root: string; readonly active: boolean }): ReactElement => {
-  const state = useStore(status, (current) => current);
+  const state = useProject(status, (current) => current);
   const [withBranch, setWithBranch] = useState<string | null>(() => kept<string | null>(`desk:compare:${root}`, null));
   const [working, setWorking] = useState<boolean>(() => kept('desk:compare:working', true));
   const [based, setBased] = useState<Based | null>(null);
@@ -41,7 +42,7 @@ export const Compare = ({ root, active }: { readonly root: string; readonly acti
   }, [root, withBranch, head, active, state?.repository]);
 
   const choose = async (element: Element): Promise<void> => {
-    const branches = await call<Branch[]>('git.branches', { root });
+    const branches = await call<Branch[]>('branch.list', { root });
     menuUnder(element, [
       { heading: '比べる相手' },
       ...branches.filter((branch) => !branch.current).slice(0, 40).map((branch) => ({

@@ -17,17 +17,18 @@ import { EditorView, gutter, GutterMarker, keymap } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
 import { basicSetup } from 'codemirror';
 import { GitCompareIcon, HistoryIcon, UserIcon } from 'lucide-react';
-import { type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactElement, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import { lineMarks, parseDiff, type LineMark } from './diff';
 import { ago, isUntracked, status, type Based, type Blamed, type Patch } from './git';
 import { call, reason } from './host';
 import { fail } from './notice';
+import { ProjectRoot, useProject } from './project';
 import { pulse, usePulse } from './pulse';
-import { keep, kept, useStore } from './store';
+import { keep, kept } from './store';
 import { markDirty, tabs, takePlace, type Place } from './tabs';
 import { showCommit, showFileHistory } from './trace';
-import { basename, workspace } from './workspace';
+import { basename } from './workspace';
 import { Empty, IconButton } from './ui';
 
 interface Contents {
@@ -214,8 +215,8 @@ export const Editor = ({ id, path, active }: EditorProps): ReactElement => {
   const [problem, setProblem] = useState<string | null>(null);
   const [moved, setMoved] = useState(false);
   const beat = usePulse();
-  const root = useStore(workspace, (current) => current.root);
-  const state = useStore(status, (current) => current);
+  const root = useContext(ProjectRoot);
+  const state = useProject(status, (current) => current);
   // The file's path from the top of the repository; null for a file in none.
   const inside = state?.repository && path.startsWith(`${state.top}/`) ? path.slice(state.top.length + 1) : null;
   const untracked = inside !== null && (state?.files.some((file) => file.path === inside && isUntracked(file)) ?? false);
@@ -235,7 +236,7 @@ export const Editor = ({ id, path, active }: EditorProps): ReactElement => {
       void call('files.write', { path, text: text.toString() })
         .then(() => {
           saved.current = text;
-          markDirty(id, !editor.state.doc.eq(text));
+          markDirty(root, id, !editor.state.doc.eq(text));
           setMoved(false);
           setVersion((count) => count + 1);
           pulse();
@@ -259,7 +260,7 @@ export const Editor = ({ id, path, active }: EditorProps): ReactElement => {
           look,
           colors,
           EditorView.updateListener.of((update) => {
-            if (update.docChanged && saved.current) markDirty(id, !update.state.doc.eq(saved.current));
+            if (update.docChanged && saved.current) markDirty(root, id, !update.state.doc.eq(saved.current));
           }),
         ],
       });
@@ -267,7 +268,7 @@ export const Editor = ({ id, path, active }: EditorProps): ReactElement => {
       saved.current = state.doc;
       view.current = editor;
       setVersion((count) => count + 1);
-      const first = takePlace(id);
+      const first = takePlace(root, id);
       if (first) reveal(editor, first);
       const described = LanguageDescription.matchFilename(languages, basename(path));
       const support = await described?.load().catch(() => null);
@@ -280,16 +281,16 @@ export const Editor = ({ id, path, active }: EditorProps): ReactElement => {
       stale = true;
       view.current?.destroy();
       view.current = null;
-      markDirty(id, false);
+      markDirty(root, id, false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, path]);
 
   // Brought to the front, or asked to show a place while in front: go there, and take the keys.
-  const asked = useStore(tabs, (state) => state.places[id]);
+  const asked = useProject(tabs, (state) => state.places[id]);
   useEffect(() => {
     if (!active || view.current === null) return;
-    const place = takePlace(id);
+    const place = takePlace(root, id);
     if (place) reveal(view.current, place);
     else view.current.focus();
   }, [active, asked, id]);
@@ -307,7 +308,7 @@ export const Editor = ({ id, path, active }: EditorProps): ReactElement => {
         const selection = editor.state.selection.main;
         editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: contents.text }, selection: { anchor: Math.min(selection.anchor, contents.text.length), head: Math.min(selection.head, contents.text.length) } });
         saved.current = editor.state.doc;
-        markDirty(id, false);
+        markDirty(root, id, false);
         setVersion((count) => count + 1);
       })
       .catch(() => undefined);
@@ -322,7 +323,7 @@ export const Editor = ({ id, path, active }: EditorProps): ReactElement => {
     const contents = await call<Contents>('files.read', { path });
     editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: contents.text } });
     saved.current = editor.state.doc;
-    markDirty(id, false);
+    markDirty(root, id, false);
     setMoved(false);
     setVersion((count) => count + 1);
   };

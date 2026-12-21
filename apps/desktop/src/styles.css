@@ -82,6 +82,9 @@ input, textarea { font: inherit; color: inherit; }
 ::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--muted) 60%, transparent); background-clip: content-box; }
 ::-webkit-scrollbar-corner { background: transparent; }
 
+/* The projects open: the one in front fills the window, the others stay laid out behind it. */
+.project { height: 100%; }
+.project[hidden] { display: none; }
 .app { display: grid; grid-template-rows: var(--bar) minmax(0, 1fr); height: 100%; }
 
 /* The bar at the top, which the window is dragged by. */
@@ -251,9 +254,7 @@ textarea.input { height: auto; padding: 6px 8px; resize: none; line-height: 1.45
 .welcome h1 { margin: 0 0 4px; font-size: 22px; }
 .welcome p { margin: 0 0 18px; color: var(--muted); }
 .welcome-open { display: flex; gap: 8px; margin-bottom: 22px; }
-.welcome-list { border: 1px solid var(--border); border-radius: 9px; overflow: hidden; background: var(--panel); }
-.welcome-list .row { height: 34px; padding: 0 8px 0 12px; }
-.welcome-list .row + .row { border-top: 1px solid var(--border); }
+.welcome-list { display: flex; flex-direction: column; height: min(420px, 50vh); border: 1px solid var(--border); border-radius: 9px; overflow: hidden; background: var(--panel); }
 
 /* The editor. */
 .editor { position: absolute; inset: 0; display: flex; flex-direction: column; }
@@ -330,10 +331,43 @@ textarea.input { height: auto; padding: 6px 8px; resize: none; line-height: 1.45
 .graph path { fill: none; stroke-width: 1.7; }
 .history-author { flex: none; max-width: 120px; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 12px; }
 .history-time { flex: none; width: 64px; text-align: right; color: var(--faint); font-size: 12px; }
-.history-branches { flex: none; min-width: 0; overflow: auto; border-right: 1px solid var(--border); }
-.history[data-narrow] > .history-branches { max-height: 26%; border-right: 0; border-bottom: 1px solid var(--border); }
-.history-branches .row { padding-left: 4px; }
+.history-branches { flex: none; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; border-right: 1px solid var(--border); }
+.history[data-narrow] > .history-branches { height: 32%; border-right: 0; border-bottom: 1px solid var(--border); }
 .history-branches .section { background: var(--bg); }
+
+/* The branches as a tree, in the Git panel and beside the history. */
+.sides { display: flex; gap: 2px; }
+.sides button { height: 22px; padding: 0 8px; border-radius: 5px; color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+.sides button:hover { color: var(--text); }
+.sides button[aria-selected='true'] { background: var(--raised); color: var(--text); }
+.refs { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.refs-tools { flex: none; display: flex; align-items: center; gap: 2px; padding: 4px 6px 6px 8px; }
+.refs-tools .input { flex: 1; min-width: 0; height: 24px; font-size: 12px; margin-right: 2px; }
+.refs-body { flex: 1; min-height: 0; overflow: auto; }
+.refs .row[data-current] .row-name { font-weight: 700; }
+.refs .branch-here { color: var(--accent); }
+.section-button { width: 100%; text-align: left; }
+.section-button:hover { color: var(--text); }
+.section-button svg { flex: none; }
+.refs-chosen { flex: none; display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 12px; border-top: 1px solid var(--border); font-size: 12px; }
+.refs-chosen > span { flex: 1; }
+.refs-chosen .button { display: inline-flex; align-items: center; gap: 5px; }
+
+/* The repositories. Where a dragged row would land is a line beside a row, or the group lit. */
+.repositories { padding-bottom: 32px; }
+.repository { position: relative; height: 38px; gap: 8px; }
+.repository-icon { position: relative; display: grid; place-items: center; flex: none; }
+.repository-open { position: absolute; right: -3px; bottom: -2px; width: 7px; height: 7px; border-radius: 50%; background: var(--add); box-shadow: 0 0 0 2px var(--panel); }
+.repository-words { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.repository-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.repository-branch { color: var(--faint); font-size: 11px; overflow: hidden; text-overflow: ellipsis; }
+.repository-group { position: relative; height: 26px; padding-left: 6px; color: var(--muted); font-size: 12px; font-weight: 700; }
+.row[data-landing='before']::before, .row[data-landing='after']::after { content: ''; position: absolute; left: 6px; right: 6px; height: 2px; border-radius: 1px; background: var(--accent); }
+.row[data-landing='before']::before { top: -1px; }
+.row[data-landing='after']::after { bottom: -1px; }
+.row[data-landing='inside'] { background: color-mix(in srgb, var(--accent) 24%, transparent); }
+.finder .row { height: 28px; padding: 0 10px; }
+.icon-button svg.pulse { opacity: 0.4; }
 .menu-item[data-danger]:disabled { color: var(--faint); }
 button.tag { cursor: pointer; }
 .history-tools { height: auto; min-height: 32px; padding-top: 2px; padding-bottom: 2px; flex-wrap: wrap; row-gap: 2px; }

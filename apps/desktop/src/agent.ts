@@ -131,6 +131,8 @@ export interface Settled {
 
 export interface Conversation {
   readonly id: string;
+  /** The project's folder, which the agent works in. */
+  readonly root: string;
   readonly transport: ChatTransport;
   /** Hears the end of each answer until the returned function is called. */
   readonly onSettled: (listener: (settled: Settled) => void) => () => void;
@@ -945,7 +947,7 @@ const create = (meta: ThreadMeta, loaded: Projection, keptChildren: Children = n
     };
   };
 
-  return { id: meta.id, transport, onSettled, busy: () => turn !== null, rest, keepNow };
+  return { id: meta.id, root: meta.root, transport, onSettled, busy: () => turn !== null, rest, keepNow };
 };
 
 const open = new Map<string, Promise<Conversation | null>>();
@@ -982,15 +984,16 @@ export const closeConversation = async (id: string): Promise<void> => {
   forget(id);
 };
 
-/** How many conversations have an answer being written or waiting for the person. */
-export const busyCount = async (): Promise<number> => (await Promise.all(open.values())).filter((conversation) => conversation?.busy() === true).length;
+/** How many conversations, of one project or of all, have an answer being written or waiting for the person. */
+export const busyCount = async (root: string | null = null): Promise<number> =>
+  (await Promise.all(open.values())).filter((conversation) => conversation?.busy() === true && (root === null || conversation.root === root)).length;
 
 /** Keeps every open conversation now, before the app ends. */
 export const keepAll = async (): Promise<void> => {
   for (const conversation of await Promise.all(open.values())) await conversation?.keepNow();
 };
 
-/** Ends every agent's process, when the project is closed. Each conversation is kept. */
-export const restAll = async (): Promise<void> => {
-  for (const conversation of await Promise.all(open.values())) await conversation?.rest();
+/** Ends the processes of a project's agents, when the project is closed. Each conversation is kept. */
+export const restProject = async (root: string): Promise<void> => {
+  for (const conversation of await Promise.all(open.values())) if (conversation?.root === root) await conversation.rest();
 };

@@ -172,6 +172,28 @@ pub fn open(args: OpenArgs) -> Answer {
     answer(true)
 }
 
+#[derive(Deserialize)]
+pub struct RevealArgs {
+    path: String,
+}
+
+/// Shows a folder or file of the machine where the system keeps its files (the Finder on a Mac).
+pub fn reveal(args: RevealArgs) -> Answer {
+    let path = Path::new(&args.path);
+    if !path.is_absolute() || !path.exists() {
+        return Err(format!("見つかりません: {}", args.path));
+    }
+    let mut command = if cfg!(target_os = "macos") { Command::new("open") } else { Command::new("xdg-open") };
+    if cfg!(target_os = "macos") {
+        command.arg("-R");
+    }
+    let status = command.arg(path).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().map_err(|error| format!("表示できませんでした: {error}"))?;
+    if !status.success() {
+        return Err(format!("表示できませんでした: {}", args.path));
+    }
+    answer(true)
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::Instant;

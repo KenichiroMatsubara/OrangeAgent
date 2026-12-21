@@ -3,7 +3,7 @@
  * (merge, rebase, cherry-pick, revert, reset): which of them mean anything as things stand, what
  * a hard reset throws away, and where a branch's newest commit is among the commits read so far.
  */
-import type { Branch, Status } from './git';
+import type { Branch, Commit, Status } from './git';
 
 /** Why nothing can be brought into the branch checked out now; null when it can. */
 export const held = (state: Status): string | null => {
@@ -45,7 +45,7 @@ export interface BranchMoves {
 export const branchMoves = (state: Status, branch: Branch): BranchMoves => {
   const why = held(state);
   const elsewhere = why === null && !branch.current && !names(branch.hash, state.oid);
-  return { checkout: !branch.current && state.state === null, merge: elsewhere, rebase: elsewhere, remove: !branch.remote && !branch.current, why };
+  return { checkout: !branch.current && state.state === null, merge: elsewhere, rebase: elsewhere, remove: !branch.current && branch.worktree === null, why };
 };
 
 const LISTED = 8;
@@ -90,3 +90,7 @@ export const seek = async <T extends { readonly hash: string }>(
   }
   return { commits, index, more: rest };
 };
+
+/** Whether changes were put aside on a branch: git begins what it says of each with where it was made. */
+export const asideOn = (stashes: ReadonlyArray<Pick<Commit, 'subject'>>, branch: string): boolean =>
+  stashes.some((stash) => stash.subject.startsWith(`On ${branch}: `) || stash.subject.startsWith(`WIP on ${branch}: `));

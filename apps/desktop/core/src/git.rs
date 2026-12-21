@@ -31,9 +31,6 @@ pub fn call(name: &str, args: Value) -> Answer {
         "git.message" => message(arguments(args)?),
         "git.range_files" => range_files(arguments(args)?),
         "git.range_diff" => range_diff(arguments(args)?),
-        "git.branches" => branches(arguments(args)?),
-        "git.checkout" => checkout(arguments(args)?),
-        "git.branch_delete" => branch_delete(arguments(args)?),
         "git.merge" => merge(arguments(args)?),
         "git.rebase" => rebase(arguments(args)?),
         "git.cherry_pick" => pick(arguments(args)?, &["cherry-pick"]),
@@ -58,8 +55,8 @@ pub fn call(name: &str, args: Value) -> Answer {
 }
 
 #[derive(Deserialize)]
-struct Root {
-    root: String,
+pub(crate) struct Root {
+    pub(crate) root: String,
 }
 
 /// The top of the repository the folder is in, or None when it is in none.
@@ -71,12 +68,12 @@ fn top(root: &str) -> Option<PathBuf> {
     Some(PathBuf::from(output.text().trim_end_matches('\n')))
 }
 
-fn repository(root: &str) -> Result<PathBuf, String> {
+pub(crate) fn repository(root: &str) -> Result<PathBuf, String> {
     top(root).ok_or_else(|| "このフォルダは git のリポジトリではありません。".to_string())
 }
 
 /// Runs git to its end; what it printed, or what it said went wrong.
-fn git(top: &Path, args: &[&str], input: Option<&[u8]>) -> Result<process::Output, String> {
+pub(crate) fn git(top: &Path, args: &[&str], input: Option<&[u8]>) -> Result<process::Output, String> {
     let output = process::run("git", top, args, input)?;
     if output.code != 0 {
         let said = if output.stderr.is_empty() { output.text().trim().to_string() } else { output.stderr.clone() };
@@ -85,28 +82,28 @@ fn git(top: &Path, args: &[&str], input: Option<&[u8]>) -> Result<process::Outpu
     Ok(output)
 }
 
-fn text(bytes: &[u8]) -> String {
+pub(crate) fn text(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
 }
 
 #[derive(Serialize, Default)]
-struct Status {
+pub(crate) struct Status {
     repository: bool,
     /// The top of the repository, which every path is from.
     top: String,
     /// The branch checked out; None when HEAD is detached.
-    branch: Option<String>,
+    pub(crate) branch: Option<String>,
     oid: Option<String>,
     upstream: Option<String>,
-    ahead: u32,
-    behind: u32,
+    pub(crate) ahead: u32,
+    pub(crate) behind: u32,
     /// What git is in the middle of: `merge`, `rebase`, `cherry-pick`, or `revert`.
     state: Option<&'static str>,
-    files: Vec<Change>,
+    pub(crate) files: Vec<Change>,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
-struct Change {
+pub(crate) struct Change {
     path: String,
     /// The path it was renamed or copied from.
     orig: Option<String>,
@@ -118,7 +115,7 @@ struct Change {
 }
 
 /// Reads `git status --porcelain=v2 --branch -z`.
-fn parse_status(output: &[u8], status: &mut Status) {
+pub(crate) fn parse_status(output: &[u8], status: &mut Status) {
     let mut records = output.split(|byte| *byte == 0).map(text);
     while let Some(record) = records.next() {
         if let Some(header) = record.strip_prefix("# ") {
@@ -162,7 +159,7 @@ fn parse_status(output: &[u8], status: &mut Status) {
 }
 
 /// What git is in the middle of, by the files it leaves in its own folder while it is.
-fn state(top: &Path) -> Option<&'static str> {
+pub(crate) fn state(top: &Path) -> Option<&'static str> {
     let output = process::run("git", top, &["rev-parse", "--absolute-git-dir"], None).ok()?;
     let folder = PathBuf::from(output.text().trim_end_matches('\n'));
     if folder.join("rebase-merge").exists() || folder.join("rebase-apply").exists() {
@@ -554,113 +551,6 @@ fn range_diff(diff: RangeDiff) -> Answer {
     patch(&git(&top, &args, None)?.stdout)
 }
 
-#[derive(Serialize, Debug, PartialEq)]
-struct Branch {
-    name: String,
-    remote: bool,
-    current: bool,
-    hash: String,
-    upstream: Option<String>,
-    ahead: u32,
-    behind: u32,
-    /// Whether the branch it follows is gone from the remote.
-    gone: bool,
-    time: i64,
-    subject: String,
-}
-
-const BRANCH_FORMAT: &str = "--format=%(refname)%1f%(refname:short)%1f%(objectname:short)%1f%(upstream:short)%1f%(upstream:track)%1f%(committerdate:unix)%1f%(HEAD)%1f%(subject)";
-
-/// The number after `word` in git's `[ahead 2, behind 1]`.
-fn tracked(track: &str, word: &str) -> u32 {
-    let Some(at) = track.find(word) else { return 0 };
-    track[at + word.len()..].trim_start().chars().take_while(char::is_ascii_digit).collect::<String>().parse().unwrap_or(0)
-}
-
-fn parse_branches(output: &str) -> Vec<Branch> {
-    output
-        .lines()
-        .filter_map(|line| {
-            let fields: Vec<&str> = line.splitn(8, '\x1f').collect();
-            let [full, name, hash, upstream, track, time, head, subject] = fields[..] else { return None };
-            // `origin/HEAD` only names the remote's default branch.
-            if full.starts_with("refs/remotes/") && (full.ends_with("/HEAD") || !name.contains('/')) {
-                return None;
-            }
-            Some(Branch {
-                name: name.to_string(),
-                remote: full.starts_with("refs/remotes/"),
-                current: head == "*",
-                hash: hash.to_string(),
-                upstream: (!upstream.is_empty()).then(|| upstream.to_string()),
-                ahead: tracked(track, "ahead"),
-                behind: tracked(track, "behind"),
-                gone: track.contains("gone"),
-                time: time.parse().unwrap_or(0),
-                subject: subject.to_string(),
-            })
-        })
-        .collect()
-}
-
-fn branches(root: Root) -> Answer {
-    let top = repository(&root.root)?;
-    let output = git(&top, &["for-each-ref", "--sort=-committerdate", BRANCH_FORMAT, "refs/heads", "refs/remotes"], None)?;
-    answer(parse_branches(&output.text()))
-}
-
-#[derive(Deserialize)]
-struct Checkout {
-    root: String,
-    name: String,
-    /// Makes the branch, from `from` or from where HEAD is.
-    create: bool,
-    from: Option<String>,
-    /// The name is a remote's branch: a local branch that follows it is made, or switched to when there is one.
-    remote: bool,
-}
-
-fn checkout(checkout: Checkout) -> Answer {
-    let top = repository(&checkout.root)?;
-    if checkout.create {
-        let mut args = vec!["switch", "-c", checkout.name.as_str()];
-        if let Some(from) = &checkout.from {
-            args.push(from);
-        }
-        git(&top, &args, None)?;
-        return answer(true);
-    }
-    if checkout.remote {
-        let local = checkout.name.split_once('/').map_or(checkout.name.as_str(), |(_, local)| local);
-        let exists = process::run("git", &top, &["show-ref", "--verify", "--quiet", &format!("refs/heads/{local}")], None)?.code == 0;
-        if exists {
-            git(&top, &["switch", local], None)?;
-        } else {
-            git(&top, &["switch", "--track", &checkout.name], None)?;
-        }
-        return answer(true);
-    }
-    // A commit rather than a branch is checked out with no branch, which git asks to be told.
-    let branch = process::run("git", &top, &["show-ref", "--verify", "--quiet", &format!("refs/heads/{}", checkout.name)], None)?.code == 0;
-    let args: &[&str] = if branch { &["switch", &checkout.name] } else { &["switch", "--detach", &checkout.name] };
-    git(&top, args, None)?;
-    answer(true)
-}
-
-#[derive(Deserialize)]
-struct BranchDelete {
-    root: String,
-    name: String,
-    /// Deletes it even when its commits are in no other branch.
-    force: bool,
-}
-
-fn branch_delete(delete: BranchDelete) -> Answer {
-    let top = repository(&delete.root)?;
-    git(&top, &["branch", if delete.force { "-D" } else { "-d" }, &delete.name], None)?;
-    answer(true)
-}
-
 /// Runs a command that makes commits or moves the branch, answered with what git said. No editor
 /// is waited on: a message git would have opened one for is taken as git wrote it. Git's advice on
 /// what to type next at a conflict is left out, since the screen is where it is continued or aborted.
@@ -683,7 +573,7 @@ fn unattended(top: &Path, args: &[&str]) -> Answer {
 }
 
 /// A commit or branch as the screen names it; one that begins with `-` git would read as an option.
-fn named(name: &str) -> Result<&str, String> {
+pub(crate) fn named(name: &str) -> Result<&str, String> {
     if name.is_empty() || name.starts_with('-') {
         return Err(format!("コミットやブランチの名前として使えません: {name}"));
     }
@@ -926,7 +816,7 @@ fn exists(top: &Path, name: &str) -> bool {
 }
 
 /// The repository's main branch: the one its remote names, or the first of the usual names there is.
-fn main_branch(top: &Path) -> Option<String> {
+pub(crate) fn main_branch(top: &Path) -> Option<String> {
     let named = process::run("git", top, &["symbolic-ref", "--short", "--quiet", "refs/remotes/origin/HEAD"], None).ok()?;
     let name = named.text().trim().to_string();
     if named.code == 0 && !name.is_empty() && exists(top, &name) {
@@ -985,7 +875,7 @@ fn push(push: Push) -> Answer {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]
@@ -1037,30 +927,17 @@ u UU N... 100644 100644 100644 100644 aaaa bbbb cccc both.ts\0\
         assert_eq!(counts, vec![("src/a.ts".to_string(), Some(3), Some(1)), ("new.ts".to_string(), Some(2), Some(0)), ("image.png".to_string(), None, None)]);
     }
 
-    #[test]
-    fn reads_branches_and_how_far_each_is_from_what_it_follows() {
-        let output = "refs/heads/main\x1fmain\x1fabc1234\x1forigin/main\x1f[ahead 2, behind 1]\x1f1700000000\x1f*\x1fAdd a thing\n\
-refs/heads/old\x1fold\x1fdef5678\x1forigin/old\x1f[gone]\x1f1600000000\x1f \x1fOld\n\
-refs/remotes/origin/HEAD\x1forigin\x1fabc1234\x1f\x1f\x1f1700000000\x1f \x1fAdd a thing\n\
-refs/remotes/origin/main\x1forigin/main\x1fabc1234\x1f\x1f\x1f1700000000\x1f \x1fAdd a thing\n";
-        let branches = parse_branches(output);
-        assert_eq!(branches.iter().map(|branch| branch.name.as_str()).collect::<Vec<_>>(), vec!["main", "old", "origin/main"]);
-        assert!(branches[0].current && (branches[0].ahead, branches[0].behind) == (2, 1));
-        assert!(branches[1].gone && !branches[1].current);
-        assert!(branches[2].remote);
-    }
-
     use serde_json::json;
 
     /// Runs git in a test's repository; what it printed.
-    fn sh(top: &Path, args: &[&str]) -> String {
+    pub(crate) fn sh(top: &Path, args: &[&str]) -> String {
         let output = process::run("git", top, args, None).unwrap();
         assert_eq!(output.code, 0, "git {args:?}: {}", output.stderr);
         output.text().trim().to_string()
     }
 
     /// Writes a file and commits it; the commit's hash.
-    fn save(top: &Path, file: &str, content: &str, subject: &str) -> String {
+    pub(crate) fn save(top: &Path, file: &str, content: &str, subject: &str) -> String {
         std::fs::write(top.join(file), content).unwrap();
         sh(top, &["add", "-A"]);
         sh(top, &["commit", "-q", "-m", subject]);
@@ -1068,7 +945,7 @@ refs/remotes/origin/main\x1forigin/main\x1fabc1234\x1f\x1f\x1f1700000000\x1f \x1
     }
 
     /// A repository with one commit on `main`, which the machine's own git settings do not reach.
-    fn repo() -> (tempfile::TempDir, PathBuf, String) {
+    pub(crate) fn repo() -> (tempfile::TempDir, PathBuf, String) {
         let folder = tempfile::tempdir().unwrap();
         sh(folder.path(), &["init", "-q", "-b", "main"]);
         for (key, value) in [("user.name", "Test"), ("user.email", "test@example.com"), ("commit.gpgsign", "false"), ("core.hooksPath", "/dev/null"), ("rerere.enabled", "false"), ("merge.ff", "true"), ("gc.auto", "0"), ("maintenance.auto", "false")] {
@@ -1080,7 +957,7 @@ refs/remotes/origin/main\x1forigin/main\x1fabc1234\x1f\x1f\x1f1700000000\x1f \x1
     }
 
     /// The same, where `main` and `side` have each changed the one line of `a.txt` their own way; `main` is checked out.
-    fn diverged() -> (tempfile::TempDir, PathBuf, String, String) {
+    pub(crate) fn diverged() -> (tempfile::TempDir, PathBuf, String, String) {
         let (folder, top, _) = repo();
         sh(&top, &["switch", "-q", "-c", "side"]);
         let side = save(&top, "a.txt", "side\n", "on side");
@@ -1094,7 +971,7 @@ refs/remotes/origin/main\x1forigin/main\x1fabc1234\x1f\x1f\x1f1700000000\x1f \x1
         call(name, args)
     }
 
-    fn head(top: &Path) -> String {
+    pub(crate) fn head(top: &Path) -> String {
         sh(top, &["rev-parse", "HEAD"])
     }
 
@@ -1102,7 +979,7 @@ refs/remotes/origin/main\x1forigin/main\x1fabc1234\x1f\x1f\x1f1700000000\x1f \x1
         sh(top, &["rev-list", "--parents", "-n", "1", "HEAD"]).split(' ').skip(1).map(str::to_string).collect()
     }
 
-    fn read(top: &Path, file: &str) -> String {
+    pub(crate) fn read(top: &Path, file: &str) -> String {
         std::fs::read_to_string(top.join(file)).unwrap()
     }
 
@@ -1275,16 +1152,6 @@ refs/remotes/origin/main\x1forigin/main\x1fabc1234\x1f\x1f\x1f1700000000\x1f \x1
         assert!(ask("git.reset", &top, json!({ "hash": second, "mode": "keep" })).is_err());
         assert!(ask("git.reset", &top, json!({ "hash": "--hard", "mode": "soft" })).is_err());
         assert_eq!(head(&top), first);
-    }
-
-    #[test]
-    fn checks_out_a_commit_with_no_branch_and_a_branch_by_its_name() {
-        let (_folder, top, first) = repo();
-        save(&top, "a.txt", "two\n", "second");
-        ask("git.checkout", &top, json!({ "name": first, "create": false, "from": null, "remote": false })).unwrap();
-        assert_eq!((head(&top), sh(&top, &["rev-parse", "--abbrev-ref", "HEAD"])), (first, "HEAD".to_string()));
-        ask("git.checkout", &top, json!({ "name": "main", "create": false, "from": null, "remote": false })).unwrap();
-        assert_eq!(sh(&top, &["rev-parse", "--abbrev-ref", "HEAD"]), "main");
     }
 
     #[test]

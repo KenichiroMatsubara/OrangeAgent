@@ -1,19 +1,20 @@
 /**
- * The Git panel: what is changed, in two lists (staged, and not yet), and the commit. A file is
+ * The changes: what is changed, in two lists (staged, and not yet), and the commit. A file is
  * staged, unstaged, or thrown away from its row; choosing a row shows its change in the main
  * area, where single hunks and lines are staged.
  */
-import { FileIcon, GitCompareIcon, HistoryIcon, MinusIcon, PlusIcon, Undo2Icon } from 'lucide-react';
+import { ArchiveIcon, FileIcon, MinusIcon, PlusIcon, Undo2Icon } from 'lucide-react';
 import { type KeyboardEvent, type ReactElement, useEffect, useState } from 'react';
 
 import { isStaged, isUnstaged, isUntracked, letterLabel, picked, wholePath, type Change, type Status } from './git';
+import { putAside } from './acts';
 import { undoable } from './trace';
 import { call } from './host';
 import { attempt, say } from './notice';
 import { askConfirm } from './overlay';
+import { useProject } from './project';
 import { pulse } from './pulse';
-import { useStore } from './store';
-import { openChanges, openCompare, openFile, openHistory } from './tabs';
+import { openChanges, openFile } from './tabs';
 import { Empty, IconButton } from './ui';
 import { basename, dirname } from './workspace';
 
@@ -53,22 +54,10 @@ export const Changes = ({ root, status }: ChangesProps): ReactElement => {
   const [message, setMessage] = useState<string>(() => drafts.get(root) ?? '');
   const [amend, setAmend] = useState(false);
   const [busy, setBusy] = useState(false);
-  const pick = useStore(picked, (state) => state);
+  const pick = useProject(picked, (state) => state);
   useEffect(() => {
     drafts.set(root, message);
   }, [root, message]);
-
-  if (!status.repository) {
-    return (
-      <>
-        <div className="panel-head"><span>Git</span></div>
-        <Empty>
-          <span>このフォルダは git のリポジトリではありません。</span>
-          <button type="button" className="button" onClick={() => void attempt(() => call('git.init', { root })).then(pulse)}>リポジトリを作る（git init）</button>
-        </Empty>
-      </>
-    );
-  }
 
   const conflicts = status.files.filter((change) => change.conflicted);
   const staged = status.files.filter(isStaged);
@@ -108,17 +97,17 @@ export const Changes = ({ root, status }: ChangesProps): ReactElement => {
     if (!(await run(() => call('git.continue', { root })))) return;
     say(`${NAMES[state]}を終えました。`);
     // What the history began and a conflict stopped can be put back from where it has now come to.
-    const begun = undoable.get();
-    if (begun === null || begun.root !== root || begun.after !== null) return;
+    const begun = undoable.at(root).get();
+    if (begun === null || begun.after !== null) return;
     const now = await call<Status>('git.status', { root }).catch(() => null);
-    undoable.set(now?.oid ? { ...begun, after: now.oid } : null);
+    undoable.at(root).set(now?.oid ? { ...begun, after: now.oid } : null);
   };
   const abort = async (state: Status['state']): Promise<void> => {
     if (state === null) return;
     const sure = await askConfirm({ title: `${NAMES[state]}を中止しますか？`, body: '始める前の状態に戻します。途中で直した内容は消えます。', action: '中止する', danger: true });
     if (!sure || !(await run(() => call('git.abort', { root })))) return;
     say(`${NAMES[state]}を中止しました。`);
-    if (undoable.get()?.after === null) undoable.set(null);
+    if (undoable.at(root).get()?.after === null) undoable.at(root).set(null);
   };
   const keys = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && canCommit) void commit();
@@ -128,11 +117,6 @@ export const Changes = ({ root, status }: ChangesProps): ReactElement => {
 
   return (
     <>
-      <div className="panel-head">
-        <span>Git</span>
-        <IconButton label="ブランチ差分" onClick={openCompare}><GitCompareIcon size={14} /></IconButton>
-        <IconButton label="履歴" onClick={openHistory}><HistoryIcon size={14} /></IconButton>
-      </div>
       <div className="commit">
         <textarea className="input" rows={3} value={message} placeholder={amend ? 'メッセージ（空なら直前のものをそのまま使います）' : 'コミットメッセージ'} spellCheck={false} onChange={(event) => setMessage(event.target.value)} onKeyDown={keys} />
         <div className="commit-actions">
@@ -190,6 +174,7 @@ export const Changes = ({ root, status }: ChangesProps): ReactElement => {
               <span>変更</span>
               <span className="count">{unstaged.length}</span>
               <span className="row-tools">
+                <IconButton label="すべての変更を退避する（stash）" onClick={() => void putAside(root)}><ArchiveIcon size={13} /></IconButton>
                 <IconButton label="すべての変更を破棄" danger onClick={() => void discard(unstaged)}><Undo2Icon size={13} /></IconButton>
                 <IconButton label="すべてステージ" onClick={() => void stage(unstaged.map((change) => change.path))}><PlusIcon size={14} /></IconButton>
               </span>

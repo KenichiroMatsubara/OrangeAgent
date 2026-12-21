@@ -4,20 +4,23 @@
  * choosing one goes to its newest commit in the graph. A commit and a branch each have a menu of
  * what can be done to the branch checked out from there (merge, rebase, cherry-pick, revert, reset).
  */
-import { CheckIcon, GitBranchIcon, Undo2Icon, XIcon } from 'lucide-react';
+import { GitBranchIcon, Undo2Icon, XIcon } from 'lucide-react';
 import { type ReactElement, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
-import { removeBranch } from './branches';
-import { ago, EMPTY_TREE, status, type Branch, type Commit, type Marked, type Status } from './git';
+import { bring, merge, rebase } from './acts';
+import { ago, EMPTY_TREE, status, type Commit } from './git';
 import { EMPTY_GRAPH, layGraph, type Graph, type Line, type Row } from './graph';
 import { call, reason } from './host';
-import { branchMoves, commitMoves, lost, seek } from './moves';
-import { askConfirm, askText, openMenu, type MenuEntry } from './overlay';
+import { commitMoves, lost, seek } from './moves';
+import { askConfirm, openMenu, type MenuEntry } from './overlay';
 import { attempt, fail, say } from './notice';
+import { useProject } from './project';
 import { pulse, usePulse } from './pulse';
 import { RangeView } from './range';
-import { keep, kept, useStore } from './store';
-import { asked, undoable, type Undoable } from './trace';
+import { RefList, useRefs } from './refs';
+import { keep, kept } from './store';
+import { makeBranch, switchTo } from './switch';
+import { asked, undoable } from './trace';
 import { Empty, IconButton, Resizer, useNarrow, useSize } from './ui';
 import { basename } from './workspace';
 
@@ -57,79 +60,6 @@ const Ref = ({ name, onPick }: { readonly name: string; readonly onPick: () => v
   const head = name.startsWith('HEAD -> ');
   const branch = head ? name.slice(8) : name;
   return <button type="button" className="tag" data-tone={head ? 'accent' : name.includes('/') ? undefined : 'info'} title={`${branch} の先頭を表示`} onClick={(event) => { event.stopPropagation(); onPick(); }}>{branch}</button>;
-};
-
-interface BranchListProps {
-  readonly branches: ReadonlyArray<Branch>;
-  /** The commit shown, whose branches are marked. */
-  readonly chosen: string | null;
-  readonly onPick: (branch: Branch) => void;
-  readonly onMenu: (branch: Branch, x: number, y: number) => void;
-  /** The changes put aside, each as the commit git keeps it in. */
-  readonly stashes: ReadonlyArray<Commit>;
-  readonly onStash: (stash: Commit) => void;
-  readonly onStashMenu: (stash: Commit, x: number, y: number) => void;
-}
-
-const follows = (branch: Branch): string => (branch.gone ? 'リモートにない' : [branch.ahead ? `↑${branch.ahead}` : '', branch.behind ? `↓${branch.behind}` : ''].join(' ').trim());
-
-/** The branches, the local ones first. Pressing one goes to its newest commit; its menu acts on the branch checked out. */
-const BranchList = ({ branches, chosen, onPick, onMenu, stashes, onStash, onStashMenu }: BranchListProps): ReactElement => {
-  const groups = [{ title: 'ローカル', list: branches.filter((branch) => !branch.remote) }, { title: 'リモート', list: branches.filter((branch) => branch.remote) }];
-  return (
-    <>
-      {groups.filter((group) => group.list.length > 0).map((group) => (
-        <div key={group.title} role="group" aria-label={group.title}>
-          <div className="section"><span>{group.title}</span><span className="count">{group.list.length}</span></div>
-          {group.list.map((branch) => (
-            <div
-              key={branch.name}
-              className="row"
-              role="option"
-              aria-selected={chosen !== null && chosen.startsWith(branch.hash)}
-              tabIndex={0}
-              title={`${branch.name}：${branch.subject}`}
-              onClick={() => onPick(branch)}
-              onKeyDown={(event) => { if (event.key === 'Enter') onPick(branch); }}
-              onContextMenu={(event) => {
-                event.preventDefault();
-                onMenu(branch, event.clientX, event.clientY);
-              }}
-            >
-              <span className="menu-check">{branch.current ? <CheckIcon size={13} /> : null}</span>
-              <span className="row-name row-fill">{branch.name}</span>
-              <span className="count">{follows(branch)}</span>
-            </div>
-          ))}
-        </div>
-      ))}
-      {stashes.length > 0 ? (
-        <div role="group" aria-label="退避した変更">
-          <div className="section"><span>退避した変更</span><span className="count">{stashes.length}</span></div>
-          {stashes.map((stash) => (
-            <div
-              key={stash.hash}
-              className="row"
-              role="option"
-              aria-selected={chosen === stash.hash}
-              tabIndex={0}
-              title={stash.subject}
-              onClick={() => onStash(stash)}
-              onKeyDown={(event) => { if (event.key === 'Enter') onStash(stash); }}
-              onContextMenu={(event) => {
-                event.preventDefault();
-                onStashMenu(stash, event.clientX, event.clientY);
-              }}
-            >
-              <span className="menu-check" />
-              <span className="row-name row-fill">{stash.subject}</span>
-              <span className="count">{ago(stash.time)}</span>
-            </div>
-          ))}
-        </div>
-      ) : null}
-    </>
-  );
 };
 
 interface Loaded {
@@ -190,13 +120,11 @@ const Versus = ({ root, top, from, to, onClose }: { readonly root: string; reado
 const HASH = /^[0-9a-f]{7,40}$/u;
 
 export const History = ({ root, active }: { readonly root: string; readonly active: boolean }): ReactElement => {
-  const state = useStore(status, (current) => current);
+  const state = useProject(status, (current) => current);
   const [all, setAll] = useState(true);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
-  const [branches, setBranches] = useState<ReadonlyArray<Branch>>([]);
-  const [stashes, setStashes] = useState<ReadonlyArray<Commit>>([]);
   // What is typed to narrow the list, and the same a moment later, which is what is asked for.
   const [query, setQuery] = useState('');
   const [sought, setSought] = useState('');
@@ -205,8 +133,8 @@ export const History = ({ root, active }: { readonly root: string; readonly acti
   // The commit marked to compare another with, and the two being compared.
   const [marked, setMarked] = useState<Commit | null>(null);
   const [versus, setVersus] = useState<{ readonly from: Commit; readonly to: Commit } | null>(null);
-  const undo = useStore(undoable, (current) => current);
-  const ask = useStore(asked, (current) => current);
+  const undo = useProject(undoable, (current) => current);
+  const ask = useProject(asked, (current) => current);
   const answered = useRef(0);
   const go = useRef<(hash: string) => void>(() => undefined);
   // The commit asked for while the list was being read, gone to once it is.
@@ -215,6 +143,7 @@ export const History = ({ root, active }: { readonly root: string; readonly acti
   const held = useRef(false);
   const again = useRef(false);
   const [listed, setListed] = useState<boolean>(() => kept(LISTED_KEY, true));
+  const refs = useRefs(root, active && listed);
   // The commit to bring into sight, and a count that makes going to the same one twice two goings.
   const [aim, setAim] = useState<{ readonly hash: string; readonly turn: number } | null>(null);
   const rows = useRef<HTMLDivElement>(null);
@@ -271,24 +200,6 @@ export const History = ({ root, active }: { readonly root: string; readonly acti
     if (active && beat % 5 === 0 && loaded !== null && loaded.commits.length <= PAGE) void load(0, null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [beat]);
-  // The branches are read at every pulse while in front: one made or deleted in a terminal moves no HEAD.
-  useEffect(() => {
-    if (!active || !listed) return;
-    let stale = false;
-    call<Branch[]>('git.branches', { root })
-      .then((read) => {
-        if (!stale) setBranches((before) => (JSON.stringify(before) === JSON.stringify(read) ? before : read));
-      })
-      .catch(() => undefined);
-    call<Commit[]>('git.stashes', { root })
-      .then((read) => {
-        if (!stale) setStashes((before) => (JSON.stringify(before) === JSON.stringify(read) ? before : read));
-      })
-      .catch(() => undefined);
-    return () => {
-      stale = true;
-    };
-  }, [root, active, listed, beat]);
   useEffect(() => {
     if (waiting.current === null || loading.current || loaded === null) return;
     const hash = waiting.current;
@@ -315,12 +226,9 @@ export const History = ({ root, active }: { readonly root: string; readonly acti
   const width = useMemo(() => Math.min(260, 20 + Math.max(1, ...(loaded?.graph.rows.map((row) => row.width) ?? [1])) * LANE), [loaded]);
   if (!state?.repository) return <Empty>このフォルダは git のリポジトリではありません。</Empty>;
   if (problem !== null) return <Empty>{problem}</Empty>;
-  const aside = stashes.find((entry) => entry.hash === chosen) ?? null;
+  const aside = refs.stashes.find((entry) => entry.hash === chosen) ?? null;
   const commit = aside ?? loaded?.commits.find((entry) => entry.hash === chosen) ?? null;
   const filtering = only !== null || sought !== '';
-  const checkout = (target: Commit): void => {
-    void attempt(() => call('git.checkout', { root, name: target.hash, create: false, from: null, remote: false })).then(pulse);
-  };
   const show = (hash: string): void => {
     setVersus(null);
     setChosen(hash);
@@ -362,67 +270,30 @@ export const History = ({ root, active }: { readonly root: string; readonly acti
     }
   };
   go.current = (hash) => void reach(hash);
-  // Something done to the branch checked out. A stop at a conflict leaves git in the middle of it, which the Git panel ends.
-  // Where the branch was is kept first, so that what was done can be put back for as long as the branch stays where it came to.
-  const bring = async (command: string, args: object, name: string, mode: Undoable['mode'] = 'keep', snapshot = false): Promise<void> => {
-    const point = await call<Marked>('git.mark', { root, snapshot }).catch(() => null);
-    const record = (after: string | null): void => {
-      if (point === null || point.branch === null || after === point.head) return;
-      undoable.set({ root, name, branch: point.branch, before: point.head, after, mode, snapshot: point.snapshot });
-    };
-    try {
-      await call(command, { root, ...args });
-      record((await call<Status>('git.status', { root })).oid);
-      say(`${name}しました。`);
-    } catch (error) {
-      const now = await call<Status>('git.status', { root }).catch(() => null);
-      if (now?.state) record(null);
-      fail(now?.state ? `途中で止まりました。Git のパネルで競合を直してステージし、「続ける」か「中止」を押してください。\n\n${reason(error)}` : error);
-    }
-    pulse();
-  };
-  const canUndo = undo !== null && undo.root === root && undo.after !== null && undo.after === state.oid && undo.branch === state.branch && state.state === null;
+  const canUndo = undo !== null && undo.after !== null && undo.after === state.oid && undo.branch === state.branch && state.state === null;
   const undoLast = async (): Promise<void> => {
     if (undo === null || undo.after === null) return;
     const sure = await askConfirm({ title: `${undo.name}を取り消しますか？`, body: `${undo.branch} を ${undo.before.slice(0, 10)} に戻します。${undo.snapshot ? 'そのとき消えた、コミットしていない変更も戻します。' : ''}`, action: '取り消す' });
     if (!sure) return;
     if (await attempt(() => call('git.undo', { root, branch: undo.branch, before: undo.before, after: undo.after, mode: undo.mode, snapshot: undo.snapshot }))) {
-      undoable.set(null);
+      undoable.at(root).set(null);
       say(`${undo.name}を取り消しました。`);
     }
     pulse();
   };
-  const stashDo = async (stash: Commit, action: 'apply' | 'pop' | 'drop', done: string): Promise<void> => {
-    if (await attempt(() => call('git.stash_at', { root, hash: stash.hash, action }))) say(done);
-    pulse();
-  };
-  const stashMenu = (stash: Commit, x: number, y: number): void => openMenu({ x, y, entries: [
-    { label: '適用する（一覧に残す）', onSelect: () => void stashDo(stash, 'apply', '退避した変更を適用しました。') },
-    { label: '取り出す（一覧から外す）', onSelect: () => void stashDo(stash, 'pop', '退避した変更を取り出しました。') },
-    'separator',
-    { label: '捨てる…', danger: true, onSelect: () => void askConfirm({ title: 'この退避した変更を捨てますか？', body: `${stash.subject}\n\n元には戻せません。`, action: '捨てる', danger: true }).then((sure) => (sure ? stashDo(stash, 'drop', '退避した変更を捨てました。') : undefined)) },
-  ] });
   const compare = (other: Commit, target: Commit): void => {
     const [from, to] = other.time <= target.time ? [other, target] : [target, other];
     setVersus({ from, to });
     setMarked(null);
   };
   const here = state.branch ?? '';
-  const merge = async (target: string, name: string): Promise<void> => {
-    const sure = await askConfirm({ title: `${name} を ${here} にマージしますか？`, body: '早送りできるときは、ブランチを進めるだけです。できないときは、マージコミットを作ります。', action: 'マージする' });
-    if (sure) await bring('git.merge', { target }, 'マージ');
-  };
-  const rebase = async (target: string, name: string): Promise<void> => {
-    const sure = await askConfirm({ title: `${here} を ${name} の上へリベースしますか？`, body: `${here} にしかないコミットを、${name} の先に作り直します。作り直したコミットは、push 済みのものとは別のコミットになります。`, action: 'リベースする' });
-    if (sure) await bring('git.rebase', { target }, 'リベース');
-  };
   const pick = async (target: Commit): Promise<void> => {
     const sure = await askConfirm({ title: `${target.hash.slice(0, 10)} を ${here} にチェリーピックしますか？`, body: `「${target.subject}」の変更を、新しいコミットとして ${here} に足します。`, action: 'チェリーピックする' });
-    if (sure) await bring('git.cherry_pick', { hash: target.hash }, 'チェリーピック');
+    if (sure) await bring(root, 'git.cherry_pick', { hash: target.hash }, 'チェリーピック');
   };
   const revert = async (target: Commit): Promise<void> => {
     const sure = await askConfirm({ title: `${target.hash.slice(0, 10)} をリバートしますか？`, body: `「${target.subject}」の変更を打ち消すコミットを、${here} に足します。`, action: 'リバートする' });
-    if (sure) await bring('git.revert', { hash: target.hash }, 'リバート');
+    if (sure) await bring(root, 'git.revert', { hash: target.hash }, 'リバート');
   };
   const reset = async (target: Commit, mode: 'soft' | 'mixed' | 'hard'): Promise<void> => {
     const short = target.hash.slice(0, 10);
@@ -433,7 +304,7 @@ export const History = ({ root, active }: { readonly root: string; readonly acti
       hard: `${left}その変更はファイルからも消えます。\n\n${lost(state)}\n\ngit が追跡していない新しいファイルは残ります。ブランチを次に動かすまでは、履歴の「リセットを取り消す」で戻せます。`,
     };
     const sure = await askConfirm({ title: `${here} を ${short} までリセットしますか？（${mode}）`, body: bodies[mode], action: mode === 'hard' ? '捨ててリセットする' : 'リセットする', danger: mode === 'hard' });
-    if (sure) await bring('git.reset', { hash: target.hash, mode }, 'リセット', mode === 'hard' ? 'keep' : mode, mode === 'hard');
+    if (sure) await bring(root, 'git.reset', { hash: target.hash, mode }, 'リセット', mode === 'hard' ? 'keep' : mode, mode === 'hard');
   };
   const resetMenu = (target: Commit, x: number, y: number): void => openMenu({ x, y, entries: [
     { heading: `${here} を ${target.hash.slice(0, 10)} までリセット` },
@@ -450,39 +321,21 @@ export const History = ({ root, active }: { readonly root: string; readonly acti
       ...(marked !== null && marked.hash !== target.hash ? [{ label: `印を付けた ${marked.hash.slice(0, 10)} と比べる`, onSelect: () => compare(marked, target) }] : []),
       'separator',
       { heading: can.why ?? `いまのブランチ：${here}` },
-      { label: 'いまのブランチにマージ', disabled: !can.merge, onSelect: () => void merge(target.hash, short) },
-      { label: 'いまのブランチをここへリベース', disabled: !can.rebase, onSelect: () => void rebase(target.hash, short) },
+      { label: 'いまのブランチにマージ', disabled: !can.merge, onSelect: () => void merge(root, here, target.hash, short) },
+      { label: 'いまのブランチをここへリベース', disabled: !can.rebase, onSelect: () => void rebase(root, here, target.hash, short) },
       { label: 'チェリーピック', disabled: !can.pick, onSelect: () => void pick(target) },
       { label: 'リバート', disabled: !can.revert, onSelect: () => void revert(target) },
       'separator',
       { label: 'いまのブランチをここまでリセット…', danger: true, disabled: !can.reset, onSelect: () => resetMenu(target, x, y) },
     ];
   };
-  const branchMenu = (branch: Branch, x: number, y: number): void => {
-    const can = branchMoves(state, branch);
-    openMenu({ x, y, entries: [
-      { label: 'チェックアウト', disabled: !can.checkout, onSelect: () => void attempt(() => call('git.checkout', { root, name: branch.name, create: false, from: null, remote: branch.remote })).then(pulse) },
-      'separator',
-      { heading: can.why ?? `いまのブランチ：${here}` },
-      { label: 'いまのブランチにマージ', disabled: !can.merge, onSelect: () => void merge(branch.name, branch.name) },
-      { label: 'いまのブランチをここへリベース', disabled: !can.rebase, onSelect: () => void rebase(branch.name, branch.name) },
-      'separator',
-      { label: '削除', danger: true, disabled: !can.remove, onSelect: () => void removeBranch(root, branch) },
-    ] });
-  };
-  const branchFrom = async (target: Commit): Promise<void> => {
-    const name = await askText({ title: '新しいブランチ', body: `${target.hash.slice(0, 10)} から作って、切り替えます。`, placeholder: 'feature/name', action: '作る' });
-    if (name === null) return;
-    await attempt(() => call('git.checkout', { root, name, create: true, from: target.hash, remote: false }));
-    pulse();
-  };
 
   return (
     <div ref={place} className="history" data-narrow={narrow || undefined}>
       {listed ? (
         <>
-          <div className="history-branches" role="listbox" aria-label="ブランチ" style={narrow ? undefined : { width: branchWidth }}>
-            <BranchList branches={branches} chosen={chosen} onPick={(branch) => void reach(branch.hash)} onMenu={branchMenu} stashes={stashes} onStash={(stash) => { setVersus(null); setChosen(stash.hash === chosen ? null : stash.hash); }} onStashMenu={stashMenu} />
+          <div className="history-branches" style={narrow ? undefined : { width: branchWidth }}>
+            <RefList root={root} state={state} refs={refs} shown={chosen} onPick={(branch) => void reach(branch.hash)} onStash={(stash) => { setVersus(null); setChosen(stash.hash === chosen ? null : stash.hash); }} />
           </div>
           {narrow ? null : <Resizer axis="x" size={branchWidth} onSize={setBranchWidth} />}
         </>
@@ -534,8 +387,8 @@ export const History = ({ root, active }: { readonly root: string; readonly acti
                   event.preventDefault();
                   openMenu({ x: event.clientX, y: event.clientY, entries: [
                     { label: 'ハッシュをコピー', onSelect: () => void navigator.clipboard.writeText(entry.hash) },
-                    { label: 'ここから新しいブランチ…', onSelect: () => void branchFrom(entry) },
-                    { label: 'このコミットをチェックアウト', onSelect: () => checkout(entry) },
+                    { label: 'ここから新しいブランチ…', onSelect: () => void makeBranch(root, entry.hash, entry.hash.slice(0, 10)) },
+                    { label: 'このコミットをチェックアウト', onSelect: () => void switchTo(root, { name: entry.hash }) },
                     ...commitEntries(entry, event.clientX, event.clientY),
                   ] });
                 }}

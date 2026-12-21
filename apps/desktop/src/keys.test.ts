@@ -10,6 +10,8 @@ describe('the command a pressed key asks for', () => {
     expect(commandOf(press('B', { metaKey: true }), true)).toBe('side');
     expect(commandOf(press('F', { metaKey: true, shiftKey: true }), true)).toBe('search');
     expect(commandOf(press('w', { metaKey: true }), true)).toBe('close');
+    expect(commandOf(press('O', { metaKey: true, shiftKey: true }), true)).toBe('repositories');
+    expect(commandOf(press('B', { metaKey: true, shiftKey: true }), true)).toBe('branches');
   });
 
   it('leaves Control to the shell and the editor on a Mac', () => {

@@ -3,7 +3,7 @@
  * menu bar, which hears a key held with ⌘ before the screen does and tells the screen the
  * command by its name here (`src-tauri/src/main.rs`).
  */
-export const COMMANDS = ['finder', 'search', 'files', 'git', 'side', 'dock', 'tools', 'thread', 'terminal', 'close'] as const;
+export const COMMANDS = ['repositories', 'branches', 'finder', 'search', 'files', 'git', 'side', 'dock', 'tools', 'thread', 'terminal', 'close'] as const;
 
 export type Command = (typeof COMMANDS)[number];
 
@@ -18,7 +18,7 @@ export interface Pressed {
 }
 
 const PLAIN: Readonly<Record<string, Command>> = { p: 'finder', b: 'side', j: 'dock', l: 'tools' };
-const SHIFTED: Readonly<Record<string, Command>> = { f: 'search', e: 'files', g: 'git' };
+const SHIFTED: Readonly<Record<string, Command>> = { o: 'repositories', b: 'branches', f: 'search', e: 'files', g: 'git' };
 /** Asked with ⌘ alone on every system: with Control these are a browser's and a shell's own. */
 const META: Readonly<Record<string, Command>> = { n: 'thread', t: 'terminal', w: 'close' };
 
