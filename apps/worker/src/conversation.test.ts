@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { CHAT_STOPPED_NOTE, type ChatMode } from '@mail/domain';
 
+import type { Carried } from './carry';
 import { forkTitle, ModeUnoffered, openConversation, PERSIST_MS, STREAM_MS, type AnswerInput, type AnswerSink, type Answering, type ConversationStore } from './conversation';
 import { decodePause, encodePause, type Hold, type Pause, type Progress, type Spent } from './pause';
 import type { Notice } from './notices';
@@ -28,6 +29,7 @@ const memoryStore = () => {
   const uploads: Array<{ runId: string; file: Upload }> = [];
   const modes: Array<{ mode: ChatMode; by: ThreadActor }> = [];
   const progresses = new Map<string, { state: string; files: Uint8Array[] }>();
+  const carries = new Map<string, { state: string; files: Uint8Array[] }>();
   const store: ConversationStore = {
     readThread: async () => ({ ...thread }),
     readEvents: async (after) => events.filter((event) => event.sequence > after),
@@ -71,6 +73,14 @@ const memoryStore = () => {
     dropProgress: async (runId) => {
       progresses.delete(runId);
     },
+    // What an answer carried on as R2 keeps it, so reading it back builds a new one, as a new object would.
+    saveCarry: async (runId, carried) => {
+      carries.set(runId, encodePause(carried));
+    },
+    readCarry: async (runId) => {
+      const kept = carries.get(runId);
+      return kept ? decodePause<Carried>(kept.state, kept.files) : null;
+    },
     allowTool: async (tool, by) => {
       allowed.push({ tool, by });
     },
@@ -82,7 +92,7 @@ const memoryStore = () => {
       return kept ? [{ filename: kept.file.filename, mediaType: kept.file.mediaType, bytes: new TextEncoder().encode(kept.file.id) }] : [];
     }),
   };
-  return { store, events, thread, allowed, modes, uploads, paused: () => paused, progresses };
+  return { store, events, thread, allowed, modes, uploads, paused: () => paused, progresses, carries };
 };
 
 /** The timers a conversation sets, run when the test says. */
@@ -735,6 +745,44 @@ describe('a message sent while an answer is being written', () => {
     ]);
   });
 
+
+  it('tells the next answer what the answer before it carried on, after the message that began it as the model read it, and carries each answer at the level its message named', async () => {
+    const { conversation, answer, memory, time } = setup();
+    await conversation.load();
+    await conversation.dispatch({ request: '総会のメールは？', model: 'm', carry: 'fold', by: ME });
+    expect(answer.asked()).toMatchObject({ request: '総会のメールは？', carry: 'fold' });
+    answer.sink().event({ type: 'text', text: '1通あります。' });
+    const carried: Carried = {
+      request: '総会のメールは？\n\n[OrangeAgent: it is now 9:00.]',
+      messages: [
+        { role: 'assistant', content: '', toolCalls: [{ id: 'c1', name: 'mail.search', arguments: '{}' }] },
+        { role: 'tool', name: 'mail.search', toolCallId: 'c1', content: '[{"id":"m1"}]' },
+        { role: 'assistant', content: '1通あります。' },
+      ],
+    };
+    answer.end({ kind: 'completed', carried });
+    await time.advance(STREAM_MS);
+    await conversation.settled();
+    expect([...memory.carries.keys()]).toEqual(['run-1']);
+
+    // A message that names no level is carried as its words alone, as every answer was before.
+    await conversation.dispatch({ request: '読んで', model: 'm', by: ME });
+    expect(answer.asked().carry).toBeUndefined();
+    expect(answer.asked().history).toEqual([{ role: 'user', content: carried.request }, ...carried.messages]);
+    answer.sink().event({ type: 'text', text: '読みました。' });
+    answer.end();
+    await time.advance(STREAM_MS);
+    await conversation.settled();
+
+    // A new object reads what was carried from where it is kept, and tells the conversation the same way again.
+    const again = openConversation({ store: memory.store, answering: answer.answering, followers: () => [], now: time.now, later: time.later, decides: true });
+    await again.load();
+    await again.dispatch({ request: '返信して', model: 'm', carry: 'gist', by: ME });
+    expect(answer.asked().history).toEqual([
+      { role: 'user', content: carried.request }, ...carried.messages,
+      { role: 'user', content: '読んで' }, { role: 'assistant', content: '読みました。' },
+    ]);
+  });
   it('waits in the queue when asked to, as its own Run in order, and each starts once the answer before it ends', async () => {
     const { conversation, join, answer, time, memory } = setup();
     const view = await join();

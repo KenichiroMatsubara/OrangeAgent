@@ -11,7 +11,7 @@
   "scripts": {
     "dev": "npm run db:local && npm run dev -w @mail/web",
     "dev:mock": "npm run dev:mock -w @mail/web",
-    "build": "npm run build -w @mail/domain && npm run build -w @mail/t3chat && npm run build -w @mail/web && npm run build -w @mail/worker",
+    "build": "npm run build -w @mail/harness && npm run build -w @mail/domain && npm run build -w @mail/t3chat && npm run build -w @mail/web && npm run build -w @mail/worker",
     "typecheck": "npm run typecheck --workspaces --if-present && tsrs -p tsconfig.tools.json",
     "lint": "TSRS_FAST=1 oxlint --type-aware .",
     "test": "npm run test:unit && npm run test:d1 && npm run test:do",

@@ -2,6 +2,7 @@
  * The conversations with the agent, kept in the app's own folder: each as the chat's own record
  * of it, with what is needed to go on with the agent's session, and a list of all of them.
  */
+import type { CarryLevel } from '@mail/harness';
 import { decodeProjection, encodeProjection, runtimeModeOf, type ChatMode, type Projection } from '@mail/t3chat/wire';
 
 import { call } from './host';
@@ -10,9 +11,13 @@ import { createStore, type Store } from './store';
 /** Where the agent's session stood around one answer, by the ids the agent gives its messages. */
 export interface Anchor {
   /** The last message before the answer's own; null for a session's first. */
-  readonly before: string | null;
+  before: string | null;
   /** The last message of the answer; null until it ended. */
   after: string | null;
+  /** The level the answer is carried at (carry.ts), once it ended by answering; left out by one that ended otherwise, or before answers were carried. */
+  carry?: CarryLevel;
+  /** Whether the session the conversation goes on with holds the answer as carried already. */
+  carried?: boolean;
 }
 
 export interface ThreadMeta {
@@ -33,6 +38,8 @@ export interface ThreadMeta {
   /** The model and the level of effort this conversation goes on with. Left out by a conversation kept before each kept its own. */
   model?: string;
   effort?: string | null;
+  /** The level this conversation's answers are carried at. Left out by a conversation kept before answers were carried. */
+  carry?: CarryLevel;
   anchors: Record<string, Anchor>;
   /** The agent's latest message. */
   last: string | null;

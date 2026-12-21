@@ -15,7 +15,7 @@ describe("OrangeAgent's words for the chat", () => {
     expect(words.toolLabel('notion.search')).toBe('notion の search');
     expect(words.modelLabel('claude-opus-5-5')).toBe('Claude Opus 5.5');
     expect(words.shortModelLabel('claude-opus-5-5')).toBe('Opus 5.5');
-    expect(MODEL_EFFORTS.map(words.effortLabel)).toEqual(['考えない', '最小限', '低い', 'ふつう', '高い', 'とても高い', '最大']);
+    expect(MODEL_EFFORTS.map(words.effortLabel)).toEqual(['なし', '最小', '低', '中', '高', '特高', '最大']);
   });
 
   it('shows a level it has no word for by its own name', () => {

@@ -8,6 +8,7 @@ import type { AiProvider } from './environment';
  */
 
 import type { ChatApproval, ChatMode } from './approvals';
+import type { ChatCarry } from './chat';
 import type { ModelEffort, ModelEfforts } from './models';
 
 export interface ApiResult<T> {
@@ -679,6 +680,8 @@ export interface ChatThreadMessage {
   model?: string;
   /** How hard the model thinks, one of the levels it takes; left out, its default. */
   effort?: ModelEffort;
+  /** The level the answer is carried at once it ends (chat.ts `ChatCarry`); left out, the product's own. */
+  carry?: ChatCarry;
   /** Left out, a message sent while an answer is written is handed to it. */
   delivery?: ChatDelivery;
 }
@@ -748,6 +751,8 @@ export interface ChatThreadRewind {
   model?: string;
   /** How hard the model thinks, one of the levels it takes; left out, its default. */
   effort?: ModelEffort;
+  /** The level the answer is carried at once it ends (chat.ts `ChatCarry`); left out, the product's own. */
+  carry?: ChatCarry;
 }
 
 /** Continuing a conversation from one of its answers as a new conversation holding everything up to it. */
@@ -774,6 +779,8 @@ export interface ChatThreadDeleted {
 export interface ChatCapabilities {
   models: string[];
   efforts: Record<string, ModelEfforts>;
+  /** The levels an answer may be carried at (chat.ts), the fullest first, and the one a message that names none is carried at. */
+  carries: { levels: ChatCarry[]; default: ChatCarry };
   drivePicker: boolean;
 }
 

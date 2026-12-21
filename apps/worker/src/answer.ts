@@ -6,11 +6,12 @@
  * items, and each file into the conversation's own files.
  */
 
-import { CHAT_STOPPED_NOTE, EFFORT_LABELS, OPERATOR_CHAT_RUN, modelLabel, toolLabel, withCode, withLocal, withoutBrowser, withoutMailbox, type ChatGeneratedFile, type ChatMode, type ModelEffort } from '@mail/domain';
+import { CHAT_STOPPED_NOTE, EFFORT_LABELS, OPERATOR_CHAT_RUN, modelLabel, toolLabel, withCode, withLocal, withoutBrowser, withoutMailbox, type ChatCarry, type ChatGeneratedFile, type ChatMode, type ModelEffort } from '@mail/domain';
 
 import { requiredAiConnection, withModel } from './ai';
-import { chatGuard, chatPreview, describeCall, labelOf, offeredTools, type Preview } from './approval';
+import { acts, chatGuard, chatPreview, describeCall, labelOf, offeredTools, type Preview } from './approval';
 import type { RunBrowser } from './browsing';
+import { carried, type Carried } from './carry';
 import { exchangeMessages, runChatTurn } from './chat';
 import { codeRunner } from './code';
 import { renderFileAsPdf, uploadFileToDrive } from './chat-drive';
@@ -97,6 +98,8 @@ export interface ThreadAnswer {
   model: string;
   /** The level of effort the person named; left out, the model's own. */
   effort?: ModelEffort;
+  /** The level the answer is carried at once it ends (carry.ts); left out, as its words alone. */
+  carry?: ChatCarry;
   history: TurnMessage[];
   /** The files the person sent with the message. */
   files: TurnFile[];
@@ -214,7 +217,7 @@ export const answerThread = async (input: {
           completion = await providers.ai.completeTurn({ ...asked, ...(effort ? { effort } : {}) }, onEvent);
         } catch (error) {
           if (!effort || !(error instanceof EffortRefused)) throw error;
-          sink.notice(`${modelLabel(model)} が考える深さ「${EFFORT_LABELS[effort]}」を受け付けなかったため、既定の深さで答えます。`);
+          sink.notice(`${modelLabel(model)} が Effort「${EFFORT_LABELS[effort]}」を受け付けなかったため、モデルの既定で答えます。`);
           effort = undefined;
           completion = await providers.ai.completeTurn(asked, onEvent);
         }
@@ -325,7 +328,8 @@ export const answerThread = async (input: {
       });
       const output = response.trim() ? response : result.output;
       await execution.close(runId, { outcome: 'completed', thought: { ...thoughtOf(result), ...recorded(spentWith(before, result, output)) } });
-      return { kind: 'completed' };
+      const kept = carryFrom({ level: input.answer.carry, thought: result, history: input.answer.history, tools: resolved.tools });
+      return kept ? { kind: 'completed', carried: kept } : { kind: 'completed' };
     } catch (error) {
       if (!(error instanceof ThinkingFailed)) throw error;
       if (error instanceof ThinkingPaused) {
@@ -345,6 +349,24 @@ export const answerThread = async (input: {
   } finally {
     await browser?.close().catch(() => undefined);
   }
+};
+
+/**
+ * What an answer that ended by answering carries on beyond its words, at the
+ * level its message named: the person's message as the model read it, and
+ * what the answer said and was told after it (carry.ts). Null when its message
+ * named no level, and the conversation tells it from its own record.
+ */
+const carryFrom = (input: { level: ChatCarry | undefined; thought: Thought; history: readonly TurnMessage[]; tools: readonly RunTool[] }): Carried | null => {
+  if (!input.level) return null;
+  const request = input.thought.messages[input.history.length + 1];
+  if (request?.role !== 'user') return null;
+  // A tool the answer no longer holds is taken to write, so its call is never cut short or left out.
+  const writes = (name: string): boolean => {
+    const tool = input.tools.find((entry) => entry.name === name);
+    return !tool || acts(tool);
+  };
+  return { request: request.content, messages: carried(input.level, exchangeMessages(input.thought, input.history), writes) };
 };
 
 /** The latest version of every file the conversation's answers kept, newest first, for Claude's sandbox, which starts empty. */

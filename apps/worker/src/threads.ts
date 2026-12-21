@@ -13,6 +13,7 @@ import { and, asc, desc, eq, gt, inArray, or, sql } from 'drizzle-orm';
 import { CONVERSATION_TITLE_LENGTH, DEFAULT_CHAT_MODE, type ChatMode, type ChatThread } from '@mail/domain';
 
 import { envelopeContext, openEnvelope } from './chat-store';
+import type { Carried } from './carry';
 import { decodePause, encodePause, pauseFileCount, type Pause, type Progress } from './pause';
 import { accountDatabase } from './storage/database';
 import { chatAttachments, chatEvents, chatFiles, chatNotices, chatPauses, chatThreadModes, chatThreads, chatToolAllowances } from './storage/account-schema';
@@ -241,6 +242,66 @@ export const readProgress = async (input: { bucket: R2Bucket; accountId: string;
 export const dropProgress = (input: { bucket: R2Bucket; accountId: string; threadId: string; runId: string }): Promise<void> =>
   removeObjects(input.bucket, progressKey(input.accountId, input.threadId, input.runId));
 
+const carryKey = (accountId: string, threadId: string, runId: string): string => `chat-carries/${accountId}/${threadId}/${runId}`;
+
+/**
+ * Keeps what an answer that ended carries on beyond its words (carry.ts), in
+ * R2 alone, as a pause is kept: its state, and each file its messages hold.
+ * It is written once, when the answer ends, and never again.
+ */
+export const saveCarry = async (input: { bucket: R2Bucket; accountId: string; threadId: string; runId: string; carried: Carried }): Promise<void> => {
+  const key = carryKey(input.accountId, input.threadId, input.runId);
+  const { state, files } = encodePause(input.carried);
+  await Promise.all(files.map((bytes, index) => input.bucket.put(`${key}/files/${index}`, bytes)));
+  await input.bucket.put(`${key}/state.json`, state, { httpMetadata: { contentType: 'application/json' } });
+};
+
+/** What the answer `runId` carries on, or null when nothing of it was kept. */
+export const readCarry = async (input: { bucket: R2Bucket; accountId: string; threadId: string; runId: string }): Promise<Carried | null> => {
+  const key = carryKey(input.accountId, input.threadId, input.runId);
+  const object = await input.bucket.get(`${key}/state.json`);
+  if (!object) return null;
+  const state = await object.text();
+  const files = await Promise.all(Array.from({ length: pauseFileCount(state) }, async (_, index) => {
+    const file = await input.bucket.get(`${key}/files/${index}`);
+    if (!file) throw new Error('A file of what the answer carried on is missing.');
+    return new Uint8Array(await file.arrayBuffer());
+  }));
+  return decodePause<Carried>(state, files);
+};
+
+/** Every object kept under a prefix, however many, read a page at a time. */
+const objectsUnder = async (bucket: R2Bucket, prefix: string): Promise<string[]> => {
+  const keys: string[] = [];
+  let cursor: string | undefined;
+  do {
+    const listed = await bucket.list({ prefix, ...(cursor ? { cursor } : {}) });
+    keys.push(...listed.objects.map((object) => object.key));
+    cursor = listed.truncated ? listed.cursor : undefined;
+  } while (cursor);
+  return keys;
+};
+
+/**
+ * Copies what the answers `runs` of one conversation carried on to another
+ * continued from it, under the same answers' ids, which a continued
+ * conversation keeps. The state is written last, so a copy that stops short
+ * reads as nothing kept, and the answer is told as its words alone.
+ */
+const copyCarries = async (input: { bucket: R2Bucket; accountId: string; source: string; threadId: string; runs: readonly string[] }): Promise<void> => {
+  for (const runId of input.runs) {
+    const from = carryKey(input.accountId, input.source, runId);
+    const to = carryKey(input.accountId, input.threadId, runId);
+    const keys = await objectsUnder(input.bucket, `${from}/`);
+    const copy = async (key: string): Promise<void> => {
+      const object = await input.bucket.get(key);
+      if (object) await input.bucket.put(`${to}${key.slice(from.length)}`, await object.arrayBuffer(), object.httpMetadata ? { httpMetadata: object.httpMetadata } : {});
+    };
+    await Promise.all(keys.filter((key) => !key.endsWith('/state.json')).map(copy));
+    await Promise.all(keys.filter((key) => key.endsWith('/state.json')).map(copy));
+  }
+};
+
 /** Every conversation, the one changed last first. */
 export const listThreads = async (database: D1Database): Promise<ChatThread[]> =>
   (await accountDatabase(database).select({ id: chatThreads.id, title: chatThreads.title, createdAt: chatThreads.createdAt, updatedAt: chatThreads.updatedAt })
@@ -439,6 +500,8 @@ export const forkThread = async (input: {
   createdBy: ThreadActor;
   events: readonly StoredEvent[];
   files: ReadonlyArray<{ id: string; copy: string }>;
+  /** The answers that carried on more than their words (carry.ts), and where that is kept, copied once the conversation is. */
+  carried?: { bucket: R2Bucket; runs: readonly string[] };
   timestamp: string;
 }): Promise<ChatThread> => {
   const db = accountDatabase(input.database);
@@ -465,6 +528,10 @@ export const forkThread = async (input: {
       db.insert(chatFiles).values(files.slice(index * UPLOADS_PER_STATEMENT, (index + 1) * UPLOADS_PER_STATEMENT))),
     ...eventInserts(db, row.id, input.events),
   ]);
+  // An answer whose copy fails is told as its words alone, as one kept before answers were carried.
+  if (input.carried?.runs.length) {
+    await copyCarries({ bucket: input.carried.bucket, accountId: input.accountId, source: input.source, threadId: input.threadId, runs: input.carried.runs }).catch(() => undefined);
+  }
   return viewOf(row);
 };
 
@@ -500,7 +567,7 @@ const unnamedKeys = async (database: D1Database, keys: readonly string[]): Promi
  * kept waiting. The Runs its answers were recorded as stay (ADR 0146). The
  * caller has stopped the conversation's object first.
  */
-export const deleteThread = async (input: { database: D1Database; bucket: R2Bucket; threadId: string }): Promise<void> => {
+export const deleteThread = async (input: { database: D1Database; bucket: R2Bucket; accountId: string; threadId: string }): Promise<void> => {
   const db = accountDatabase(input.database);
   const { threadId } = input;
   const [files, pauses] = await Promise.all([
@@ -519,4 +586,7 @@ export const deleteThread = async (input: { database: D1Database; bucket: R2Buck
   const unnamed = await unnamedKeys(input.database, [...new Set(files.map((file) => file.objectKey))]);
   await Promise.all(unnamed.map((key) => input.bucket.delete(key))).catch(() => undefined);
   await Promise.all(pauses.map((pause) => removeObjects(input.bucket, pause.stateKey)));
+  // What its answers carried on (carry.ts) is the conversation's alone: a conversation continued from it keeps its own copy.
+  const carries = await objectsUnder(input.bucket, `chat-carries/${input.accountId}/${threadId}/`).catch((): string[] => []);
+  for (let index = 0; index < carries.length; index += 1_000) await input.bucket.delete(carries.slice(index, index + 1_000)).catch(() => undefined);
 };
