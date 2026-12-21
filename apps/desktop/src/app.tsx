@@ -4,7 +4,7 @@
  * when wanted, what is looked at beside the conversation: the changes, a file, a page, and the
  * terminals. Every part belongs to the one project the window shows.
  */
-import { ChevronDownIcon, FilesIcon, FolderIcon, GitBranchIcon, GlobeIcon, HistoryIcon, MessagesSquareIcon, PanelBottomIcon, PanelLeftIcon, PanelRightIcon, PlayIcon, SearchIcon, XIcon } from 'lucide-react';
+import { ChevronDownIcon, FilesIcon, FolderIcon, GitBranchIcon, GlobeIcon, HistoryIcon, MessagesSquareIcon, PanelBottomIcon, PanelLeftIcon, PanelRightIcon, PlayIcon, RadioTowerIcon, SearchIcon, XIcon } from 'lucide-react';
 import { lazy, type ReactElement, Suspense, useEffect, useRef, useState } from 'react';
 
 import { activities } from './activity';
@@ -21,6 +21,7 @@ import { connected, listen, native } from './host';
 import { type Command, commandOf, isCommand } from './keys';
 import { fail } from './notice';
 import { menuUnder, setFinder } from './overlay';
+import { remote, startRemote } from './remote';
 import { Review } from './review';
 import { startPulse, useRefresh } from './pulse';
 import { Scripts } from './scripts';
@@ -37,8 +38,10 @@ import { basename, chooseFolder, closeWorkspace, forgetWorkspace, info, openWork
 const Chat = lazy(() => import('./chat'));
 // The editor is beside the point until a file is opened, so it is read only then.
 const Editor = lazy(() => import('./editor').then((module) => ({ default: module.Editor })));
+// Remote operation is set up once and then left alone, so its panel is read only when opened.
+const Pairing = lazy(() => import('./pairing').then((module) => ({ default: module.Pairing })));
 
-type Activity = 'chats' | 'files' | 'search' | 'git' | 'scripts';
+type Activity = 'chats' | 'files' | 'search' | 'git' | 'scripts' | 'remote';
 
 interface Layout {
   readonly activity: Activity;
@@ -130,6 +133,8 @@ const Project = ({ root }: { readonly root: string }): ReactElement => {
   const changed = state.files.length;
   // The conversations whose agent waits for the person, counted on the button that opens their list.
   const waiting = useStore(activities, (all) => Object.values(all).filter((activity) => activity.asking).length);
+  const link = useStore(remote, (current) => current.link);
+  const remoteWork = useStore(remote, (current) => current.working);
 
   const change = (next: Partial<Layout>): void =>
     setLayout((current) => {
@@ -245,6 +250,10 @@ const Project = ({ root }: { readonly root: string }): ReactElement => {
             {changed > 0 ? <span className="rail-badge">{changed > 99 ? '99+' : changed}</span> : null}
           </button>
           <button type="button" className="rail-button" title="スクリプト" aria-label="スクリプト" aria-pressed={layout.side && layout.activity === 'scripts'} onClick={() => show('scripts')}><PlayIcon size={18} /></button>
+          <button type="button" className="rail-button" title={link === 'connected' ? (remoteWork > 0 ? `リモート操作（作業中 ${remoteWork} 件）` : 'リモート操作（つながっています）') : link === 'refused' ? 'リモート操作（断られました）' : 'リモート操作'} aria-label="リモート操作" aria-pressed={layout.side && layout.activity === 'remote'} onClick={() => show('remote')}>
+            <RadioTowerIcon size={18} />
+            {link === 'connected' ? <span className="rail-dot" data-state={remoteWork > 0 ? 'working' : 'on'} /> : link === 'refused' ? <span className="rail-dot" data-state="refused" /> : null}
+          </button>
           <UpdateButton />
         </nav>
         {layout.side ? (
@@ -255,6 +264,7 @@ const Project = ({ root }: { readonly root: string }): ReactElement => {
               {layout.activity === 'search' ? <Search root={root} /> : null}
               {layout.activity === 'git' ? <Changes root={root} status={state} /> : null}
               {layout.activity === 'scripts' ? <Scripts root={root} onRun={() => change({ tools: true, dock: true })} /> : null}
+              {layout.activity === 'remote' ? <Suspense fallback={null}><Pairing /></Suspense> : null}
             </aside>
             <Resizer axis="x" size={sideWidth} onSize={setSideWidth} />
           </>
@@ -329,7 +339,8 @@ export const App = (): ReactElement => {
   const terminalCount = useStore(terminals, (state) => state.sessions.length);
   useEffect(() => {
     if (!connected) return;
-    startWorkspace().catch(fail).finally(() => setReady(true));
+    // Remote operation starts once the machine is known, and never holds the screen back.
+    startWorkspace().then(() => void startRemote().catch(fail)).catch(fail).finally(() => setReady(true));
   }, []);
   useEffect(() => {
     document.title = root === null ? 'OrangeDesk' : `${basename(root)} — OrangeDesk`;

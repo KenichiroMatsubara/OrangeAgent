@@ -2,7 +2,6 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ACCESS_TOKEN_TOOLS } from '@mail/domain';
 
 import { api } from '../api';
 import { fakeApi } from '../fake';
@@ -20,6 +19,7 @@ describe('Connections screen', () => {
     vi.mocked(api.accessTokens).mockResolvedValue([]);
     vi.mocked(api.operatorTokens).mockResolvedValue([]);
     vi.mocked(api.mcpEndpoint).mockResolvedValue({ url: 'https://orangeagent.example/api/public/organizations/org-1/mcp' });
+    vi.mocked(api.local).mockResolvedValue(null);
     vi.mocked(api.mcpServers).mockResolvedValue([{ id: 'server-1', name: 'notion', url: 'https://example.com/mcp', revision: null, authentication: 'token', signInError: null, updatedAt: '2026-08-18T09:00:00.000Z' }]);
   });
 
@@ -30,7 +30,7 @@ describe('Connections screen', () => {
     expect(within(services).getByText('inbox@example.com ・ Gmail・カレンダー・Drive・Meet')).toBeTruthy();
     expect(within(services).getByRole('button', { name: /AI/u }).textContent).toContain('未設定');
     expect(await screen.findByText('notion')).toBeTruthy();
-    expect(screen.getByRole('region', { name: '外部エージェント用の鍵' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: '鍵' })).toBeTruthy();
     expect(api.automations).not.toHaveBeenCalled();
   });
 
@@ -249,24 +249,18 @@ describe('Connections screen', () => {
     expect(screen.getByText('taro@example.com ・ PDF を Word と同じ見た目で作ります')).toBeTruthy();
   });
 
-  it('issues a key for an outside agent with its name and the tools it may call, grouped by what they work on, and shows it once', async () => {
-    vi.mocked(api.issueAccessToken).mockResolvedValue({ id: 'token-1', name: 'cowork', tools: ['query_contacts'], token: 'secret-token', url: 'https://orangeagent.example/api/public/organizations/org-1/mcp' });
+  it('issues a key under a name alone, since a key reaches every API, and shows it once', async () => {
+    vi.mocked(api.issueAccessToken).mockResolvedValue({ id: 'token-1', name: 'cowork', token: 'secret-token', url: 'https://orangeagent.example/api/public/organizations/org-1/mcp' });
     const user = userEvent.setup();
     renderScreen('connections', connections);
 
     await user.click(await screen.findByRole('button', { name: '鍵を発行' }));
-    const sheet = await screen.findByRole('dialog', { name: '外部エージェント用の鍵を発行' });
-    expect(within(sheet).queryByRole('combobox')).toBeNull();
-    const mail = within(sheet).getByRole('group', { name: 'メール' });
-    expect(within(mail).getByRole('checkbox', { name: /メールを送る.*相手に届きます/u })).toHaveProperty('checked', true);
-    expect(within(within(sheet).getByRole('group', { name: 'ウェブとブラウザ' })).getByRole('checkbox', { name: /ブラウザでクリックする.*サイトをその場で操作します/u })).toBeTruthy();
+    const sheet = await screen.findByRole('dialog', { name: '鍵を発行' });
+    expect(within(sheet).queryByRole('checkbox')).toBeNull();
     await user.type(within(sheet).getByRole('textbox', { name: '名前' }), 'cowork');
-    await user.click(within(mail).getByRole('checkbox', { name: /メールを送る/u }));
     await user.click(within(sheet).getByRole('button', { name: '発行する' }));
 
-    await waitFor(() => expect(api.issueAccessToken).toHaveBeenCalledWith(ACCOUNT_ID, {
-      name: 'cowork', tools: ACCESS_TOKEN_TOOLS.map((tool) => tool.name).filter((name) => name !== 'mail.send'),
-    }));
+    await waitFor(() => expect(api.issueAccessToken).toHaveBeenCalledWith(ACCOUNT_ID, { name: 'cowork' }));
     expect(await within(sheet).findByDisplayValue('secret-token')).toBeTruthy();
   });
 
@@ -304,12 +298,25 @@ describe('Connections screen', () => {
     expect(within(section).getByText(/手元の PC はつながっていません。つながるまで、「AI に聞く」は PC のアプリやファイルを使う仕事を頼めません。/u)).toBeTruthy();
   });
 
-  it('says which login\'s computer is connected as the Local Agent', async () => {
+  it('says which computer is connected as the Local Agent, and where the month stands against the limit its owner set there', async () => {
     vi.mocked(api.operatorTokens).mockResolvedValue([{ id: 'operator-1', email: 'owner@example.com', client: null, createdAt: '2026-08-18T09:00:00.000Z', expiresAt: '2026-11-16T09:00:00.000Z', lastUsedAt: null, local: true }]);
+    vi.mocked(api.local).mockResolvedValue({ email: 'owner@example.com', name: '書斎の Mac', app: 'OrangeDesk 0.3.0', budget: { month: '2026-08', limitUsd: 20, spentUsd: 3.5 } });
     renderScreen('connections', connections);
 
     const section = await screen.findByRole('region', { name: 'CLI とアプリからのログイン' });
     expect(within(section).getByText(/まだ使われていません ・ 手元の PC としてつながっています/u)).toBeTruthy();
-    expect(within(section).getByText(/手元の PC がつながっています。/u)).toBeTruthy();
+    expect(within(section).getByText(/手元の PC「書斎の Mac」（OrangeDesk 0\.3\.0、owner@example\.com）がつながっています。/u)).toBeTruthy();
+    expect(within(section).getByText(/今月は \$3\.50 使いました。PC の持ち主が決めた上限は \$20\.00 です（API 換算）。/u)).toBeTruthy();
+  });
+
+  it('says so when the month’s limit is reached, and what a computer that says nothing of itself is', async () => {
+    vi.mocked(api.local).mockResolvedValue({ email: 'owner@example.com', name: '書斎の Mac', app: 'OrangeDesk 0.3.0', budget: { month: '2026-08', limitUsd: 20, spentUsd: 20.4 } });
+    const first = renderScreen('connections', connections);
+    expect(await screen.findByText(/上限 \$20\.00 に達しました/u)).toBeTruthy();
+    first.unmount();
+
+    vi.mocked(api.local).mockResolvedValue({ email: 'owner@example.com', name: null, app: null, budget: null });
+    renderScreen('connections', connections);
+    expect(await screen.findByText(/手元の PC （owner@example\.com）がつながっています。/u)).toBeTruthy();
   });
 });

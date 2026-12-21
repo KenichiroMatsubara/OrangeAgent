@@ -2,7 +2,7 @@ import { Bot, CircleAlert, FileText, Mail, MessageCircle, MessagesSquare, Plus, 
 import { useId, useState, type FormEvent } from 'react';
 import { Link, useLoaderData, useRevalidator, useSearchParams } from 'react-router-dom';
 
-import { AI_PROVIDERS, CLAUDE_MODELS, DEFAULT_TRANSCRIPTION_MODEL, type AiProvider, modelLabel, modelNameProblem, type AccessToken, type AutomationStatus, type Connections, type McpEndpoint, type McpServer, type OperatorToken } from '@mail/domain';
+import { AI_PROVIDERS, CLAUDE_MODELS, DEFAULT_TRANSCRIPTION_MODEL, type AiProvider, modelLabel, modelNameProblem, type AccessToken, type AutomationStatus, type Connections, type LocalComputer, type McpEndpoint, type McpServer, type OperatorToken } from '@mail/domain';
 
 import { AccessTokens } from '../access';
 import { api } from '../api';
@@ -34,6 +34,8 @@ interface Lent {
   mcpServers: McpServer[];
   operatorTokens: OperatorToken[];
   endpoint: McpEndpoint;
+  /** The member's computer connected as the Local Agent, or null when none is. */
+  computer: LocalComputer | null;
 }
 
 export interface ConnectionsData {
@@ -46,8 +48,8 @@ export const loader = async (): Promise<ConnectionsData> => {
   const accountId = await accountIdOf();
   return {
     shared: later(Promise.all([api.connections(accountId), api.currentAutomation(accountId)]).then(([connections, automation]) => ({ connections, automation }))),
-    lent: later(Promise.all([api.accessTokens(accountId), api.mcpServers(accountId), api.operatorTokens(accountId), api.mcpEndpoint(accountId)])
-      .then(([accessTokens, mcpServers, operatorTokens, endpoint]) => ({ accessTokens, mcpServers, operatorTokens, endpoint }))),
+    lent: later(Promise.all([api.accessTokens(accountId), api.mcpServers(accountId), api.operatorTokens(accountId), api.mcpEndpoint(accountId), api.local(accountId)])
+      .then(([accessTokens, mcpServers, operatorTokens, endpoint, computer]) => ({ accessTokens, mcpServers, operatorTokens, endpoint, computer }))),
   };
 };
 
@@ -404,11 +406,11 @@ const ConnectionsScreen = () => {
         {sheet === 'microsoft' && <MicrosoftSheet connections={connections} onClose={close} />}
       </Section>;
     }}</Deferred>
-    <Deferred value={data.lent} fallback={<SkeletonRows />}>{({ accessTokens, mcpServers, operatorTokens, endpoint }) => <>
+    <Deferred value={data.lent} fallback={<SkeletonRows />}>{({ accessTokens, mcpServers, operatorTokens, endpoint, computer }) => <>
       {mcpReturn && <Banner tone={mcpReturn.tone} icon={mcpReturn.tone === 'danger' ? <CircleAlert size={18} aria-hidden="true" /> : undefined}>{mcpReturn.text}</Banner>}
       <McpServers accountId={account.accountId} servers={mcpServers} reload={reload} />
       <AccessTokens accountId={account.accountId} tokens={accessTokens} reload={reload} />
-      <OperatorTokens accountId={account.accountId} tokens={operatorTokens} endpoint={endpoint.url} reload={reload} />
+      <OperatorTokens accountId={account.accountId} tokens={operatorTokens} endpoint={endpoint.url} computer={computer} reload={reload} />
     </>}</Deferred>
     {sheet === 'discord' && <DiscordSheet accountId={account.accountId} onClose={close} />}
   </Page>;

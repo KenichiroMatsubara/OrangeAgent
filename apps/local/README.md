@@ -1,6 +1,6 @@
 # 手元の PC（Local Agent）
 
-手元の PC で動く Claude Code に、OrangeAgent の「AI に聞く」から仕事を頼めるようにするプログラムです。PC に入っているアプリの操作や、PC のファイルを使う仕事のためのものです。仕組みは `CONTEXT.md` の「手元の PC（Local Agent）」にあります。
+手元の PC で動く Claude Code に、OrangeAgent の「AI に聞く」や CLI から仕事を頼めるようにするプログラムです。OrangeDesk（`apps/desktop`）を使っているなら、その「リモート操作」でつなぐほうが手間がなく、月にいくらまで使ってよいかも決められます。このプログラムは、OrangeDesk を使わずに Claude Code の Channel としてつなぐためのものです。PC に入っているアプリの操作や、PC のファイルを使う仕事のためのものです。仕組みは `CONTEXT.md` の「手元の PC（Local Agent）」にあります。
 
 Claude Code の [Channels](https://code.claude.com/docs/en/channels-reference) を使います。Channels はリサーチプレビューの機能で、claude.ai のログインが要ります。
 

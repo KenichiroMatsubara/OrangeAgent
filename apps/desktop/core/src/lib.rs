@@ -1,6 +1,7 @@
 //! What the desktop app does on the machine. The window (Tauri) and the development host
 //! (`serve`) both reach it the same way: a command by name with JSON arguments, answered with
-//! JSON, and events it emits on its own (a terminal's output, the agent's lines).
+//! JSON, and events it emits on its own (a terminal's output, the agent's lines, what an
+//! OrangeAgent Account sends down its socket).
 
 pub mod agent;
 pub mod environment;
@@ -8,6 +9,7 @@ pub mod files;
 pub mod git;
 pub mod process;
 pub mod pty;
+pub mod remote;
 pub mod scripts;
 pub mod search;
 pub mod store;
@@ -30,6 +32,7 @@ pub struct Core {
     ptys: pty::Ptys,
     agents: agent::Agents,
     searches: search::Searches,
+    remotes: remote::Remotes,
 }
 
 /// Reads a command's arguments into the shape it takes.
@@ -44,7 +47,7 @@ pub fn answer<T: Serialize>(value: T) -> Answer {
 
 impl Core {
     pub fn new(sink: Arc<dyn Sink>) -> Self {
-        Self { ptys: pty::Ptys::new(sink.clone()), agents: agent::Agents::new(sink), searches: search::Searches::default() }
+        Self { ptys: pty::Ptys::new(sink.clone()), agents: agent::Agents::new(sink.clone()), searches: search::Searches::default(), remotes: remote::Remotes::new(sink) }
     }
 
     /// Runs one command to its answer. It blocks for as long as the command takes, so a caller
@@ -74,6 +77,10 @@ impl Core {
             "agent.start" => self.agents.start(arguments(args)?),
             "agent.send" => self.agents.send(arguments(args)?),
             "agent.stop" => self.agents.stop(arguments(args)?),
+            "remote.open" => self.remotes.open(arguments(args)?),
+            "remote.send" => self.remotes.send(arguments(args)?),
+            "remote.close" => self.remotes.close(),
+            "remote.post" => remote::post(arguments(args)?),
             "store.read" => store::read(arguments(args)?),
             "store.write" => store::write(arguments(args)?),
             "store.append" => store::append(arguments(args)?),
@@ -88,5 +95,6 @@ impl Core {
     pub fn shutdown(&self) {
         self.ptys.close_all();
         self.agents.stop_all();
+        self.remotes.close_all();
     }
 }
