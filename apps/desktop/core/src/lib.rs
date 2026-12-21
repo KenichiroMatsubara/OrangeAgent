@@ -12,6 +12,7 @@ pub mod pty;
 pub mod remote;
 pub mod scripts;
 pub mod search;
+pub mod session;
 pub mod store;
 
 use std::sync::Arc;
@@ -77,6 +78,8 @@ impl Core {
             "agent.start" => self.agents.start(arguments(args)?),
             "agent.send" => self.agents.send(arguments(args)?),
             "agent.stop" => self.agents.stop(arguments(args)?),
+            "session.read" => session::read(arguments(args)?),
+            "session.write" => session::write(arguments(args)?),
             "remote.open" => self.remotes.open(arguments(args)?),
             "remote.send" => self.remotes.send(arguments(args)?),
             "remote.close" => self.remotes.close(),

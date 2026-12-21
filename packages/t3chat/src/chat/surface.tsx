@@ -35,7 +35,6 @@ import { presentThreadShellFromProjection } from '~/components/ChatView.logic';
 import { useComposerDraftStore } from '~/composerDraftStore';
 import { derivePendingApprovals } from '~/session-logic';
 import { useQuietThreadProjection, useThreadLastVisitedAt, useThreadUpdatedAt } from '~/state/entities';
-import { useMediaQuery } from '~/hooks/useMediaQuery';
 import type { ComposerFileAttachment, ComposerImageAttachment } from '~/composerDraftStore';
 import { assistantCitationFromLocation } from '~/lib/assistantCitationNavigation';
 import { observeResize } from '~/lib/observeResize';
@@ -57,6 +56,8 @@ const ACTIVE_RUN = new Set(['preparing', 'starting', 'running', 'waiting']);
 /** What the composer shows of the files of a queued message being rewritten: none, as only its words change. */
 const NO_EDITED_ATTACHMENTS: ReadonlyArray<{ readonly attachment: ChatAttachment; readonly url: string | null }> = [];
 const NO_ATTACHMENT_URLS: ReadonlyMap<string, string> = new Map();
+/** The chat's width from which a subagent's panel opens beside the conversation rather than over it. */
+const WIDE_CHAT_PX = 768;
 
 
 /** Opens a person's or an answer's file where the transport serves it: a PDF in the browser, anything else saved, as the server says. */
@@ -81,8 +82,8 @@ const SUBAGENT_STATUS: Readonly<Record<string, string>> = {
 };
 
 /**
- * A subagent's own conversation, opened from its card: beside the conversation on a wide screen,
- * and over the whole screen on a phone. It is read only; the subagent is the parent answer's.
+ * A subagent's own conversation, opened from its card: beside the conversation when the chat is
+ * wide, and over the whole chat when it is narrow, as on a phone or in a narrow column. It is read only; the subagent is the parent answer's.
  */
 function SubagentPanel({ threadId, title, status, fullScreen, onClose }: {
   readonly threadId: ThreadId;
@@ -112,7 +113,7 @@ function SubagentPanel({ threadId, title, status, fullScreen, onClose }: {
       aria-label={`サブエージェント：${title}`}
       data-subagent-panel={fullScreen ? 'full' : 'side'}
       className={fullScreen
-        ? 'fixed inset-0 z-50 flex flex-col bg-background text-foreground'
+        ? 'absolute inset-0 z-50 flex flex-col bg-background text-foreground'
         : 'relative flex min-h-0 w-[min(30rem,42%)] shrink-0 flex-col border-l border-border bg-background text-foreground'}
     >
       <header className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2">
@@ -243,7 +244,10 @@ function Conversation({ threadId, transport, onOpenThread, onTitle, onManageMode
   const [previewed, setPreviewed] = useState<PreviewedFile | null>(null);
   // The subagent whose own conversation is open, by that conversation's id.
   const [openedThread, setOpenedThread] = useState<ThreadId | null>(null);
-  const wide = useMediaQuery('(min-width: 768px)');
+  // Whether a subagent's panel opens beside the conversation or over it, by the chat's own width:
+  // in the desktop app the chat is one column of a wider window.
+  const rowRef = useRef<HTMLDivElement | null>(null);
+  const [wide, setWide] = useState(true);
 
   // The modes the server offers, which it alone knows: 自動 only where it can ask a judge.
   const [offered, setOffered] = useState<ReadonlyArray<ChatMode> | null>(null);
@@ -269,6 +273,13 @@ function Conversation({ threadId, transport, onOpenThread, onTitle, onManageMode
     const measure = (): void => setInset(Math.ceil(overlay.getBoundingClientRect().height));
     measure();
     return observeResize(overlay, measure);
+  }, []);
+  useLayoutEffect(() => {
+    const row = rowRef.current;
+    if (row === null) return;
+    const measure = (): void => setWide(row.getBoundingClientRect().width >= WIDE_CHAT_PX);
+    measure();
+    return observeResize(row, measure);
   }, []);
   // A timeline read to its end stays at its end when the composer grows over it.
   useLayoutEffect(() => {
@@ -490,7 +501,7 @@ function Conversation({ threadId, transport, onOpenThread, onTitle, onManageMode
 
   return (
     <FileContext value={fileCommands}>
-    <div className="relative flex min-h-0 flex-1 flex-row bg-background text-foreground">
+    <div ref={rowRef} className="relative flex min-h-0 flex-1 flex-row bg-background text-foreground">
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col" {...fileDrop.handlers}>
       <DropHint over={fileDrop.over} />
       <div className="relative flex min-h-0 flex-1 flex-col">

@@ -9,6 +9,7 @@
     "typecheck": "tsrs -p tsconfig.json"
   },
   "dependencies": {
+    "@mail/harness": "*",
     "yaml": "^2.9.1"
   }
 }

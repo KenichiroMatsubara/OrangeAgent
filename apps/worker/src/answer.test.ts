@@ -41,7 +41,7 @@ describe('an answer of Operator Chat', () => {
 
     expect(ended).toEqual({ kind: 'completed' });
     expect(asked.map((request) => request.effort)).toEqual(['xhigh', undefined]);
-    expect(notices).toEqual(['test-model が考える深さ「とても高い」を受け付けなかったため、既定の深さで答えます。']);
+    expect(notices).toEqual(['test-model が Effort「特高」を受け付けなかったため、モデルの既定で答えます。']);
   });
 
   it('taken up again after its object went away, tells the model the call it was making has an unknown result, and keeps how far it gets', async () => {

@@ -17,7 +17,7 @@
  * files attached and the folder a file is saved in (picker.ts).
  */
 
-import { CHAT_THREAD_GONE, isChatMode, isModelEffort, type ChatApproval, type ChatDrivePicker, type ModelEffort } from '@mail/domain';
+import { CHAT_THREAD_GONE, isChatCarry, isChatMode, isModelEffort, type ChatApproval, type ChatCarry, type ChatDrivePicker, type ModelEffort } from '@mail/domain';
 import type { ChatDecision, ChatStarterSource, ChatTransport } from '@mail/t3chat';
 
 import { api } from './api';
@@ -157,6 +157,30 @@ export const rememberEffort = (accountId: string, effort: ModelEffort): void => 
  */
 export const effortOf = (effort: string | undefined): { effort?: ModelEffort } => (isModelEffort(effort) ? { effort } : {});
 
+/** Where this browser remembers the level last chosen for what an Account's answers carry on (尺取). */
+const carryKey = (accountId: string): string => `orangeagent:chat-carry:${accountId}`;
+
+/** The level this browser last chose for the Account; a browser that keeps nothing, or keeps no level, remembers none. */
+const rememberedCarry = (accountId: string): ChatCarry | null => {
+  try {
+    const kept = window.localStorage.getItem(carryKey(accountId));
+    return isChatCarry(kept) ? kept : null;
+  } catch {
+    return null;
+  }
+};
+
+const rememberCarry = (accountId: string, carry: ChatCarry): void => {
+  try {
+    window.localStorage.setItem(carryKey(accountId), carry);
+  } catch {
+    // A browser that keeps nothing still sends with the level chosen until the screen is left.
+  }
+};
+
+/** The level a message's answer is carried at, as the Worker takes it; a word that is no level is left out, and the Worker carries it at its own. */
+export const carryOf = (carry: string | undefined): { carry?: ChatCarry } => (isChatCarry(carry) ? { carry } : {});
+
 /** What a conversation and the box a conversation starts from offer alike: the models a message may be answered by, the one this browser chose, and Drive files to attach. */
 const choicesOf = (accountId: string, surroundings: Surroundings): Omit<ChatStarterSource, 'start' | 'modes'> => ({
   capabilities: () => api.chatCapabilities(accountId),
@@ -165,6 +189,10 @@ const choicesOf = (accountId: string, surroundings: Surroundings): Omit<ChatStar
   chosenEffort: () => rememberedEffort(accountId),
   chooseEffort: (effort) => {
     if (isModelEffort(effort)) rememberEffort(accountId, effort);
+  },
+  chosenCarry: () => rememberedCarry(accountId),
+  chooseCarry: (carry) => {
+    if (isChatCarry(carry)) rememberCarry(accountId, carry);
   },
   pickDriveFiles: async () => {
     const picker = await api.chatDrivePicker(accountId);
@@ -259,13 +287,13 @@ export const createThreadTransport = (input: { accountId: string; threadId: stri
     },
     send: async (text, options = {}) => {
       const files = await prepareFiles(options.files ?? []);
-      const sent = await api.sendChatThreadMessage(accountId, threadId, { text, ...(options.delivery ? { delivery: options.delivery } : {}), ...(options.model ? { model: options.model } : {}), ...effortOf(options.effort) }, files);
+      const sent = await api.sendChatThreadMessage(accountId, threadId, { text, ...(options.delivery ? { delivery: options.delivery } : {}), ...(options.model ? { model: options.model } : {}), ...effortOf(options.effort), ...carryOf(options.carry) }, files);
       if (!sent.accepted) throw new Error('メッセージを送れませんでした。もう一度送ってください。');
     },
     rewind: async (messageId, text, options = {}) => {
       const files = await prepareFiles(options.files ?? []);
       const rewound = await api.rewindChatThread(accountId, threadId, {
-        messageId, text, ...(options.model ? { model: options.model } : {}), ...effortOf(options.effort), ...(options.drop?.length ? { drop: [...options.drop] } : {}),
+        messageId, text, ...(options.model ? { model: options.model } : {}), ...effortOf(options.effort), ...carryOf(options.carry), ...(options.drop?.length ? { drop: [...options.drop] } : {}),
       }, files);
       if (!rewound.accepted) throw new Error('答えを書いている間や、確認を待っている間は編集し直せません。止めてからもう一度どうぞ。');
     },

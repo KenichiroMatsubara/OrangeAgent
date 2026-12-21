@@ -1,7 +1,7 @@
 /**
  * What a conversation's composer and the box a conversation starts from share: t3code's
  * ChatComposer with everything OrangeAgent fixes in it, and OrangeAgent's own controls beside it
- * (the model a message is answered by, how hard it thinks, attaching a Drive file). Both are the
+ * (the model a message is answered by, its effort, how much its answer carries on, attaching a Drive file). Both are the
  * same composer, so they type, send, attach, and treat the Enter key alike.
  */
 import { replaceComposerContextReferences } from '@t3tools/shared/composerContextReferences.ts';
@@ -18,7 +18,7 @@ import { Menu, MenuGroup, MenuGroupLabel, MenuItem, MenuPopup, MenuRadioGroup, M
 import { toastManager } from '~/components/ui/toast';
 import type { ShortcutMatchContext } from '~/keybindings';
 
-import type { ChatCapabilities, ChatEffort, ChatTransport } from './api.ts';
+import type { ChatCapabilities, ChatCarry, ChatEffort, ChatTransport } from './api.ts';
 import { ORANGEAGENT_SETTINGS } from './provider.ts';
 import { chatWords } from './words.ts';
 
@@ -29,6 +29,7 @@ export const noop = (): void => {};
 /** Until the server says, the chat offers no choice of model and nothing of Drive. */
 const NO_CAPABILITIES: ChatCapabilities = { models: [], efforts: {}, drivePicker: false };
 const NO_EFFORTS: ReadonlyArray<ChatEffort> = [];
+const NO_CARRIES: ReadonlyArray<ChatCarry> = [];
 
 /** Says what the transport refused, in its own words; what happened otherwise arrives as the conversation's events. */
 export const failed = (title: string, error: unknown): void => {
@@ -108,10 +109,9 @@ export const COMPOSER_FIXED = {
   onFileOpen: noop,
 } satisfies Partial<ChatComposerProps>;
 
-/** A control under the composer: what it chooses in small words, the choice itself, and a step up and down at its right edge. */
+/** A control under the composer: the choice itself, with no caption beside it, and a step up and down at its right edge. */
 const CHOICE_GROUP = 'flex h-11 min-w-0 items-center gap-0.5 rounded-xl border border-border bg-card ps-1 pe-1 text-foreground shadow-xs sm:h-10';
 const CHOICE_TRIGGER = 'flex h-9 min-w-0 items-center gap-2.5 rounded-lg ps-2.5 pe-2 text-start outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring data-popup-open:bg-accent sm:h-8';
-const CHOICE_CAPTION = 'shrink-0 text-muted-foreground text-xs';
 const CHOICE_VALUE = 'min-w-0 truncate font-medium text-sm';
 
 /** One step to the choice beside the one shown; it stops at the ends of the list. */
@@ -170,7 +170,6 @@ function ModelChoice({ models, model, onChange, onManage }: {
             />
           }
         >
-          <span className={CHOICE_CAPTION}>モデル</span>
           <span className={`${CHOICE_VALUE} max-w-40`}>{chatWords().shortModelLabel(model)}</span>
         </MenuTrigger>
         <MenuPopup align="start" className="min-w-64" {...floating}>
@@ -273,8 +272,7 @@ function EffortChoice({ efforts, effort, onChange }: {
             />
           }
         >
-          <span className={CHOICE_CAPTION}>Effort</span>
-          <span className={`${CHOICE_VALUE} min-w-8 max-w-24`}>{label}</span>
+          <span className={`${CHOICE_VALUE} min-w-7 max-w-24`}>{label}</span>
           <EffortGauge levels={efforts.length} at={at} tall />
         </MenuTrigger>
         <MenuPopup align="start" className="min-w-48" {...floating}>
@@ -297,6 +295,97 @@ function EffortChoice({ efforts, effort, onChange }: {
       <div className="flex shrink-0 flex-col">
         <Step up label="Effort を上げる" disabled={top} onStep={() => step(1)} />
         <Step up={false} label="Effort を下げる" disabled={at <= 0} onStep={() => step(-1)} />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The inchworm (尺取虫) that says how much an answer carries on: stretched flat at the fullest
+ * level, where nothing is left behind, and drawn up into a higher, narrower arch at each level
+ * that leaves more behind. `at` is the level's place among `levels`, the fullest first.
+ */
+function CarryGlyph({ levels, at }: {
+  readonly levels: number;
+  readonly at: number;
+}): ReactElement {
+  const drawn = levels > 1 && at > 0 ? at / (levels - 1) : 0;
+  // Its ends come together as its back rises: 9 apart on each side when flat, 4 at the tightest.
+  const reach = 9 - 5 * drawn;
+  const rise = 14 * drawn;
+  // The ground it stands on, lower as the back rises, so that it sits in the middle of its control.
+  const ground = 8 + 0.375 * rise;
+  const tail = 11.5 - reach;
+  const head = 11.5 + reach;
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 24 16"
+      data-chat-carry-glyph={Math.round(drawn * 100)}
+      className="shrink-0"
+      // Sized here, not by a class: a menu row sizes every icon in it square.
+      style={{ width: '1.5rem', height: '1rem' }}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.4"
+      strokeLinecap="round"
+    >
+      <path d={`M${tail} ${ground} C${tail} ${ground - rise} ${head} ${ground - rise} ${head} ${ground}`} />
+      <circle cx={head} cy={ground - 0.4} r="2.3" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+/**
+ * How much an answer carries on (尺取), chosen beside the effort in the same shape: OrangeAgent's
+ * control. It shows the level by the inchworm alone, whose back rises as less is carried on. The
+ * arrows at its right raise and lower that back one level; the inchworm opens a menu of the levels
+ * by name, each with what it keeps, the highest back at the top. Shown only where the agent
+ * carries answers.
+ */
+function CarryChoice({ carries, carry, onChange }: {
+  readonly carries: ReadonlyArray<ChatCarry>;
+  readonly carry: ChatCarry;
+  readonly onChange: (carry: ChatCarry) => void;
+}): ReactElement {
+  const floating = useComposerMenuProps();
+  const [open, setOpen] = useComposerMenuState();
+  const said = (level: ChatCarry): { readonly label: string; readonly description: string } => chatWords().carryLabel?.(level) ?? { label: level, description: '' };
+  const at = carries.indexOf(carry);
+  const named = `圧縮: ${said(carry).label}`;
+  const step = (by: number): void => {
+    const next = carries[at + by];
+    if (next !== undefined) onChange(next);
+  };
+  return (
+    <div role="group" aria-label="圧縮" data-chat-choice="carry" className={CHOICE_GROUP}>
+      <Menu open={open} onOpenChange={setOpen}>
+        <MenuTrigger render={<button type="button" data-chat-carry-choice="true" aria-label={named} title={named} className={CHOICE_TRIGGER} />}>
+          <CarryGlyph levels={carries.length} at={at} />
+        </MenuTrigger>
+        <MenuPopup align="end" className="min-w-64" {...floating}>
+          <MenuGroup>
+            <MenuGroupLabel>圧縮（次の答えに何を残すか）</MenuGroupLabel>
+            <MenuRadioGroup value={carry} onValueChange={(next: ChatCarry) => onChange(next)}>
+              {carries.map((entry, index) => ({ entry, index })).toReversed().map(({ entry, index }) => (
+                <MenuRadioItem key={entry} value={entry} className="min-h-11 sm:min-h-9">
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span className="flex size-4 shrink-0 items-center justify-center"><MenuRadioItemIndicator /></span>
+                    <CarryGlyph levels={carries.length} at={index} />
+                    <span className="flex min-w-0 flex-col">
+                      <span className="truncate">{said(entry).label}</span>
+                      {said(entry).description ? <span className="text-muted-foreground text-xs">{said(entry).description}</span> : null}
+                    </span>
+                  </span>
+                </MenuRadioItem>
+              ))}
+            </MenuRadioGroup>
+          </MenuGroup>
+        </MenuPopup>
+      </Menu>
+      <div className="flex shrink-0 flex-col">
+        <Step up label="圧縮を強める" disabled={at >= carries.length - 1} onStep={() => step(1)} />
+        <Step up={false} label="圧縮を弱める" disabled={at <= 0} onStep={() => step(-1)} />
       </div>
     </div>
   );
@@ -330,14 +419,18 @@ function DriveAttachButton({ pick, attach }: {
 }
 
 /** Where the composer reads the models offered and remembers the one chosen: a conversation's transport, or the box a conversation starts from. */
-type ChoiceSource = Pick<ChatTransport, 'capabilities' | 'chosenModel' | 'chooseModel' | 'chosenEffort' | 'chooseEffort' | 'pickDriveFiles'>;
+type ChoiceSource = Pick<ChatTransport, 'capabilities' | 'chosenModel' | 'chooseModel' | 'chosenEffort' | 'chooseEffort' | 'chosenCarry' | 'chooseCarry' | 'pickDriveFiles'>;
 
-/** The model and the level of effort a message is sent with, each left out when it is the default, and the composer's controls that choose them. */
+/**
+ * The model and the level of effort a message is sent with, each left out when it is the default,
+ * the level its answer is carried at, always named where the agent carries answers, so what the
+ * inchworm shows is what is done, and the composer's controls that choose them.
+ */
 export interface ModelChoices {
-  readonly choice: { readonly model?: string; readonly effort?: ChatEffort };
+  readonly choice: { readonly model?: string; readonly effort?: ChatEffort; readonly carry?: ChatCarry };
   /** Whether Google Picker is configured, so a file can be saved in a Drive folder the person chooses. */
   readonly drivePicker: boolean;
-  /** The model and how hard it thinks, as a row of their own under the composer, where each is always named in words; null when the server offers no model. */
+  /** The model, its effort and the carry, as a row of their own under the composer; null when the server offers no model. */
   readonly choiceRow: ReactNode;
   readonly extraAttachActions: ChatComposerProps['extraAttachActions'];
 }
@@ -352,6 +445,7 @@ export const useModelChoices = (source: ChoiceSource, onManageModels: (() => voi
   const [capabilities, setCapabilities] = useState<ChatCapabilities>(NO_CAPABILITIES);
   const [picked, setPicked] = useState<string | null>(() => source.chosenModel?.() ?? null);
   const [pickedEffort, setPickedEffort] = useState<ChatEffort | null>(() => source.chosenEffort?.() ?? null);
+  const [pickedCarry, setPickedCarry] = useState<ChatCarry | null>(() => source.chosenCarry?.() ?? null);
   useEffect(() => {
     let current = true;
     source.capabilities?.().then((read) => {
@@ -368,6 +462,13 @@ export const useModelChoices = (source: ChoiceSource, onManageModels: (() => voi
   const fallbackEffort = capabilities.efforts[model]?.default ?? null;
   const effort = pickedEffort !== null && efforts.includes(pickedEffort) ? pickedEffort : fallbackEffort;
   const chosenEffort = effort !== null && effort !== fallbackEffort ? effort : undefined;
+  const carries = capabilities.carries?.levels ?? NO_CARRIES;
+  // A level this browser chose that the agent no longer offers falls back to the agent's own.
+  const carry = capabilities.carries ? (pickedCarry !== null && carries.includes(pickedCarry) ? pickedCarry : capabilities.carries.default) : null;
+  const chooseCarry = (next: ChatCarry): void => {
+    setPickedCarry(next);
+    source.chooseCarry?.(next);
+  };
   const chooseModel = (next: string): void => {
     setPicked(next);
     source.chooseModel?.(next);
@@ -379,11 +480,12 @@ export const useModelChoices = (source: ChoiceSource, onManageModels: (() => voi
   const pick = source.pickDriveFiles;
   return {
     drivePicker: capabilities.drivePicker,
-    choice: { ...(chosenModel ? { model: chosenModel } : {}), ...(chosenEffort ? { effort: chosenEffort } : {}) },
+    choice: { ...(chosenModel ? { model: chosenModel } : {}), ...(chosenEffort ? { effort: chosenEffort } : {}), ...(carry !== null ? { carry } : {}) },
     choiceRow: models.length > 0 ? (
-      <div data-chat-choices="true" className="mx-auto flex w-full max-w-(--chat-content-max-width) flex-wrap items-center justify-end gap-2 px-2 pt-2 pb-2 sm:px-0">
+      <div data-chat-choices="true" className="mx-auto flex w-full max-w-(--chat-content-max-width) flex-wrap items-center justify-end gap-1.5 px-2 sm:gap-2 pt-2 pb-2 sm:px-0">
         <ModelChoice models={models} model={model} onChange={chooseModel} onManage={onManageModels} />
         {efforts.length > 1 ? <EffortChoice efforts={efforts} effort={effort} onChange={chooseEffort} /> : null}
+        {carry === null ? null : <CarryChoice carries={carries} carry={carry} onChange={chooseCarry} />}
       </div>
     ) : null,
     extraAttachActions: capabilities.drivePicker && pick

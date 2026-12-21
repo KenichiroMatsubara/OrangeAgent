@@ -19,8 +19,9 @@
  * is sent a snapshot.
  */
 
-import { CHAT_MODE_LABELS, CHAT_STOPPED_NOTE, CONVERSATION_TITLE_LENGTH, DEFAULT_CHAT_MODE, type ChatApproval, type ChatMode, type ModelEffort } from '@mail/domain';
+import { CHAT_MODE_LABELS, CHAT_STOPPED_NOTE, CONVERSATION_TITLE_LENGTH, DEFAULT_CHAT_MODE, type ChatApproval, type ChatCarry, type ChatMode, type ModelEffort } from '@mail/domain';
 
+import type { Carried } from './carry';
 import { modeIn, offeredModes } from './modes';
 import { heldCall, type Answer, type Hold, type Pause, type Progress, type Spent } from './pause';
 import type { TurnEvent, TurnFile, TurnMessage } from './turns';
@@ -35,6 +36,7 @@ import {
   attachFile,
   cancelQueued,
   editQueued,
+  carryOf,
   effortOf,
   emptyProjection,
   filesOf,
@@ -113,6 +115,10 @@ export interface ConversationStore {
   readProgress(runId: string): Promise<Progress | null>;
   /** Forgets how far an answer had got. */
   dropProgress(runId: string): Promise<void>;
+  /** Keeps what an answer that ended carries on beyond its words (carry.ts), once; it is never rewritten. */
+  saveCarry(runId: string, carried: Carried): Promise<void>;
+  /** What the answer `runId` carries on, or null when nothing of it was kept. */
+  readCarry(runId: string): Promise<Carried | null>;
   /** Names the Run of the answer each file the person sent was sent to; the files' bytes are kept already. */
   recordUploads(runId: string, files: readonly Upload[]): Promise<void>;
   /** The files the person sent, by id, with their bytes, in the order asked; a file that cannot be read is left out. */
@@ -164,6 +170,8 @@ export interface AnswerInput {
   model: string;
   /** The level of effort the person named; left out, the model's own. */
   effort?: ModelEffort;
+  /** The level the answer is carried at once it ends (carry.ts); left out, as its words alone. */
+  carry?: ChatCarry;
   history: TurnMessage[];
   /** The files the person sent with the message. */
   files: TurnFile[];
@@ -236,7 +244,7 @@ export interface Conversation {
    * declines it, and the model is told the message, unless it is queued or
    * carries files, which are queued.
    */
-  dispatch(input: { request: string; model: string; effort?: ModelEffort; by: ThreadActor; files?: readonly Upload[]; delivery?: Delivery }): Promise<boolean>;
+  dispatch(input: { request: string; model: string; effort?: ModelEffort; carry?: ChatCarry; by: ThreadActor; files?: readonly Upload[]; delivery?: Delivery }): Promise<boolean>;
   /** Starts, hands on, removes, rewrites, or moves a queued message; false when it is not queued or cannot be now. */
   queue(command: QueueCommand, by?: ThreadActor): Promise<boolean>;
   /** Answers the call waiting for approval and resumes its answer; false when no call waits under that request. */
@@ -252,7 +260,7 @@ export interface Conversation {
    * is being written or waits for approval, which is stopped first, or when
    * the message began no answer that ended.
    */
-  rewind(input: { messageId: string; request: string; model: string; effort?: ModelEffort; by: ThreadActor; drop?: readonly string[]; files?: readonly Upload[] }): Promise<boolean>;
+  rewind(input: { messageId: string; request: string; model: string; effort?: ModelEffort; carry?: ChatCarry; by: ThreadActor; drop?: readonly string[]; files?: readonly Upload[] }): Promise<boolean>;
   /** Renames the conversation; its place in the list stays. */
   rename(title: string): Promise<void>;
   /** A new conversation `threadId` holding this one up to the answer `runId` ended with; null when it names no answer that ended. */
@@ -285,6 +293,8 @@ export interface Forked {
   title: string;
   events: StoredEvent[];
   files: ForkCopy['files'];
+  /** The answers that go with it and carried on more than their words, which the new conversation is to carry too. */
+  carried: string[];
 }
 
 /** What a conversation continued from another is called: the other's title, marked as its continuation, within the length a title keeps. */
@@ -537,7 +547,7 @@ export const openConversation = (ports: ConversationPorts): Conversation => {
       await keep([...ended.changes.map((change) => itemEvent(change.item, ports.now())), runEvent('run.updated', ended.run, ports.now())]);
       await answering.abandonRun(run.id, ABANDONED, progress?.spent).catch(() => undefined);
       await forgetProgress(run.id);
-      await requeueUnread(run.id, run.modelSelection.model, effortOf(run));
+      await requeueUnread(run.id, run.modelSelection.model, effortOf(run), carryOf(run));
     }
     // A pause whose answer has ended waits for nothing.
     if (pause && !waiting) await store.takePause(pause.id).catch(() => null);
@@ -595,14 +605,14 @@ export const openConversation = (ports: ConversationPorts): Conversation => {
    * Messages handed to an answer that ended before reading them are queued
    * first instead, in the order they were sent.
    */
-  async function requeueUnread(runId: string, model: string, effort: ModelEffort | undefined): Promise<void> {
+  async function requeueUnread(runId: string, model: string, effort: ModelEffort | undefined, carry: ChatCarry | undefined): Promise<void> {
     const unread = unreadSteers(projection, runId).filter((item) => !heard.has(item.id));
     if (!unread.length) return;
     const events: DomainEvent[] = [];
     let current = projection;
     const front: string[] = [];
     for (const item of unread) {
-      const queued = requeueSteer(current, item, { runId: crypto.randomUUID(), model, ...(effort ? { effort } : {}), at: ports.now() });
+      const queued = requeueSteer(current, item, { runId: crypto.randomUUID(), model, ...(effort ? { effort } : {}), ...(carry ? { carry } : {}), at: ports.now() });
       const created = [itemEvent(queued.user, ports.now()), messageEvent(queued.message, ports.now()), runEvent('run.created', queued.run, ports.now())];
       for (const event of created) current = foldEvent(current, event);
       events.push(...created);
@@ -616,8 +626,13 @@ export const openConversation = (ports: ConversationPorts): Conversation => {
   const finish = async (turn: Turn, outcome: Exclude<TurnOutcome, { kind: 'waiting' }>): Promise<void> => {
     const ended = finishTurn(turn, outcome, ports.now());
     for (const change of ended.changes) streaming.delete(change.item.id);
+    // Kept before the Run reads as ended, so the next answer never starts without what this one carries on; unkept, it is told from the conversation's own record.
+    if (outcome.kind === 'completed' && outcome.carried) {
+      const { carried } = outcome;
+      await store.saveCarry(turn.runId, carried).then(() => carries.set(turn.runId, carried), () => carries.set(turn.runId, null));
+    }
     await keep([...ended.changes.map((change) => itemEvent(change.item, ports.now())), runEvent('run.updated', ended.run, ports.now())]).catch(() => undefined);
-    await requeueUnread(turn.runId, turn.model, turn.effort).catch(() => undefined);
+    await requeueUnread(turn.runId, turn.model, turn.effort, turn.carry).catch(() => undefined);
     await forgetProgress(turn.runId);
     // Stopping an answer holds the queue behind it; the person starts it again.
     if (outcome.kind === 'interrupted') await holdQueue().catch(() => undefined);
@@ -665,12 +680,35 @@ export const openConversation = (ports: ConversationPorts): Conversation => {
     tell('approval', turn.runId, hold.label);
   };
 
-  /** What the model is told of the conversation so far, each person's message with the files sent with it. */
-  const recall = (history: readonly Recalled[]): Promise<TurnMessage[]> => Promise.all(history.map(async ({ message, files }) => {
-    if (!files.length) return message;
-    const attachments = await store.readUploads(files).catch(() => []);
-    return attachments.length ? { ...message, attachments } : message;
-  }));
+  /** What each answer that ended carries on beyond its words, read once while this object lives; null for one that kept nothing. */
+  const carries = new Map<string, Carried | null>();
+
+  const carryFor = async (runId: string): Promise<Carried | null> => {
+    const known = carries.get(runId);
+    if (known !== undefined) return known;
+    const read = await store.readCarry(runId).catch(() => null);
+    carries.set(runId, read);
+    return read;
+  };
+
+  /**
+   * What the model is told of the conversation so far, each person's message
+   * with the files sent with it. An answer that kept what it carried on
+   * (carry.ts) is told as the message that began it, in the words the model
+   * read then, and what it carried, as the model wrote it; any other, as the
+   * conversation's record tells it (`historyOf`), its calls and what they
+   * answered among its words.
+   */
+  const recall = async (history: readonly Recalled[]): Promise<TurnMessage[]> => {
+    const told = await Promise.all(history.map(async ({ message, files, runId, opening, carry }): Promise<TurnMessage[]> => {
+      const carried = carry ? await carryFor(runId) : null;
+      if (carried && !opening) return [];
+      const attachments = files.length ? await store.readUploads(files).catch(() => []) : [];
+      const sent: TurnMessage = attachments.length ? { ...message, attachments } : message;
+      return carried ? [{ ...sent, content: carried.request }, ...carried.messages] : [sent];
+    }));
+    return told.flat();
+  };
 
   /** The files sent with the message a Run answers. */
   const filesFor = async (runId: string): Promise<TurnFile[]> => {
@@ -693,7 +731,7 @@ export const openConversation = (ports: ConversationPorts): Conversation => {
   };
 
   /** Writes one answer, a new one or one resumed, until it ends or waits for the person; then the next queued message starts. */
-  const writeAnswer = (turn: Turn, input: Omit<AnswerInput, 'runId' | 'signal' | 'mode' | 'steer' | 'discarded'>): void => {
+  const writeAnswer = (turn: Turn, input: Omit<AnswerInput, 'runId' | 'carry' | 'signal' | 'mode' | 'steer' | 'discarded'>): void => {
     const controller = new AbortController();
     const sink: AnswerSink = {
       event: (event) => apply(onTurnEvent(turn, event, ports.now())),
@@ -714,7 +752,7 @@ export const openConversation = (ports: ConversationPorts): Conversation => {
     };
     let next = false;
     const done = (async () => {
-      const outcome = await answering.answer({ ...input, runId: turn.runId, signal: controller.signal, mode: () => mode, steer: steersFor(turn), discarded: rolledBackRuns(projection) }, sink)
+      const outcome = await answering.answer({ ...input, ...(turn.carry ? { carry: turn.carry } : {}), runId: turn.runId, signal: controller.signal, mode: () => mode, steer: steersFor(turn), discarded: rolledBackRuns(projection) }, sink)
         .catch((error: unknown): TurnOutcome => ({ kind: 'failed', message: error instanceof Error ? error.message : String(error) }));
       if (outcome.kind === 'waiting') await pauseAnswer(turn, outcome.hold, input);
       else await finish(turn, outcome);
@@ -733,14 +771,14 @@ export const openConversation = (ports: ConversationPorts): Conversation => {
    * under the id it was queued with, and its message moves to where its
    * answer starts. `busy` is claimed by the caller.
    */
-  const begin = async (input: { runId?: string; sent: Sent; model: string; effort?: ModelEffort; queued?: Run; uploads?: readonly Upload[]; by?: ThreadActor }): Promise<void> => {
+  const begin = async (input: { runId?: string; sent: Sent; model: string; effort?: ModelEffort; carry?: ChatCarry; queued?: Run; uploads?: readonly Upload[]; by?: ThreadActor }): Promise<void> => {
     let turn: Turn;
     try {
       const runId = await answering.openRun(input.runId);
       asked(runId, input.by);
       if (input.uploads?.length) await store.recordUploads(runId, input.uploads);
       const started = startTurn({
-        projection, runId, request: input.sent.text, model: input.model, ...(input.effort ? { effort: input.effort } : {}), at: ports.now(), files: input.sent.files,
+        projection, runId, request: input.sent.text, model: input.model, ...(input.effort ? { effort: input.effort } : {}), ...(input.carry ? { carry: input.carry } : {}), at: ports.now(), files: input.sent.files,
         ...(input.queued ? { intent: 'queued_turn' as const, itemId: input.queued.userMessageId } : {}),
       });
       turn = started.turn;
@@ -768,7 +806,8 @@ export const openConversation = (ports: ConversationPorts): Conversation => {
     asked(run.id, by);
     busy = true;
     const effort = effortOf(run);
-    const done = begin({ runId: run.id, sent: { text: item?.text ?? '', files: item ? filesOf(item) : [] }, model: run.modelSelection.model, ...(effort ? { effort } : {}), queued: run })
+    const carry = carryOf(run);
+    const done = begin({ runId: run.id, sent: { text: item?.text ?? '', files: item ? filesOf(item) : [] }, model: run.modelSelection.model, ...(effort ? { effort } : {}), ...(carry ? { carry } : {}), queued: run })
       .finally(() => {
         if (starting?.runId === run.id) starting = null;
       });
@@ -787,11 +826,11 @@ export const openConversation = (ports: ConversationPorts): Conversation => {
   }
 
   /** Queues a message after every other, its files named as sent to the Run it will be. */
-  const enqueueMessage = async (input: { sent: Sent; model: string; effort?: ModelEffort; files: readonly Upload[]; by?: ThreadActor }): Promise<void> => {
+  const enqueueMessage = async (input: { sent: Sent; model: string; effort?: ModelEffort; carry?: ChatCarry; files: readonly Upload[]; by?: ThreadActor }): Promise<void> => {
     const runId = crypto.randomUUID();
     asked(runId, input.by);
     if (input.files.length) await store.recordUploads(runId, input.files);
-    const queued = queueMessage({ projection, runId, model: input.model, ...(input.effort ? { effort: input.effort } : {}), sent: input.sent, position: queuedRuns(projection).length + 1, at: ports.now() });
+    const queued = queueMessage({ projection, runId, model: input.model, ...(input.effort ? { effort: input.effort } : {}), ...(input.carry ? { carry: input.carry } : {}), sent: input.sent, position: queuedRuns(projection).length + 1, at: ports.now() });
     await keep([itemEvent(queued.user, ports.now()), messageEvent(queued.message, ports.now()), runEvent('run.created', queued.run, ports.now())]);
   };
 
@@ -801,7 +840,7 @@ export const openConversation = (ports: ConversationPorts): Conversation => {
     await keep(steerItem(turn, { id: input.id, sent: input.sent, intent: input.intent, at: ports.now() }).map((change) => itemEvent(change.item, ports.now())));
   };
 
-  const dispatch = async (input: { request: string; model: string; effort?: ModelEffort; by: ThreadActor; files?: readonly Upload[]; delivery?: Delivery }): Promise<boolean> => {
+  const dispatch = async (input: { request: string; model: string; effort?: ModelEffort; carry?: ChatCarry; by: ThreadActor; files?: readonly Upload[]; delivery?: Delivery }): Promise<boolean> => {
     await load();
     if (closed) return false;
     const files = input.files ?? [];
@@ -814,12 +853,12 @@ export const openConversation = (ports: ConversationPorts): Conversation => {
       if (delivery === 'steer' && turn && !waiting) {
         asked(turn.runId, input.by);
         await steer(turn, { id: `${turn.runId}:steer:${crypto.randomUUID()}`, sent, intent: 'steer', files });
-      } else await enqueueMessage({ sent, model: input.model, ...(input.effort ? { effort: input.effort } : {}), files, by: input.by });
+      } else await enqueueMessage({ sent, model: input.model, ...(input.effort ? { effort: input.effort } : {}), ...(input.carry ? { carry: input.carry } : {}), files, by: input.by });
       return true;
     }
     // Claimed before the first await, so a second message sent at once is handed to this one rather than answered beside it.
     busy = true;
-    await begin({ sent, model: input.model, ...(input.effort ? { effort: input.effort } : {}), uploads: files, by: input.by });
+    await begin({ sent, model: input.model, ...(input.effort ? { effort: input.effort } : {}), ...(input.carry ? { carry: input.carry } : {}), uploads: files, by: input.by });
     return true;
   };
 
@@ -965,7 +1004,7 @@ export const openConversation = (ports: ConversationPorts): Conversation => {
     await chain;
   };
 
-  const rewind = async (input: { messageId: string; request: string; model: string; effort?: ModelEffort; by: ThreadActor; drop?: readonly string[]; files?: readonly Upload[] }): Promise<boolean> => {
+  const rewind = async (input: { messageId: string; request: string; model: string; effort?: ModelEffort; carry?: ChatCarry; by: ThreadActor; drop?: readonly string[]; files?: readonly Upload[] }): Promise<boolean> => {
     await load();
     // An answer being written, or waiting for approval, is stopped first: the screen offers no rewind until then.
     if (closed || busy || waiting || starting) return false;
@@ -985,7 +1024,7 @@ export const openConversation = (ports: ConversationPorts): Conversation => {
       throw error;
     }
     // The files it was sent with go with it again, the same files the conversation already keeps; only those added are named to the new answer.
-    await begin({ sent: { text: input.request, files }, model: input.model, ...(input.effort ? { effort: input.effort } : {}), uploads: added, by: input.by });
+    await begin({ sent: { text: input.request, files }, model: input.model, ...(input.effort ? { effort: input.effort } : {}), ...(input.carry ? { carry: input.carry } : {}), uploads: added, by: input.by });
     return true;
   };
 
@@ -1008,6 +1047,7 @@ export const openConversation = (ports: ConversationPorts): Conversation => {
       title: forkTitle(titled ? projection.thread.title : ''),
       events: copy.events.map((event, index) => ({ sequence: index + 1, type: event.type, payload: encodeEvent(event), createdAt })),
       files: copy.files,
+      carried: copy.events.flatMap((event) => event.type === 'run.created' && event.payload.status === 'completed' && carryOf(event.payload) !== undefined ? [event.payload.id] : []),
     };
   };
 

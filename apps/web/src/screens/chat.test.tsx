@@ -64,6 +64,7 @@ describe('AI に聞く screen', () => {
     vi.mocked(api.chatCapabilities).mockResolvedValue({
       models: ['claude-opus-5-5', 'claude-sonnet-5-5'],
       efforts: { 'claude-opus-5-5': { levels: ['low', 'medium', 'high', 'xhigh', 'max'], default: 'high' }, 'claude-sonnet-5-5': { levels: ['low', 'medium', 'high'], default: 'medium' } },
+      carries: { levels: ['all', 'fold', 'ledger', 'gist'], default: 'fold' },
       drivePicker: false,
     });
     window.localStorage.clear();
@@ -226,7 +227,7 @@ describe('AI に聞く screen\'s 通知', () => {
     vi.resetAllMocks();
     vi.mocked(api.chatThreads).mockResolvedValue([]);
     vi.mocked(api.pushSettings).mockResolvedValue({ publicKey: 'BKey' });
-    vi.mocked(api.chatCapabilities).mockResolvedValue({ models: [], efforts: {}, drivePicker: false });
+    vi.mocked(api.chatCapabilities).mockResolvedValue({ models: [], efforts: {}, carries: { levels: ['all', 'fold', 'ledger', 'gist'], default: 'fold' }, drivePicker: false });
     vi.mocked(api.savePushDevice).mockResolvedValue({ subscribed: true });
     vi.mocked(api.removePushDevice).mockResolvedValue({ subscribed: false });
   });

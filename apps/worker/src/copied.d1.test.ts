@@ -223,6 +223,8 @@ describe('migration 0061 copies the chat before ADR 0201 into the chat that repl
         saveProgress: async () => 0,
         readProgress: async () => null,
         dropProgress: async () => undefined,
+        saveCarry: async () => undefined,
+        readCarry: async () => null,
         allowTool: async () => undefined,
         recordUploads: async () => undefined,
         readUploads: async () => [],
@@ -249,8 +251,15 @@ describe('migration 0061 copies the chat before ADR 0201 into the chat that repl
       ['user', '来週の予定を表にして', ['att-photo-2']],
       ['assistant', TABLE, []],
       ['user', 'メールも見て', []],
+      // Each call it made is told with it; the chat before ADR 0201 kept what a failed call said, and nothing of what one that ended answered.
+      ['assistant', '', []],
+      ['tool', '[OrangeAgent: what this call answered was not kept.]', []],
+      ['tool', 'GoogleApiError 403: 権限がありません', []],
+      ['tool', 'acme.lookup が失敗しました。', []],
       ['assistant', expect.stringContaining('2通ありました。表を作りました。\n\n[OrangeAgent: this answer wrote 予定.xlsx (5 bytes)'), []],
       ['user', '続けて', []],
+      ['assistant', '', []],
+      ['tool', '[OrangeAgent: what this call answered was not kept.]', []],
       ['assistant', '途中まで書きました\n\n[OrangeAgent: the administrator stopped this answer before it was finished.]', []],
     ]);
   });

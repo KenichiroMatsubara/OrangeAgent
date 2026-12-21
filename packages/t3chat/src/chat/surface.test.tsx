@@ -879,12 +879,15 @@ describe('what the chat shows', () => {
         prompt: '先月の請求を調べて', result: '請求は3件です。',
       } as TurnItem),
     ];
+    // The chat's own width decides, not the window's: the window stays wide while the chat is narrow.
+    const box = HTMLElement.prototype.getBoundingClientRect;
     const open = async (wide: boolean): Promise<HTMLElement> => {
       window.matchMedia = (query: string) => ({
-        matches: wide && query.includes('min-width: 768px'), media: query, onchange: null,
+        matches: query.includes('min-width'), media: query, onchange: null,
         addEventListener: () => undefined, removeEventListener: () => undefined,
         addListener: () => undefined, removeListener: () => undefined, dispatchEvent: () => false,
       });
+      HTMLElement.prototype.getBoundingClientRect = () => new DOMRect(0, 0, wide ? 1000 : 500, 800);
       const user = userEvent.setup({ pointerEventsCheck: 0 });
       const view = render(<ChatSurface threadId={THREAD_ID} transport={transportOf(delegating, WITHOUT_DECIDER, { 'thread-child': child })} />);
       const status = await waitFor(() => {
@@ -911,6 +914,7 @@ describe('what the chat shows', () => {
       cleanup();
       expect((await open(true)).getAttribute('data-subagent-panel')).toBe('side');
     } finally {
+      HTMLElement.prototype.getBoundingClientRect = box;
       window.matchMedia = (query: string) => ({
         matches: false, media: query, onchange: null,
         addEventListener: () => undefined, removeEventListener: () => undefined,
@@ -1062,9 +1066,59 @@ describe('what the chat shows', () => {
     expect((screen.getByRole('button', { name: 'Effort を上げる' }) as HTMLButtonElement).disabled).toBe(true);
     await press('Effort を下げる');
     await press('Effort を下げる');
-    await screen.findByRole('button', { name: 'Effort: 低い' });
+    await screen.findByRole('button', { name: 'Effort: 低' });
     expect((screen.getByRole('button', { name: 'Effort を下げる' }) as HTMLButtonElement).disabled).toBe(true);
     expect(efforts).toEqual(['max', 'high', 'low']);
+  }, 30_000);
+
+  it('shows how much an answer carries on by the inchworm beside the effort, and chooses it with the arrows or by name', async () => {
+    const carries: string[] = [];
+    const transport = {
+      ...transportOf(),
+      capabilities: async () => ({
+        models: ['claude-opus-5-5'],
+        efforts: { 'claude-opus-5-5': { levels: ['low', 'medium', 'high'], default: 'high' } },
+        carries: { levels: ['all', 'fold', 'ledger', 'gist'], default: 'fold' },
+        drivePicker: false,
+      } satisfies ChatCapabilities),
+      chosenCarry: () => null,
+      chooseCarry: (carry: string) => carries.push(carry),
+    };
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    render(<ChatSurface threadId={THREAD_ID} transport={transport} />);
+    const press = async (element: HTMLElement): Promise<void> => {
+      await act(async () => {
+        await user.click(element);
+      });
+    };
+    const back = (element: Element | null): string | null | undefined => element?.querySelector('[data-chat-carry-glyph]')?.getAttribute('data-chat-carry-glyph');
+
+    // Each control says its choice alone, with no caption; a level the product has no words for goes by its own name.
+    const choice = await screen.findByRole('button', { name: '圧縮: fold' }, { timeout: 10_000 });
+    expect(screen.getByRole('button', { name: 'モデル: Claude Opus 5.5' }).textContent).toBe('Opus 5.5');
+    expect(screen.getByRole('button', { name: 'Effort: 高' }).textContent).toBe('高');
+    expect(choice.textContent).toBe('');
+    // The inchworm's back is a third of the way up at the second of four levels.
+    expect(back(choice)).toBe('33');
+    await press(screen.getByRole('button', { name: '圧縮を弱める' }));
+    expect(back(await screen.findByRole('button', { name: '圧縮: all' }))).toBe('0');
+    expect((screen.getByRole('button', { name: '圧縮を弱める' }) as HTMLButtonElement).disabled).toBe(true);
+
+    await press(screen.getByRole('button', { name: '圧縮: all' }));
+    const levels = await screen.findAllByRole('menuitemradio');
+    expect(levels.map((level) => [level.textContent, back(level)])).toEqual([['gist', '100'], ['ledger', '67'], ['fold', '33'], ['all', '0']]);
+    await press(levels[0] as HTMLElement);
+    await screen.findByRole('button', { name: '圧縮: gist' });
+    expect((screen.getByRole('button', { name: '圧縮を強める' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(carries).toEqual(['all', 'gist']);
+
+    // The carry is always named with a message, so what the inchworm shows is what is done.
+    await user.click(await screen.findByTestId('composer-editor'));
+    await user.keyboard('急ぎで');
+    await act(async () => {
+      await user.keyboard('{Enter}');
+    });
+    await waitFor(() => expect(transport.send).toHaveBeenCalledWith('急ぎで', { delivery: 'steer', files: [], carry: 'gist' }));
   }, 30_000);
 
   it('offers the models the server names under the composer by name, and sends the one chosen unless it is the default', async () => {
@@ -1138,13 +1192,13 @@ describe('what the chat shows', () => {
     };
 
     // Until a level is chosen, the model thinks at its own default, which is named as chosen.
-    const choice = await screen.findByRole('button', { name: 'Effort: 高い' }, { timeout: 10_000 });
+    const choice = await screen.findByRole('button', { name: 'Effort: 高' }, { timeout: 10_000 });
     await act(async () => {
       await user.click(choice);
     });
     const levels = await screen.findAllByRole('menuitemradio');
     // The highest level is at the top, and no level is marked as the default.
-    expect(levels.map((level) => level.textContent)).toEqual(['最大', 'とても高い', '高い', 'ふつう', '低い']);
+    expect(levels.map((level) => level.textContent)).toEqual(['最大', '特高', '高', '中', '低']);
     // The gauge fills from the bottom up to the level shown.
     expect(choice.querySelector('[data-chat-effort-gauge]')?.getAttribute('data-chat-effort-gauge')).toBe('60');
     await act(async () => {
@@ -1162,7 +1216,7 @@ describe('what the chat shows', () => {
     await act(async () => {
       await user.click(await screen.findByRole('menuitemradio', { name: /Haiku/u }));
     });
-    await screen.findByRole('button', { name: 'Effort: 高い' });
+    await screen.findByRole('button', { name: 'Effort: 高' });
     // A model whose level is not known shows an empty gauge until a level is chosen, and marks none in its menu.
     await act(async () => {
       await user.click(await screen.findByRole('menuitemradio', { name: /gpt-5\.5/u }));
@@ -1177,7 +1231,7 @@ describe('what the chat shows', () => {
       await user.click(unknown);
     });
     const gpt = await screen.findAllByRole('menuitemradio');
-    expect(gpt.map((level) => level.textContent)).toEqual(['とても高い', '高い', 'ふつう', '低い', '考えない']);
+    expect(gpt.map((level) => level.textContent)).toEqual(['特高', '高', '中', '低', 'なし']);
     await act(async () => {
       await user.click(gpt[4] as HTMLElement);
     });

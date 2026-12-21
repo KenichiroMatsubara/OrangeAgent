@@ -155,6 +155,7 @@ const threadMessageForm = (input: ChatThreadMessage, files: readonly File[]): Fo
   if (input.delivery) form.set(CHAT_THREAD_FORM.delivery, input.delivery);
   if (input.model) form.set(CHAT_THREAD_FORM.model, input.model);
   if (input.effort) form.set(CHAT_THREAD_FORM.effort, input.effort);
+  if (input.carry) form.set(CHAT_THREAD_FORM.carry, input.carry);
   for (const file of files) form.append(CHAT_THREAD_FORM.attachment, file);
   return form;
 };
@@ -166,6 +167,7 @@ const threadRewindForm = (input: ChatThreadRewind, files: readonly File[]): Form
   form.set(CHAT_THREAD_FORM.text, input.text);
   if (input.model) form.set(CHAT_THREAD_FORM.model, input.model);
   if (input.effort) form.set(CHAT_THREAD_FORM.effort, input.effort);
+  if (input.carry) form.set(CHAT_THREAD_FORM.carry, input.carry);
   for (const id of input.drop ?? []) form.append(CHAT_THREAD_FORM.drop, id);
   for (const file of files) form.append(CHAT_THREAD_FORM.attachment, file);
   return form;

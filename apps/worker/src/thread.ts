@@ -254,6 +254,8 @@ export class ChatThreads extends DurableObject<Bindings> {
         saveProgress: (progress, kept) => threads.saveProgress({ bucket: env.RECOVERY_RECEIPTS, accountId, threadId, progress, kept }),
         readProgress: (runId) => threads.readProgress({ bucket: env.RECOVERY_RECEIPTS, accountId, threadId, runId }),
         dropProgress: (runId) => threads.dropProgress({ bucket: env.RECOVERY_RECEIPTS, accountId, threadId, runId }),
+        saveCarry: (runId, carried) => threads.saveCarry({ bucket: env.RECOVERY_RECEIPTS, accountId, threadId, runId, carried }),
+        readCarry: (runId) => threads.readCarry({ bucket: env.RECOVERY_RECEIPTS, accountId, threadId, runId }),
         allowTool: (tool, by) => threads.allowTool({ database, tool, by, timestamp: new Date().toISOString() }),
         recordUploads: (runId, files) => threads.recordUploads({ database, threadId, runId, files, timestamp: new Date().toISOString() }),
         readUploads: (ids) => threads.readUploads({ database, bucket: env.RECOVERY_RECEIPTS, key, threadId, ids }),

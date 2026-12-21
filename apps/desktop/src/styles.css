@@ -387,6 +387,3 @@ button.tag:hover { background: var(--hover); color: var(--text); }
 .browser-bar .input { height: 26px; margin-left: 4px; }
 .browser-place { flex: 1; min-height: 0; background: var(--bg); }
 .browser-place iframe { width: 100%; height: 100%; border: 0; background: #fff; }
-/* In a narrow column the chat keeps the small margins it has on a narrow screen, so the words and the composer take the column's width. */
-.chat-body[data-narrow] .t3chat .chat-composer-lane { padding-inline: 0.75rem; }
-.chat-body[data-narrow] .t3chat [data-chat-canvas] .messages-timeline-scroll { padding-inline: calc(0.75rem - var(--chat-timeline-gutter, 0px)); }
