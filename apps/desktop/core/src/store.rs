@@ -39,6 +39,20 @@ pub struct Named {
 pub struct Text {
     name: String,
     text: String,
+    /// Whether only the person the app runs as may read it, as a text that holds a key must be.
+    private: Option<bool>,
+}
+
+/// Lets only its owner read and write a file, where the system has such a thing.
+fn keep_private(path: &std::path::Path) -> Result<(), String> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o600)).map_err(|error| error.to_string())?;
+    }
+    #[cfg(not(unix))]
+    let _ = path;
+    Ok(())
 }
 
 #[derive(Deserialize)]
@@ -59,6 +73,10 @@ pub fn write(text: Text) -> Answer {
     let path = file(&text.name)?;
     let beside = path.with_extension("writing");
     fs::write(&beside, text.text).map_err(|error| error.to_string())?;
+    // Before it takes the name it is read by, so the key is never under that name for all to read.
+    if text.private == Some(true) {
+        keep_private(&beside)?;
+    }
     fs::rename(&beside, &path).map_err(|error| error.to_string())?;
     answer(true)
 }

@@ -116,9 +116,22 @@ interface Tokens {
   readonly output: number;
 }
 
+/** How one answer ended, for what asked for it from outside the screen (`remote.ts`). */
+export interface Settled {
+  readonly kind: 'completed' | 'failed' | 'interrupted';
+  /** The agent's last words of the answer. */
+  readonly text: string;
+  /** Why it failed, when it did. */
+  readonly failure: string | null;
+  /** What the answer cost as the API would have charged for it; null when the agent did not say. */
+  readonly costUsd: number | null;
+}
+
 export interface Conversation {
   readonly id: string;
   readonly transport: ChatTransport;
+  /** Hears the end of each answer until the returned function is called. */
+  readonly onSettled: (listener: (settled: Settled) => void) => () => void;
   /** Whether an answer is being written or waits for the person. */
   readonly busy: () => boolean;
   /** Ends the agent's process; the conversation is kept and goes on when next written to. */
@@ -245,8 +258,11 @@ const create = (meta: ThreadMeta, loaded: Projection, keptChildren: Children = n
   let turn: Turn | null = null;
   let running: Running | null = null;
   let interrupting = false;
+  /** What the answer that is ending cost, as the agent said it; null when it did not say. */
+  let spent: number | null = null;
   let steers: Steer[] = [];
   const sinks = new Set<(frame: string) => void>();
+  const settledListeners = new Set<(settled: Settled) => void>();
   const holds = new Map<string, Hold>();
   /** The messages of the agent whose words came as they were written, so their finished parts are not written twice. */
   const streamed = new Set<string>();
@@ -440,6 +456,10 @@ const create = (meta: ThreadMeta, loaded: Projection, keptChildren: Children = n
     push(runEvent('run.updated', done.run, now()));
     const anchor = meta.anchors[ended.runId];
     if (anchor) anchor.after = meta.last;
+    const said = [...ended.items.values()].filter((item) => item.type === 'assistant_message').at(-1);
+    const settled: Settled = { kind: outcome.kind, text: said?.type === 'assistant_message' ? said.text : '', failure: outcome.kind === 'failed' ? outcome.message : null, costUsd: spent };
+    spent = null;
+    for (const listener of [...settledListeners]) listener(settled);
     turn = null;
     interrupting = false;
     holds.clear();
@@ -522,6 +542,7 @@ const create = (meta: ThreadMeta, loaded: Projection, keptChildren: Children = n
     const process = running;
     const total = number(event['total_cost_usd']);
     const windows = Object.values(record(event['modelUsage'])).map((model) => number(record(model)['contextWindow'])).filter((size) => size > 0);
+    spent = process && total >= process.cost ? total - process.cost : null;
     const before = answering.usage;
     if (before) {
       push(runEvent('run.updated', recordUsage(answering, {
@@ -532,7 +553,7 @@ const create = (meta: ThreadMeta, loaded: Projection, keptChildren: Children = n
         outputTokens: before.outputTokens ?? 0,
         contextTokens: before.contextTokens ?? 0,
         maxContextTokens: windows.length > 0 ? Math.max(...windows) : null,
-        costUsd: process && total >= process.cost ? total - process.cost : null,
+        costUsd: spent,
       }), now()));
     }
     if (process) process.cost = total;
@@ -864,7 +885,14 @@ const create = (meta: ThreadMeta, loaded: Projection, keptChildren: Children = n
     await saveThread(meta, projection, new Map([...children].map(([id, child]) => [id, child.projection]))).catch(() => undefined);
   };
 
-  return { id: meta.id, transport, busy: () => turn !== null, rest, keepNow };
+  const onSettled = (listener: (settled: Settled) => void): (() => void) => {
+    settledListeners.add(listener);
+    return () => {
+      settledListeners.delete(listener);
+    };
+  };
+
+  return { id: meta.id, transport, onSettled, busy: () => turn !== null, rest, keepNow };
 };
 
 const open = new Map<string, Promise<Conversation | null>>();
@@ -879,10 +907,11 @@ export const openConversation = (id: string): Promise<Conversation | null> => {
 };
 
 /** A new conversation in a project, kept at once so it is there to come back to. */
-export const startConversation = async (root: string): Promise<Conversation> => {
+export const startConversation = async (root: string, options: { readonly mode?: ChatMode } = {}): Promise<Conversation> => {
   const id = crypto.randomUUID();
   const at = Date.now();
-  const mode = kept<ChatMode | null>(MODE_KEY, null) ?? formerMode(kept<ChatMode>(FORMER_MODE_KEY, 'ask'));
+  // One begun for somebody who is not at the screen (`remote.ts`) is told its mode; the person's own keeps the one last chosen.
+  const mode = options.mode ?? kept<ChatMode | null>(MODE_KEY, null) ?? formerMode(kept<ChatMode>(FORMER_MODE_KEY, 'ask'));
   const meta: ThreadMeta = {
     id, root, title: UNTITLED, createdAt: at, updatedAt: at, session: null, resumeAt: null, fork: false, mode,
     model: offered(kept<string | null>(MODEL_KEY, null)), effort: kept<string | null>(EFFORT_KEY, null) ?? START_EFFORT, anchors: {}, last: null,
