@@ -10,6 +10,7 @@ pub mod process;
 pub mod pty;
 pub mod scripts;
 pub mod search;
+pub mod session;
 pub mod store;
 
 use std::sync::Arc;
@@ -74,6 +75,8 @@ impl Core {
             "agent.start" => self.agents.start(arguments(args)?),
             "agent.send" => self.agents.send(arguments(args)?),
             "agent.stop" => self.agents.stop(arguments(args)?),
+            "session.read" => session::read(arguments(args)?),
+            "session.write" => session::write(arguments(args)?),
             "store.read" => store::read(arguments(args)?),
             "store.write" => store::write(arguments(args)?),
             "store.append" => store::append(arguments(args)?),

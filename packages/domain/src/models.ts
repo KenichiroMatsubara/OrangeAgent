@@ -49,14 +49,14 @@ export interface ModelEfforts {
   default: ModelEffort | null;
 }
 
-/** Each level as a person reads it. */
+/** Each level as a person reads it: one or two characters, said beside the model's name with nothing to explain it. */
 export const EFFORT_LABELS: Readonly<Record<ModelEffort, string>> = {
-  none: '考えない',
-  minimal: '最小限',
-  low: '低い',
-  medium: 'ふつう',
-  high: '高い',
-  xhigh: 'とても高い',
+  none: 'なし',
+  minimal: '最小',
+  low: '低',
+  medium: '中',
+  high: '高',
+  xhigh: '特高',
   max: '最大',
 };
 

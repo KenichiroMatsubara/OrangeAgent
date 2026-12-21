@@ -15,12 +15,12 @@ const TOOLS: Readonly<Record<string, string>> = {
 };
 
 const EFFORTS: Readonly<Record<string, string>> = {
-  none: '考えない',
-  minimal: '最小限',
-  low: '低い',
-  medium: 'ふつう',
-  high: '高い',
-  xhigh: 'とても高い',
+  none: 'なし',
+  minimal: '最小',
+  low: '低',
+  medium: '中',
+  high: '高',
+  xhigh: '特高',
   max: '最大',
 };
 

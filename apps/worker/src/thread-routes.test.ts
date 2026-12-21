@@ -85,7 +85,7 @@ describe('the Operator Chat routes', () => {
     expect((await response.json() as { data: ChatThreadDispatch }).data).toEqual({ threadId: thread.id, accepted: true });
     expect(reached).toEqual([{
       name: `organization-1:${thread.id}`, path: '/dispatch', account: 'organization-1', thread: thread.id,
-      body: { request: '今日の予定は？', model: 'test-model', by: { identityId: 'identity-1', name: 'Owner' }, files: [], delivery: 'steer' },
+      body: { request: '今日の予定は？', model: 'test-model', carry: 'fold', by: { identityId: 'identity-1', name: 'Owner' }, files: [], delivery: 'steer' },
     }]);
   });
 
@@ -101,8 +101,22 @@ describe('the Operator Chat routes', () => {
     expect(named.status).toBe(200);
     expect(unknown.status).toBe(400);
     expect(reached.map((entry) => entry.body)).toEqual([
-      { request: 'よく考えて', model: 'test-model', effort: 'max', by: { identityId: 'identity-1', name: 'Owner' }, files: [], delivery: 'steer' },
+      { request: 'よく考えて', model: 'test-model', effort: 'max', carry: 'fold', by: { identityId: 'identity-1', name: 'Owner' }, files: [], delivery: 'steer' },
     ]);
+  });
+
+  it('hands on the level a message\'s answer is carried at, the product\'s own when it names none, and refuses a value that names no level', async () => {
+    fixture = await createAutomationTestApp();
+    await connectAi(fixture);
+    const reached = objects(fixture);
+    const thread = await create(fixture);
+
+    const named = await app.fetch(fixture.jsonRequest(`${base}/${thread.id}/messages`, { text: '短く', carry: 'gist' }), fixture.environment);
+    const unknown = await app.fetch(fixture.jsonRequest(`${base}/${thread.id}/messages`, { text: '短く', carry: 'tiny' }), fixture.environment);
+
+    expect(named.status).toBe(200);
+    expect(unknown.status).toBe(400);
+    expect(reached.map((entry) => (entry.body as { carry?: string }).carry)).toEqual(['gist']);
   });
 
   it('keeps each file a message carries as it is before handing the message on, and queues it when asked', async () => {
@@ -389,7 +403,7 @@ describe('the Operator Chat routes', () => {
     expect(nameless.status).toBe(400);
     expect(model.status).toBe(400);
     expect(reached.map((entry) => [entry.path, entry.body])).toEqual([
-      ['/rewind', { messageId: 'run-1:user', request: '直した', model: 'test-model', by: { identityId: 'identity-1', name: 'Owner' } }],
+      ['/rewind', { messageId: 'run-1:user', request: '直した', model: 'test-model', carry: 'fold', by: { identityId: 'identity-1', name: 'Owner' } }],
     ]);
   });
 
@@ -452,12 +466,12 @@ describe('the Operator Chat routes', () => {
   it('says which models a message may be answered by and whether Google Picker is configured', async () => {
     fixture = await createAutomationTestApp();
     const without = await app.fetch(fixture.request('/api/organizations/organization-1/chat-capabilities'), fixture.environment);
-    expect((await without.json() as { data: ChatCapabilities }).data).toEqual({ models: [], efforts: {}, drivePicker: false });
+    expect((await without.json() as { data: ChatCapabilities }).data).toEqual({ models: [], efforts: {}, carries: { levels: ['all', 'fold', 'ledger', 'gist'], default: 'fold' }, drivePicker: false });
 
     await app.fetch(fixture.jsonRequest('/api/organizations/organization-1/connections/ai', { apiKey: 'k', provider: 'openrouter', model: 'model-a', models: ['model-b'] }, 'PUT'), fixture.environment);
     Object.assign(fixture.environment, { GOOGLE_PICKER_API_KEY: 'picker-key', GOOGLE_PICKER_APP_ID: '1234567890' });
     const withAll = await app.fetch(fixture.request('/api/organizations/organization-1/chat-capabilities'), fixture.environment);
-    expect((await withAll.json() as { data: ChatCapabilities }).data).toEqual({ models: ['model-a', 'model-b'], efforts: {}, drivePicker: true });
+    expect((await withAll.json() as { data: ChatCapabilities }).data).toEqual({ models: ['model-a', 'model-b'], efforts: {}, carries: { levels: ['all', 'fold', 'ledger', 'gist'], default: 'fold' }, drivePicker: true });
   });
 
   it('says which levels of effort each Claude model takes, as Pi\'s model catalog describes it', async () => {
@@ -473,6 +487,7 @@ describe('the Operator Chat routes', () => {
         'claude-opus-5-5': { levels: ['low', 'medium', 'high', 'xhigh', 'max'], default: 'high' },
         'claude-haiku-4-5': { levels: ['low', 'medium', 'high'], default: 'high' },
       },
+      carries: { levels: ['all', 'fold', 'ledger', 'gist'], default: 'fold' },
       drivePicker: false,
     });
   });

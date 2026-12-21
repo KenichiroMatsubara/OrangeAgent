@@ -10,11 +10,12 @@
  * turns each change into an event, numbers it, and keeps it.
  */
 
-import { CHAT_APPROVAL_LABELS, DEFAULT_CHAT_MODE, isModelEffort, toolLabel, type ChatMode, type ModelEffort } from '@mail/domain';
+import { asksApproval, CHAT_APPROVAL_LABELS, DEFAULT_CHAT_CARRY, DEFAULT_CHAT_MODE, isChatCarry, isModelEffort, toolLabel, type ChatCarry, type ChatMode, type ModelEffort } from '@mail/domain';
 
 import { STOPPED_NOTE, writtenNote } from './chat-store';
+import { carried, type Carried } from './carry';
 import type { Hold } from './pause';
-import type { TurnEvent, TurnMessage } from './turns';
+import type { TurnEvent, TurnMessage, TurnToolCall } from './turns';
 import type { ModelUsage } from './usage';
 import { ids, runtimeModeOf, utc, utcMillis, type ChatAttachment, type DomainEvent, type Projection, type Run, type RunUsage, type RuntimeRequest, type Thread, type TurnItem } from '@mail/t3chat/wire';
 
@@ -30,13 +31,20 @@ type EventOf<T extends DomainEvent['type']> = Extract<DomainEvent, { readonly ty
 const PROVIDER = 'flarechat';
 /** The option of a Run's model selection that keeps the level of effort the person named for it. */
 const EFFORT_OPTION = 'effort';
+/** The option of a Run's model selection that keeps the level its answer is carried at (carry.ts). */
+const CARRY_OPTION = 'carry';
 
-/** What a Run records of the model it is answered by, and of the level of effort the person named, if any. */
-const selectionOf = (model: string, effort: ModelEffort | undefined): Run['modelSelection'] => ({
-  instanceId: ids.provider(PROVIDER),
-  model: model || PROVIDER,
-  ...(effort ? { options: [{ id: EFFORT_OPTION, value: effort }] } : {}),
-});
+/** What a Run records of the model it is answered by, of the level of effort the person named, if any, and of the level its answer is carried at, if named. */
+const selectionOf = (model: string, effort: ModelEffort | undefined, carry: ChatCarry | undefined): Run['modelSelection'] => {
+  const options = [...(effort ? [{ id: EFFORT_OPTION, value: effort }] : []), ...(carry ? [{ id: CARRY_OPTION, value: carry }] : [])];
+  return { instanceId: ids.provider(PROVIDER), model: model || PROVIDER, ...(options.length ? { options } : {}) };
+};
+
+/** The level a Run's answer is carried at, or none; a Run kept before answers were carried names none, and is told from the conversation's record at the product's own level. */
+export const carryOf = (run: Run): ChatCarry | undefined => {
+  const value = run.modelSelection.options?.find((option) => option.id === CARRY_OPTION)?.value;
+  return isChatCarry(value) ? value : undefined;
+};
 
 /** The level of effort the person named for a Run, or none; a Run kept before effort could be named names none. */
 export const effortOf = (run: Run): ModelEffort | undefined => {
@@ -153,7 +161,7 @@ const runOf = (turn: Turn, status: Run['status'], completedAt: number | null): R
   threadId: ids.thread(turn.threadId),
   ordinal: turn.runOrdinal,
   providerInstanceId: ids.provider(PROVIDER),
-  modelSelection: selectionOf(turn.model, turn.effort),
+  modelSelection: selectionOf(turn.model, turn.effort, turn.carry),
   providerThreadId: null,
   userMessageId: ids.message(turn.userMessageId),
   rootNodeId: null,
@@ -177,6 +185,8 @@ export interface Turn {
   readonly model: string;
   /** The level of effort the person named; left out, the model's own. */
   readonly effort?: ModelEffort;
+  /** The level the answer is carried at; left out, as its words alone. */
+  readonly carry?: ChatCarry;
   readonly startedAt: number;
   /** The ordinal the next item takes, counted across the conversation so items keep their order. */
   ordinal: number;
@@ -278,6 +288,7 @@ export const startTurn = (input: {
   request: string;
   model: string;
   effort?: ModelEffort;
+  carry?: ChatCarry;
   at: number;
   /** The files sent with the message. */
   files?: readonly KeptFile[];
@@ -293,6 +304,7 @@ export const startTurn = (input: {
     runOrdinal: nextRunOrdinal(input.projection),
     model: input.model,
     ...(input.effort ? { effort: input.effort } : {}),
+    ...(input.carry ? { carry: input.carry } : {}),
     startedAt: input.at,
     ordinal: nextOrdinal(input.projection),
     text: null,
@@ -489,7 +501,8 @@ export const requestInterrupt = (turn: Turn, at: number): Change[] => {
 
 /** How an answer ended. */
 export type TurnEnd =
-  | { kind: 'completed' }
+  /** `carried`: what the answer carries on beyond its words (carry.ts), when its level keeps any. */
+  | { kind: 'completed'; carried?: Carried }
   | { kind: 'interrupted' }
   | { kind: 'failed'; message: string };
 
@@ -561,6 +574,7 @@ export const unfinishedRuns = (projection: Projection): Run[] => projection.runs
 export const resumeTurn = (projection: Projection, run: Run): Turn => {
   const items = projection.turnItems.filter((item) => item.runId === run.id);
   const effort = effortOf(run);
+  const carry = carryOf(run);
   const turn: Turn = {
     threadId: projection.thread.id,
     runId: run.id,
@@ -568,6 +582,7 @@ export const resumeTurn = (projection: Projection, run: Run): Turn => {
     runOrdinal: run.ordinal,
     model: run.modelSelection.model,
     ...(effort ? { effort } : {}),
+    ...(carry ? { carry } : {}),
     startedAt: utcMillis(run.startedAt ?? run.requestedAt),
     ordinal: nextOrdinal(projection),
     text: null,
@@ -591,42 +606,107 @@ export const resumeTurn = (projection: Projection, run: Run): Turn => {
 export interface Recalled {
   message: TurnMessage;
   files: readonly string[];
+  /** The answer the message belongs to. */
+  runId: string;
+  /** Whether the message is the one that began the answer, which what the answer carried on follows (carry.ts). */
+  opening: boolean;
+  /** The level the answer was carried at, when it ended by answering under one: what it carried on is kept, and is told in place of what follows the message that began it. */
+  carry?: ChatCarry;
 }
 
+/** What ends an answer that failed, so the model knows what it did before it and that it did not finish. */
+const FAILED_NOTE = '\n\n[OrangeAgent: this answer ended with an error before it was finished. What it did before that is above.]';
+
+/** What the model is told a call answered that the conversation's record holds no answer of, as one still running when its answer ended. */
+const UNANSWERED = JSON.stringify({ isError: true, message: 'This call had not finished when the answer ended, so whether it took effect is unknown. Check before making it again.' });
+
+/** What the model is told of a call that ended whose answer the record does not hold, as one copied from the chat before ADR 0201. */
+const UNKEPT_ANSWER = '[OrangeAgent: what this call answered was not kept.]';
+
+/** What a call answered, as the conversation's record keeps it: the words the screen shows, which are the model's own up to their length. */
+const answerOf = (item: ToolItem): string => {
+  if (item.output === undefined || item.output === null) return item.status === 'completed' ? UNKEPT_ANSWER : UNANSWERED;
+  return typeof item.output === 'string' ? item.output : JSON.stringify(item.output);
+};
+
 /**
- * What the model continues from: each earlier answer that ended by answering
- * or by being stopped, as the person's message and the answer's words, a
- * stopped one with a note that it was unfinished and one that kept files with
- * a note naming them, as the chat before ADR 0201 replayed its exchanges. A message
- * the person handed an answer while it ran follows the words written before
- * it, as the model was told it. Each person's message names the files sent
- * with it, which the caller reads.
+ * What the model continues from: each earlier answer that ended, by
+ * answering, by being stopped, or by failing, as the person's message and
+ * then what the answer did, never its words alone, and never left out: a
+ * call an answer made before it failed was still made. A model told only what it said, and not what it did,
+ * takes its own "I sent it" back or does it again; so every answer is told
+ * with its calls and what they answered, read from the conversation's own
+ * record (each call's item) and cut to what the answer's level keeps
+ * (carry.ts; an answer that named none, as one kept before answers were
+ * carried, at the product's own). A stopped answer and a failed one end with
+ * a note that it was unfinished, and one that kept files with a note naming
+ * them. The files sent with a message whose answer failed are not handed
+ * again, since one of them may be why it failed. A message
+ * the person handed an answer while it ran follows what was done before it,
+ * as the model was told it. Each person's message names the files sent with
+ * it, which the caller reads.
+ *
+ * An answer that ended by answering under a level also kept what it carried
+ * on as the model itself wrote it, reasoning and all, which the caller reads
+ * and tells in place of this record's telling (`carry`); this one stands
+ * wherever that is not there.
  */
 export const historyOf = (projection: Projection): Recalled[] => projection.runs
-  .filter((run) => run.status === 'completed' || run.status === 'interrupted')
+  .filter((run) => run.status === 'completed' || run.status === 'interrupted' || run.status === 'failed')
   .toSorted((left, right) => left.ordinal - right.ordinal)
   .flatMap((run) => {
     const items = projection.turnItems.filter((item) => item.runId === run.id).toSorted((left, right) => left.ordinal - right.ordinal);
     if (!items.some((item) => item.type === 'user_message')) return [];
     const recalled: Recalled[] = [];
+    const unfinished = run.status === 'interrupted' ? STOPPED_NOTE : run.status === 'failed' ? FAILED_NOTE : '';
+    const named = run.status === 'completed' ? carryOf(run) : undefined;
+    const level = carryOf(run) ?? DEFAULT_CHAT_CARRY;
+    const of = { runId: run.id, ...(named ? { carry: named } : {}) };
+    // What the answer did since the person's last message: the turn being read, and the turns before it.
+    let done: TurnMessage[] = [];
     let words: string[] = [];
+    let calls: TurnToolCall[] = [];
+    let answers: TurnMessage[] = [];
     let files: Array<{ filename: string; size: number; drive: null }> = [];
-    const answered = (last: boolean): void => {
+    const turned = (): void => {
       const content = words.filter((text) => text.trim()).join('\n\n');
+      if (content || calls.length) done.push({ role: 'assistant', content, ...(calls.length ? { toolCalls: calls } : {}) }, ...answers);
       words = [];
-      if (!last && !content) return;
-      const note = last ? `${run.status === 'interrupted' ? STOPPED_NOTE : ''}${writtenNote(files)}` : '';
-      recalled.push({ message: { role: 'assistant', content: `${content}${note}` }, files: [] });
+      calls = [];
+      answers = [];
+    };
+    const answered = (last: boolean): void => {
+      turned();
+      const told = carried(level, done, asksApproval);
+      done = [];
+      if (last) {
+        const note = `${unfinished}${writtenNote(files)}`;
+        const end = told.at(-1);
+        // The note ends the answer's last words; an answer that ended on a call, or wrote nothing, ends with the note alone.
+        if (end?.role === 'assistant' && !end.toolCalls?.length) told[told.length - 1] = { ...end, content: `${end.content}${note}` };
+        else if (note || !told.length) told.push({ role: 'assistant', content: note.trim() });
+      }
+      recalled.push(...told.map((message): Recalled => ({ message, files: [], opening: false, ...of })));
     };
     for (const item of items) {
       if (item.type === 'user_message') {
         // A message handed to the answer but never read was not told to the model.
         if (item.status === 'pending') continue;
         if (recalled.length) answered(false);
-        recalled.push({ message: { role: 'user', content: item.text }, files: item.attachments.map((file) => file.id) });
+        recalled.push({ message: { role: 'user', content: item.text }, files: run.status === 'failed' ? [] : item.attachments.map((file) => file.id), opening: recalled.length === 0, ...of });
+        continue;
+      }
+      if (item.type === 'dynamic_tool') {
+        // The record names a call by its place in the conversation, which no other call shares.
+        const id = `call_${item.ordinal}`;
+        const name = item.toolName ?? '';
+        calls.push({ id, name, arguments: JSON.stringify(item.input ?? {}) });
+        answers.push({ role: 'tool', name, toolCallId: id, content: answerOf(item) });
         continue;
       }
       if (item.type !== 'assistant_message') continue;
+      // Words written after a call begin the model's next turn.
+      if (calls.length) turned();
       words.push(item.text);
       files = [...files, ...(item.attachments ?? []).map((file) => ({ filename: file.name, size: file.sizeBytes, drive: null }))];
     }
@@ -732,7 +812,7 @@ export const resumeHeldTurn = (projection: Projection, run: Run, held: { callId:
 };
 
 /** A queued message: its Run waits in the conversation's queue, and its item stays hidden until the Run starts. */
-export const queueMessage = (input: { projection: Projection; runId: string; model: string; effort?: ModelEffort; sent: Sent; position: number; at: number; itemId?: string }): { run: Run; message: MessageRecord; user: TurnItem } => {
+export const queueMessage = (input: { projection: Projection; runId: string; model: string; effort?: ModelEffort; carry?: ChatCarry; sent: Sent; position: number; at: number; itemId?: string }): { run: Run; message: MessageRecord; user: TurnItem } => {
   const { projection, runId, at } = input;
   const itemId = input.itemId ?? userItemId(runId);
   const run: Run = {
@@ -740,7 +820,7 @@ export const queueMessage = (input: { projection: Projection; runId: string; mod
     threadId: projection.thread.id,
     ordinal: nextRunOrdinal(projection),
     providerInstanceId: ids.provider(PROVIDER),
-    modelSelection: selectionOf(input.model, input.effort),
+    modelSelection: selectionOf(input.model, input.effort, input.carry),
     providerThreadId: null,
     userMessageId: ids.message(itemId),
     rootNodeId: null,
@@ -846,8 +926,8 @@ export const readSteers = (turn: Turn, items: readonly UserItem[], at: number): 
  * instead, first: its item becomes the queued message of a Run of its own,
  * hidden until that Run starts.
  */
-export const requeueSteer = (projection: Projection, item: UserItem, input: { runId: string; model: string; effort?: ModelEffort; at: number }): { run: Run; message: MessageRecord; user: TurnItem } =>
-  queueMessage({ projection, runId: input.runId, model: input.model, ...(input.effort ? { effort: input.effort } : {}), sent: { text: item.text, files: filesOf(item) }, position: 1, at: input.at, itemId: item.id });
+export const requeueSteer = (projection: Projection, item: UserItem, input: { runId: string; model: string; effort?: ModelEffort; carry?: ChatCarry; at: number }): { run: Run; message: MessageRecord; user: TurnItem } =>
+  queueMessage({ projection, runId: input.runId, model: input.model, ...(input.effort ? { effort: input.effort } : {}), ...(input.carry ? { carry: input.carry } : {}), sent: { text: item.text, files: filesOf(item) }, position: 1, at: input.at, itemId: item.id });
 
 /** The statuses of an answer that ended, which the person may rewind to or continue from as a new conversation. */
 const ENDED_RUNS: ReadonlySet<Run['status']> = new Set(['completed', 'failed', 'interrupted']);

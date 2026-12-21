@@ -1,3 +1,5 @@
+import { CARRY_LABELS, CARRY_LEVELS, DEFAULT_CARRY, isCarryLevel, type CarryLevel } from '@mail/harness';
+
 import type { ChatDelivery } from './views';
 
 /**
@@ -88,9 +90,28 @@ export const CHAT_THREAD_FORM = {
   delivery: 'delivery',
   model: 'model',
   effort: 'effort',
+  carry: 'carry',
   messageId: 'messageId',
   drop: 'drop',
 } as const;
+
+/**
+ * How much of an answer's work the answers after it are told (尺取): the
+ * levels, the one a message that names none is carried at, and each as a
+ * person reads it. The rule itself is the harness's (`@mail/harness`), which
+ * the Worker's engine and the desktop's agent both follow; the Worker and the
+ * management screen name it here, as they name everything they share.
+ */
+export const CHAT_CARRIES = CARRY_LEVELS;
+
+export type ChatCarry = CarryLevel;
+
+export const DEFAULT_CHAT_CARRY: ChatCarry = DEFAULT_CARRY;
+
+export const CHAT_CARRY_LABELS = CARRY_LABELS;
+
+/** Whether a form's or a body's value names a level an answer is carried at. */
+export const isChatCarry = isCarryLevel;
 
 /** The code a conversation's socket is closed with once the conversation is deleted, after which no screen opens it again. */
 export const CHAT_THREAD_GONE = 4404;

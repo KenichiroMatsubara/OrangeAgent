@@ -144,7 +144,7 @@ describe('an answer as t3code turn items', () => {
     roundTrips([...asked, ...changes]);
   });
 
-  it('replays each earlier answer that ended as the person message and its words, a stopped one noted', () => {
+  it('replays each earlier answer that ended as the person message and what the answer did, its calls and what they answered among its words, a stopped one noted', () => {
     let projection = fresh();
     const fold = (changes: readonly Change[]) => {
       for (const change of changes) projection = foldEvent(projection, itemEvent(change.item, AT));
@@ -174,10 +174,15 @@ describe('an answer as t3code turn items', () => {
 
     expect(second.run.ordinal).toBe(2);
     expect(historyOf(projection)).toEqual([
-      { message: { role: 'user', content: '予定は？' }, files: [] },
-      { message: { role: 'assistant', content: '2件です。\n\n以上です。' }, files: [] },
-      { message: { role: 'user', content: '詳しく' }, files: [] },
-      { message: { role: 'assistant', content: expect.stringMatching(/^書きか\n\n\[OrangeAgent: the administrator stopped/u) }, files: [] },
+      { message: { role: 'user', content: '予定は？' }, files: [], runId: 'run-1', opening: true },
+      { message: { role: 'assistant', content: '2件です。', toolCalls: [{ id: 'call_2', name: 'calendar.search', arguments: '{}' }] }, files: [], runId: 'run-1', opening: false },
+      { message: { role: 'tool', name: 'calendar.search', toolCallId: 'call_2', content: '[]' }, files: [], runId: 'run-1', opening: false },
+      { message: { role: 'assistant', content: '以上です。' }, files: [], runId: 'run-1', opening: false },
+      { message: { role: 'user', content: '詳しく' }, files: [], runId: 'run-2', opening: true },
+      { message: { role: 'assistant', content: expect.stringMatching(/^書きか\n\n\[OrangeAgent: the administrator stopped/u) }, files: [], runId: 'run-2', opening: false },
+      // An answer that failed is told too, with a note that it did not finish: what it did before failing was still done.
+      { message: { role: 'user', content: '失敗' }, files: [], runId: 'run-3', opening: true },
+      { message: { role: 'assistant', content: expect.stringMatching(/^\[OrangeAgent: this answer ended with an error/u) }, files: [], runId: 'run-3', opening: false },
     ]);
   });
 
@@ -204,12 +209,63 @@ describe('an answer as t3code turn items', () => {
 
     expect(unreadSteers(projection, 'run-1')).toEqual([]);
     expect(historyOf(projection)).toEqual([
-      { message: { role: 'user', content: 'この写真の予定を' }, files: ['photo-1'] },
-      { message: { role: 'assistant', content: '確認します。' }, files: [] },
-      { message: { role: 'user', content: '午後だけ' }, files: [] },
-      { message: { role: 'assistant', content: '午後は1件です。' }, files: [] },
+      { message: { role: 'user', content: 'この写真の予定を' }, files: ['photo-1'], runId: 'run-1', opening: true },
+      { message: { role: 'assistant', content: '確認します。' }, files: [], runId: 'run-1', opening: false },
+      { message: { role: 'user', content: '午後だけ' }, files: [], runId: 'run-1', opening: false },
+      { message: { role: 'assistant', content: '午後は1件です。' }, files: [], runId: 'run-1', opening: false },
     ]);
     expect(first.user).toMatchObject({ attachments: [{ type: 'image', id: 'photo-1', name: 'photo.jpg', mimeType: 'image/jpeg' }] });
+  });
+
+  it('names the level an answer that ended by answering was carried at, and none for one that named none or was stopped, which is told from the record', () => {
+    let projection = fresh();
+    const answered = (runId: string, carry: 'fold' | 'gist' | undefined, end: 'completed' | 'interrupted'): void => {
+      const started = startTurn({ projection, runId, request: runId, model: 'm', ...(carry ? { carry } : {}), at: AT });
+      projection = foldEvent(foldEvent(projection, itemEvent(started.user, AT)), runEvent('run.created', started.run, AT));
+      for (const change of onTurnEvent(started.turn, { type: 'text', text: '答え' }, AT)) projection = foldEvent(projection, itemEvent(change.item, AT));
+      const ended = finishTurn(started.turn, { kind: end }, AT);
+      for (const change of ended.changes) projection = foldEvent(projection, itemEvent(change.item, AT));
+      projection = foldEvent(projection, runEvent('run.updated', ended.run, AT));
+    };
+    answered('run-1', 'fold', 'completed');
+    answered('run-2', 'gist', 'completed');
+    answered('run-3', undefined, 'completed');
+    answered('run-4', 'fold', 'interrupted');
+
+    expect(historyOf(projection).map((recalled) => [recalled.runId, recalled.opening, recalled.carry])).toEqual([
+      ['run-1', true, 'fold'], ['run-1', false, 'fold'],
+      ['run-2', true, 'gist'], ['run-2', false, 'gist'],
+      ['run-3', true, undefined], ['run-3', false, undefined],
+      ['run-4', true, undefined], ['run-4', false, undefined],
+    ]);
+  });
+
+  it('tells a stopped answer with the call it was making, as one whose result is unknown, and cuts what a call that read answered to its opening', () => {
+    let projection = fresh();
+    const fold = (changes: readonly Change[]) => {
+      for (const change of changes) projection = foldEvent(projection, itemEvent(change.item, AT));
+    };
+    const first = startTurn({ projection, runId: 'run-1', request: '送って', model: 'm', at: AT });
+    projection = foldEvent(foldEvent(projection, itemEvent(first.user, AT)), runEvent('run.created', first.run, AT));
+    fold(onTurnEvent(first.turn, { type: 'tool', name: 'mail.search', state: 'started', id: 'a', arguments: '{"query":"総会"}' }, AT));
+    fold(onTurnEvent(first.turn, { type: 'tool', name: 'mail.search', state: 'finished', id: 'a', result: 'あ'.repeat(5_000) }, AT));
+    fold(onTurnEvent(first.turn, { type: 'tool', name: 'mail.send', state: 'started', id: 'b', arguments: '{"to":"a@example.com"}' }, AT));
+    const stopped = finishTurn(first.turn, { kind: 'interrupted' }, AT);
+    fold(stopped.changes);
+    projection = foldEvent(projection, runEvent('run.updated', stopped.run, AT));
+
+    const told = historyOf(projection).map((recalled) => recalled.message);
+    expect(told.map((message) => [message.role, message.toolCalls?.map((call) => [call.name, call.arguments])])).toEqual([
+      ['user', undefined],
+      ['assistant', [['mail.search', '{"query":"総会"}'], ['mail.send', '{"to":"a@example.com"}']]],
+      ['tool', undefined], ['tool', undefined],
+      ['assistant', undefined],
+    ]);
+    expect(told[2]?.content.length).toBeLessThan(1_200);
+    expect(told[2]?.content).toContain('were not carried into later turns');
+    // The call it was making when it was stopped is told, with what the screen showed of it.
+    expect(told[3]).toMatchObject({ role: 'tool', name: 'mail.send' });
+    expect(told[4]?.content).toMatch(/^\[OrangeAgent: the administrator stopped/u);
   });
 
   it('queues a message as a Run of its own whose message stays hidden until it starts, and keeps every record decodable', () => {

@@ -1035,40 +1035,63 @@ describe('what the chat shows', () => {
     expect(options.files.map((file) => file.name)).toEqual(['memo.txt']);
   }, 30_000);
 
-  it('steps to the model above or below and one level of thinking up or down with the arrows, stopping at the ends', async () => {
+  it('says the model, its effort and the carry in one pill with no caption, and chooses all three in the menu it opens', async () => {
     const models: string[] = [];
     const efforts: ChatEffort[] = [];
+    const carries: string[] = [];
     const transport = {
       ...transportOf(),
-      capabilities: async () => ({ models: ['claude-sonnet-5-5', 'claude-opus-5-5'], efforts: { 'claude-sonnet-5-5': { levels: ['low', 'high', 'max'], default: 'high' }, 'claude-opus-5-5': { levels: ['low', 'high', 'max'], default: 'high' } }, drivePicker: false } satisfies ChatCapabilities),
+      capabilities: async () => ({
+        models: ['claude-sonnet-5-5', 'claude-opus-5-5'],
+        efforts: { 'claude-sonnet-5-5': { levels: ['low', 'high', 'max'], default: 'high' }, 'claude-opus-5-5': { levels: ['low', 'high', 'max'], default: 'high' } },
+        carries: { levels: ['all', 'fold', 'ledger', 'gist'], default: 'fold' },
+        drivePicker: false,
+      } satisfies ChatCapabilities),
       chosenModel: () => null,
       chooseModel: (model: string) => models.push(model),
       chosenEffort: () => null,
       chooseEffort: (effort: ChatEffort) => efforts.push(effort),
+      chosenCarry: () => null,
+      chooseCarry: (carry: string) => carries.push(carry),
     };
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     render(<ChatSurface threadId={THREAD_ID} transport={transport} />);
-    const press = async (name: string): Promise<void> => {
+    const within = (group: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(`[data-chat-choice-group="${group}"] [role="menuitemradio"]`)];
+    const choose = async (option: HTMLElement | undefined): Promise<void> => {
       await act(async () => {
-        await user.click(screen.getByRole('button', { name }));
+        await user.click(option as HTMLElement);
       });
     };
 
-    await screen.findByRole('button', { name: 'モデル: Claude Sonnet 5.5' }, { timeout: 10_000 });
-    expect((screen.getByRole('button', { name: '上のモデルに切り替える' }) as HTMLButtonElement).disabled).toBe(true);
-    await press('下のモデルに切り替える');
-    await screen.findByRole('button', { name: 'モデル: Claude Opus 5.5' });
-    expect((screen.getByRole('button', { name: '下のモデルに切り替える' }) as HTMLButtonElement).disabled).toBe(true);
-    expect(models).toEqual(['claude-opus-5-5']);
+    // Until anything is chosen: the first model, the model's own level, and the agent's own carry, a level named by no words of the product's by its own name.
+    const pill = await screen.findByRole('button', { name: 'モデル: Claude Sonnet 5.5、Effort: 高、圧縮: fold' }, { timeout: 10_000 });
+    expect(pill.textContent).toBe('Sonnet 5.5高');
+    // The inchworm is drawn up a third of the way at the second of four levels.
+    expect(pill.querySelector('[data-chat-carry-glyph]')?.getAttribute('data-chat-carry-glyph')).toBe('33');
+    await choose(pill);
+    await waitFor(() => expect(within('model').length).toBe(2));
+    expect(within('effort').map((level) => level.textContent)).toEqual(['低', '高', '最大']);
+    expect(within('carry').map((level) => level.querySelector('[data-chat-carry-glyph]')?.getAttribute('data-chat-carry-glyph'))).toEqual(['0', '33', '67', '100']);
+    expect(document.body.textContent).not.toContain('既定');
 
-    await press('Effort を上げる');
-    await screen.findByRole('button', { name: 'Effort: 最大' });
-    expect((screen.getByRole('button', { name: 'Effort を上げる' }) as HTMLButtonElement).disabled).toBe(true);
-    await press('Effort を下げる');
-    await press('Effort を下げる');
-    await screen.findByRole('button', { name: 'Effort: 低い' });
-    expect((screen.getByRole('button', { name: 'Effort を下げる' }) as HTMLButtonElement).disabled).toBe(true);
-    expect(efforts).toEqual(['max', 'high', 'low']);
+    // Choosing leaves the menu open, so all three are set in one visit.
+    await choose(within('model')[1]);
+    await choose(within('effort')[2]);
+    await choose(within('carry')[3]);
+    expect([models, efforts, carries]).toEqual([['claude-opus-5-5'], ['max'], ['gist']]);
+    await act(async () => {
+      await user.keyboard('{Escape}');
+    });
+    const chosen = await screen.findByRole('button', { name: 'モデル: Claude Opus 5.5、Effort: 最大、圧縮: gist' });
+    expect(chosen.querySelector('[data-chat-carry-glyph]')?.getAttribute('data-chat-carry-glyph')).toBe('100');
+
+    // The carry is always named with a message, so what the inchworm shows is what is done.
+    await user.click(await screen.findByTestId('composer-editor'));
+    await user.keyboard('急ぎで');
+    await act(async () => {
+      await user.keyboard('{Enter}');
+    });
+    await waitFor(() => expect(transport.send).toHaveBeenCalledWith('急ぎで', { delivery: 'steer', files: [], model: 'claude-opus-5-5', effort: 'max', carry: 'gist' }));
   }, 30_000);
 
   it('offers the models the server names under the composer by name, and sends the one chosen unless it is the default', async () => {
@@ -1078,8 +1101,10 @@ describe('what the chat shows', () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     render(<ChatSurface threadId={THREAD_ID} transport={transport} onManageModels={manage} />);
 
+    // An agent that carries every answer its own way offers no carry, and a model that takes no level no effort.
     const choice = await screen.findByRole('button', { name: 'モデル: Claude Sonnet 5.5' }, { timeout: 10_000 });
-    expect(choice.textContent).toContain('Sonnet 5.5');
+    expect(choice.textContent).toBe('Sonnet 5.5');
+    expect(choice.querySelector('[data-chat-carry-glyph]')).toBeNull();
     await act(async () => {
       await user.click(choice);
     });
@@ -1089,6 +1114,9 @@ describe('what the chat shows', () => {
       await user.click(options[1] as HTMLElement);
     });
     expect(chosen).toEqual(['claude-opus-5-5']);
+    await act(async () => {
+      await user.keyboard('{Escape}');
+    });
     await screen.findByRole('button', { name: 'モデル: Claude Opus 5.5' });
     const editor = await screen.findByTestId('composer-editor');
     await user.click(editor);
@@ -1140,66 +1168,69 @@ describe('what the chat shows', () => {
         await user.keyboard('{Enter}');
       });
     };
+    const levels = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[data-chat-choice-group="effort"] [role="menuitemradio"]')];
+    const shut = async (): Promise<void> => {
+      await act(async () => {
+        await user.keyboard('{Escape}');
+      });
+    };
 
-    // Until a level is chosen, the model thinks at its own default, which is named as chosen.
-    const choice = await screen.findByRole('button', { name: 'Effort: 高い' }, { timeout: 10_000 });
+    // Until a level is chosen, the model thinks at its own default, which is named as chosen, by the level alone.
+    const choice = await screen.findByRole('button', { name: 'モデル: Claude Opus 5.5、Effort: 高' }, { timeout: 10_000 });
+    expect(choice.textContent).toBe('Opus 5.5高');
     await act(async () => {
       await user.click(choice);
     });
-    const levels = await screen.findAllByRole('menuitemradio');
-    // The highest level is at the top, and no level is marked as the default.
-    expect(levels.map((level) => level.textContent)).toEqual(['最大', 'とても高い', '高い', 'ふつう', '低い']);
-    // The gauge fills from the bottom up to the level shown.
-    expect(choice.querySelector('[data-chat-effort-gauge]')?.getAttribute('data-chat-effort-gauge')).toBe('60');
+    // The lowest level is at the left, and no level is marked as the default.
+    await waitFor(() => expect(levels().map((level) => level.textContent)).toEqual(['低', '中', '高', '特高', '最大']));
     await act(async () => {
-      await user.click(levels[0] as HTMLElement);
+      await user.click(levels()[4] as HTMLElement);
     });
     expect(chosen).toEqual(['max']);
-    await screen.findByRole('button', { name: 'Effort: 最大' });
+    await shut();
+    await screen.findByRole('button', { name: 'モデル: Claude Opus 5.5、Effort: 最大' });
     await send('よく考えて');
     await waitFor(() => expect(transport.send).toHaveBeenCalledWith('よく考えて', { delivery: 'steer', files: [], effort: 'max' }));
 
     // A model that does not take the level chosen thinks at its default.
     await act(async () => {
-      await user.click(screen.getByRole('button', { name: 'モデル: Claude Opus 5.5' }));
+      await user.click(screen.getByRole('button', { name: 'モデル: Claude Opus 5.5、Effort: 最大' }));
     });
     await act(async () => {
       await user.click(await screen.findByRole('menuitemradio', { name: /Haiku/u }));
     });
-    await screen.findByRole('button', { name: 'Effort: 高い' });
-    // A model whose level is not known shows an empty gauge until a level is chosen, and marks none in its menu.
+    await waitFor(() => expect(levels().map((level) => level.textContent)).toEqual(['低', '中', '高']));
+    // A model whose level is not known names none until a level is chosen, and marks none in its menu.
     await act(async () => {
       await user.click(await screen.findByRole('menuitemradio', { name: /gpt-5\.5/u }));
     });
+    await waitFor(() => expect(levels().map((level) => level.textContent)).toEqual(['なし', '低', '中', '高', '特高']));
+    expect(levels().some((level) => level.getAttribute('aria-checked') === 'true')).toBe(false);
+    expect(document.body.textContent).not.toContain('既定');
+    await shut();
+    const unknown = await screen.findByRole('button', { name: 'モデル: gpt-5.5、Effort: 未選択' });
+    expect(unknown.textContent).toBe('gpt-5.5—');
     await act(async () => {
-      await user.keyboard('{Escape}');
-    });
-    await act(async () => {
-      const unknown = await screen.findByRole('button', { name: 'Effort: 未選択' });
-      expect(unknown.querySelector('[data-chat-effort-gauge]')?.getAttribute('data-chat-effort-gauge')).toBe('0');
-      expect(document.body.textContent).not.toContain('既定');
       await user.click(unknown);
     });
-    const gpt = await screen.findAllByRole('menuitemradio');
-    expect(gpt.map((level) => level.textContent)).toEqual(['とても高い', '高い', 'ふつう', '低い', '考えない']);
+    await waitFor(() => expect(levels().length).toBe(5));
     await act(async () => {
-      await user.click(gpt[4] as HTMLElement);
+      await user.click(levels()[0] as HTMLElement);
     });
-    await act(async () => {
-      await user.keyboard('{Escape}');
-    });
+    await shut();
     await send('すぐに');
     await waitFor(() => expect(transport.send).toHaveBeenLastCalledWith('すぐに', { delivery: 'steer', files: [], model: 'gpt-5.5', effort: 'none' }));
 
     // A model that takes no level offers no choice.
     await act(async () => {
-      await user.click(screen.getByRole('button', { name: 'モデル: gpt-5.5' }));
+      await user.click(screen.getByRole('button', { name: 'モデル: gpt-5.5、Effort: なし' }));
     });
     await act(async () => {
       await user.click(await screen.findByRole('menuitemradio', { name: /gpt-4\.1/u }));
     });
-    await screen.findByRole('button', { name: 'モデル: gpt-4.1' });
-    expect(screen.queryByRole('button', { name: /Effort/u })).toBeNull();
+    await shut();
+    const plain = await screen.findByRole('button', { name: 'モデル: gpt-4.1' });
+    expect(plain.textContent).toBe('gpt-4.1');
   }, 30_000);
 
   it('attaches a file picked in Drive beside the clip, where Google Picker is configured', async () => {

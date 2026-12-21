@@ -20,6 +20,8 @@ export interface ChatWords {
   readonly shortModelLabel: (model: string) => string;
   /** A level of effort as a person reads it. */
   readonly effortLabel: (effort: string) => string;
+  /** A level an answer is carried at (尺取) as a person reads it, and what it keeps, in one line; left out, a level is shown by its own name. */
+  readonly carryLabel?: (carry: string) => { readonly label: string; readonly description: string } | null;
   /**
    * One call of a tool as a person reads it, from what the call was asked (`npm test を実行する`
    * for a command, `src/app.ts を読む` for a file), or null to say it by the tool's label. Like a
