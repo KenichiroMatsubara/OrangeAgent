@@ -80,7 +80,10 @@ export const wrong = (steps: ReadonlyArray<Step>): string | null => {
 /** The commits already on a remote whose place there the new ones would not take: from the oldest that changes on. */
 export const sentAgain = (steps: ReadonlyArray<Step>, commits: ReadonlyArray<Made>): number => {
   const from = commits.findIndex((_, index) => changed(steps.slice(index, index + 1), commits.slice(index, index + 1)));
-  return from < 0 ? 0 : commits.slice(from).filter((commit) => commit.sent).length;
+  if (from < 0) return 0;
+  // One folded changes the commit it goes into as well.
+  const first = steps[from]?.how === 'fold' ? headOf(steps, from) : from;
+  return commits.slice(first).filter((commit) => commit.sent).length;
 };
 
 /** What the core is asked for (`core/src/rework.rs`). */

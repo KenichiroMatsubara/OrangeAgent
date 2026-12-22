@@ -38,5 +38,6 @@ describe('arranging commits', () => {
     expect(sentAgain(start, commits)).toBe(0);
     expect(sentAgain(rename(start, 1, 'x'), commits)).toBe(0);
     expect(sentAgain(rename(start, 0, 'x'), commits)).toBe(1);
+    expect(sentAgain(mark(start, 1, 'fold'), commits)).toBe(1);
   });
 });
