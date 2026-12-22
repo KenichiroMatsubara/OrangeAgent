@@ -5,7 +5,7 @@
 import { ChevronDownIcon, ChevronRightIcon, FilePlusIcon, FolderPlusIcon, RefreshCwIcon } from 'lucide-react';
 import { type MouseEvent, type ReactElement, useEffect, useMemo, useState } from 'react';
 
-import { status, type Status } from './git';
+import { prefixOf, status, type Status } from './git';
 import { call } from './host';
 import { attempt } from './notice';
 import { askConfirm, askText, openMenu } from './overlay';
@@ -14,6 +14,7 @@ import { pulse } from './pulse';
 import { keep, kept } from './store';
 import { moveFile, openFile, tabs } from './tabs';
 import { startTerminal } from './terminals';
+import { trackEntries } from './track';
 import { Empty, IconButton } from './ui';
 
 interface Entry {
@@ -42,7 +43,7 @@ const letters = (root: string, state: Status | null): { readonly files: Readonly
   const files = new Map<string, string>();
   const folders = new Set<string>();
   if (!state?.repository) return { files, folders };
-  const prefix = root === state.top ? '' : `${root.slice(state.top.length + 1)}/`;
+  const prefix = prefixOf(root, state);
   for (const change of state.files) {
     if (!change.path.startsWith(prefix)) continue;
     const path = change.path.slice(prefix.length);
@@ -128,6 +129,8 @@ export const Files = ({ root }: { readonly root: string }): ReactElement => {
   const menu = (event: MouseEvent, entry: Entry | null): void => {
     event.preventDefault();
     const dir = entry === null ? '' : entry.dir ? entry.path : parentOf(entry.path);
+    const letter = entry === null ? undefined : marks.files.get(entry.path);
+    const tracking = entry === null || !state?.repository ? [] : trackEntries({ root, path: `${prefixOf(root, state)}${entry.path}`, dir: entry.dir, tracked: !entry.ignored && letter !== '?' && letter !== 'U', ignored: entry.ignored }, event.clientX, event.clientY);
     openMenu({
       x: event.clientX,
       y: event.clientY,
@@ -137,6 +140,7 @@ export const Files = ({ root }: { readonly root: string }): ReactElement => {
         'separator',
         { label: 'ここでターミナルを開く', onSelect: () => startTerminal({ root, cwd: whole(dir) }) },
         { label: 'パスをコピー', onSelect: () => void navigator.clipboard.writeText(whole(entry?.path ?? '')) },
+        ...(tracking.length === 0 ? [] : ['separator' as const, ...tracking]),
         ...(entry === null ? [] : ['separator' as const, { label: '名前を変える…', onSelect: () => void rename(entry) }, { label: '削除…', danger: true, onSelect: () => void remove(entry) }]),
       ],
     });

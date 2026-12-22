@@ -8,19 +8,22 @@ import { GitBranchIcon, Undo2Icon, XIcon } from 'lucide-react';
 import { type ReactElement, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { bring, merge, rebase } from './acts';
-import { ago, EMPTY_TREE, status, type Commit } from './git';
+import { ago, EMPTY_TREE, status, type Changed, type Commit, type Status } from './git';
 import { EMPTY_GRAPH, layGraph, type Graph, type Line, type Row } from './graph';
 import { call, reason } from './host';
 import { commitMoves, lost, seek } from './moves';
 import { askConfirm, openMenu, type MenuEntry } from './overlay';
 import { attempt, fail, say } from './notice';
 import { useProject } from './project';
+import { writePatch } from './patches';
 import { pulse, usePulse } from './pulse';
 import { RangeView } from './range';
 import { RefList, useRefs } from './refs';
+import { Rework } from './rework';
 import { keep, kept } from './store';
 import { makeBranch, switchTo } from './switch';
-import { asked, undoable } from './trace';
+import { asked, showFileHistory, undoable } from './trace';
+import { restoreFile } from './track';
 import { Empty, IconButton, Resizer, useNarrow, useSize } from './ui';
 import { basename } from './workspace';
 
@@ -68,7 +71,7 @@ interface Loaded {
   readonly more: boolean;
 }
 
-const Detail = ({ root, top, commit, aside }: { readonly root: string; readonly top: string; readonly commit: Commit; readonly aside: boolean }): ReactElement => {
+const Detail = ({ root, state, commit, aside }: { readonly root: string; readonly state: Status; readonly commit: Commit; readonly aside: boolean }): ReactElement => {
   const [message, setMessage] = useState(commit.subject);
   useEffect(() => {
     let stale = false;
@@ -82,6 +85,16 @@ const Detail = ({ root, top, commit, aside }: { readonly root: string; readonly 
       stale = true;
     };
   }, [root, commit.hash, commit.subject]);
+  const [before] = commit.parents;
+  const words = aside ? '退避したとき' : ` ${commit.hash.slice(0, 10)} `;
+  const menu = (file: Changed, x: number, y: number): void => openMenu({ x, y, entries: [
+    { heading: basename(file.path) },
+    { label: `${aside ? '退避したとき' : 'このコミット'}の版に戻す…`, disabled: file.status === 'D', onSelect: () => void restoreFile(root, state, file.path, commit.hash, `${words}の版`) },
+    { label: `${aside ? '退避する' : 'このコミットの'}前の版に戻す…`, disabled: before === undefined || file.status === 'A', onSelect: () => void restoreFile(root, state, file.orig ?? file.path, before ?? '', `${words}の前の版`) },
+    'separator',
+    { label: 'このファイルの履歴', onSelect: () => showFileHistory(file.path) },
+    { label: 'パスをコピー', onSelect: () => void navigator.clipboard.writeText(file.path) },
+  ] });
   return (
     <div className="commit-detail">
       <div className="commit-detail-head">
@@ -93,7 +106,7 @@ const Detail = ({ root, top, commit, aside }: { readonly root: string; readonly 
           {aside ? <span className="tag">退避した変更（git が追跡していないファイルは出ません）</span> : commit.parents.length > 1 ? <span className="tag">マージ（1つ目の親との差分）</span> : null}
         </div>
       </div>
-      <RangeView root={root} top={top} from={commit.parents[0] ?? EMPTY_TREE} to={commit.hash} version={commit.hash} />
+      <RangeView root={root} top={state.top} from={commit.parents[0] ?? EMPTY_TREE} to={commit.hash} version={commit.hash} onMenu={menu} />
     </div>
   );
 };
@@ -133,6 +146,8 @@ export const History = ({ root, active }: { readonly root: string; readonly acti
   // The commit marked to compare another with, and the two being compared.
   const [marked, setMarked] = useState<Commit | null>(null);
   const [versus, setVersus] = useState<{ readonly from: Commit; readonly to: Commit } | null>(null);
+  // The oldest of the last commits being arranged to be made again.
+  const [rework, setRework] = useState<string | null>(null);
   const undo = useProject(undoable, (current) => current);
   const ask = useProject(asked, (current) => current);
   const answered = useRef(0);
@@ -231,6 +246,7 @@ export const History = ({ root, active }: { readonly root: string; readonly acti
   const filtering = only !== null || sought !== '';
   const show = (hash: string): void => {
     setVersus(null);
+    setRework(null);
     setChosen(hash);
     setAim((before) => ({ hash, turn: (before?.turn ?? 0) + 1 }));
   };
@@ -283,6 +299,7 @@ export const History = ({ root, active }: { readonly root: string; readonly acti
   };
   const compare = (other: Commit, target: Commit): void => {
     const [from, to] = other.time <= target.time ? [other, target] : [target, other];
+    setRework(null);
     setVersus({ from, to });
     setMarked(null);
   };
@@ -325,6 +342,7 @@ export const History = ({ root, active }: { readonly root: string; readonly acti
       { label: 'いまのブランチをここへリベース', disabled: !can.rebase, onSelect: () => void rebase(root, here, target.hash, short) },
       { label: 'チェリーピック', disabled: !can.pick, onSelect: () => void pick(target) },
       { label: 'リバート', disabled: !can.revert, onSelect: () => void revert(target) },
+      { label: 'ここから先のコミットを整理…', hint: '並べ替え・まとめる・捨てる・メッセージ', disabled: can.why !== null || target.parents.length > 1, onSelect: () => { setVersus(null); setRework(target.hash); } },
       'separator',
       { label: 'いまのブランチをここまでリセット…', danger: true, disabled: !can.reset, onSelect: () => resetMenu(target, x, y) },
     ];
@@ -335,12 +353,12 @@ export const History = ({ root, active }: { readonly root: string; readonly acti
       {listed ? (
         <>
           <div className="history-branches" style={narrow ? undefined : { width: branchWidth }}>
-            <RefList root={root} state={state} refs={refs} shown={chosen} onPick={(branch) => void reach(branch.hash)} onStash={(stash) => { setVersus(null); setChosen(stash.hash === chosen ? null : stash.hash); }} />
+            <RefList root={root} state={state} refs={refs} shown={chosen} onPick={(branch) => void reach(branch.hash)} onStash={(stash) => { setVersus(null); setRework(null); setChosen(stash.hash === chosen ? null : stash.hash); }} />
           </div>
           {narrow ? null : <Resizer axis="x" size={branchWidth} onSize={setBranchWidth} />}
         </>
       ) : null}
-      <div className="history-list" style={versus ?? commit ? (narrow ? { height: listHeight, flex: 'none' } : { width: listWidth, flex: 'none' }) : { flex: 1 }}>
+      <div className="history-list" style={rework ?? versus ?? commit ? (narrow ? { height: listHeight, flex: 'none' } : { width: listWidth, flex: 'none' }) : { flex: 1 }}>
         <div className="history-tools">
           <IconButton label="ブランチの一覧" active={listed} onClick={() => { keep(LISTED_KEY, !listed); setListed(!listed); }}><GitBranchIcon size={14} /></IconButton>
           <label className="check"><input type="checkbox" checked={all} onChange={(event) => { setAll(event.target.checked); void load(0, null, event.target.checked); }} />すべてのブランチ</label>
@@ -381,12 +399,14 @@ export const History = ({ root, active }: { readonly root: string; readonly acti
                 role="option"
                 aria-selected={entry.hash === chosen}
                 tabIndex={0}
-                onClick={() => { setVersus(null); setChosen(entry.hash === chosen ? null : entry.hash); }}
-                onKeyDown={(event) => { if (event.key === 'Enter') { setVersus(null); setChosen(entry.hash); } }}
+                onClick={() => { setVersus(null); setRework(null); setChosen(rework === null && entry.hash === chosen ? null : entry.hash); }}
+                onKeyDown={(event) => { if (event.key === 'Enter') { setVersus(null); setRework(null); setChosen(entry.hash); } }}
                 onContextMenu={(event) => {
                   event.preventDefault();
                   openMenu({ x: event.clientX, y: event.clientY, entries: [
+                    ...(only === null ? [] : [{ label: `${basename(only)} をこの版に戻す…`, onSelect: () => void restoreFile(root, state, only, entry.hash, ` ${entry.hash.slice(0, 10)} の版`) }, 'separator' as const]),
                     { label: 'ハッシュをコピー', onSelect: () => void navigator.clipboard.writeText(entry.hash) },
+                    { label: 'パッチに書き出す…', disabled: entry.parents.length > 1, onSelect: () => void writePatch(root, entry) },
                     { label: 'ここから新しいブランチ…', onSelect: () => void makeBranch(root, entry.hash, entry.hash.slice(0, 10)) },
                     { label: 'このコミットをチェックアウト', onSelect: () => void switchTo(root, { name: entry.hash }) },
                     ...commitEntries(entry, event.clientX, event.clientY),
@@ -404,10 +424,10 @@ export const History = ({ root, active }: { readonly root: string; readonly acti
           })}
         </div>
       </div>
-      {versus ?? commit ? (
+      {rework ?? versus ?? commit ? (
         <>
           {narrow ? <Resizer axis="y" size={listHeight} onSize={setListHeight} /> : <Resizer axis="x" size={listWidth} onSize={setListWidth} />}
-          {versus ? <Versus root={root} top={state.top} from={versus.from} to={versus.to} onClose={() => setVersus(null)} /> : commit ? <Detail root={root} top={state.top} commit={commit} aside={aside !== null} /> : null}
+          {rework !== null ? <Rework key={rework} root={root} state={state} from={rework} onClose={() => setRework(null)} /> : versus ? <Versus root={root} top={state.top} from={versus.from} to={versus.to} onClose={() => setVersus(null)} /> : commit ? <Detail root={root} state={state} commit={commit} aside={aside !== null} /> : null}
         </>
       ) : null}
     </div>

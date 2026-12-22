@@ -5,7 +5,7 @@
  * how it is ordered.
  */
 import { ArrowDownAZIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, ClockIcon, FolderGit2Icon, FolderIcon, GitBranchIcon, GitBranchPlusIcon, SparklesIcon, Trash2Icon, Undo2Icon, XIcon } from 'lucide-react';
-import { type MouseEvent, type ReactElement, useMemo, useRef, useState } from 'react';
+import { type MouseEvent, type ReactElement, type ReactNode, useMemo, useRef, useState } from 'react';
 
 import { branchesMenu, branchMenu, removeBranches, stashDo, stashMenu } from './acts';
 import { ago, type Branch, type Commit, type Status } from './git';
@@ -58,9 +58,11 @@ interface RefListProps {
   /** Goes to a branch's newest commit, where the list is beside the history. */
   readonly onPick?: (branch: Branch) => void;
   readonly onStash: (stash: Commit) => void;
+  /** What stands under the branches, out of the way while they are being looked through. */
+  readonly children?: ReactNode;
 }
 
-export const RefList = ({ root, state, refs, shown = null, onPick, onStash }: RefListProps): ReactElement => {
+export const RefList = ({ root, state, refs, shown = null, onPick, onStash, children }: RefListProps): ReactElement => {
   const { branches, stashes } = refs;
   const [query, setQuery] = useState('');
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
@@ -181,6 +183,7 @@ export const RefList = ({ root, state, refs, shown = null, onPick, onStash }: Re
             ))}
           </div>
         ) : null}
+        {query === '' ? children : null}
       </div>
       {picked.length > 1 ? (
         <div className="refs-chosen">

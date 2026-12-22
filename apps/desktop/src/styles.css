@@ -241,7 +241,7 @@ textarea.input { height: auto; padding: 6px 8px; resize: none; line-height: 1.45
 .dialog { width: min(440px, 90vw); padding: 16px; border-radius: 12px; background: var(--raised); border: 1px solid var(--border); box-shadow: 0 18px 60px rgba(0, 0, 0, 0.5); }
 .dialog h2 { margin: 0 0 8px; font-size: 14px; }
 .dialog p { margin: 0 0 12px; color: var(--muted); white-space: pre-wrap; user-select: text; -webkit-user-select: text; }
-.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 .notices { position: fixed; right: 14px; bottom: 14px; z-index: 120; display: flex; flex-direction: column; gap: 8px; width: min(420px, 80vw); pointer-events: none; }
 .notice { display: flex; align-items: flex-start; gap: 8px; padding: 9px 8px 9px 12px; border-radius: 9px; background: var(--raised); border: 1px solid var(--border); box-shadow: 0 8px 28px rgba(0, 0, 0, 0.4); pointer-events: auto; }
 .notice > span { flex: 1; white-space: pre-wrap; word-break: break-word; user-select: text; -webkit-user-select: text; max-height: 30vh; overflow: auto; }
@@ -289,8 +289,43 @@ textarea.input { height: auto; padding: 6px 8px; resize: none; line-height: 1.45
 .diff-line[data-kind='note'] { color: var(--faint); font-style: italic; }
 .diff-line[data-chosen] .diff-number { background: color-mix(in srgb, var(--accent) 45%, transparent); color: var(--text); }
 .diff-line[data-chosen] { box-shadow: inset 3px 0 0 var(--accent); }
-.diff-message { padding: 18px; color: var(--muted); font-family: var(--sans); position: sticky; left: 0; }
+.diff-message { padding: 18px; white-space: pre-wrap; color: var(--muted); font-family: var(--sans); position: sticky; left: 0; }
 .diff-more { margin: 10px 12px; font-family: var(--sans); position: sticky; left: 12px; }
+
+/* The same in two columns: each side keeps half, so a long line goes on under itself. */
+.diff[data-split] { min-width: 0; }
+.diff-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.diff-pair > .diff-line { min-width: 0; }
+.diff-pair > .diff-line:first-child { border-right: 1px solid var(--border); }
+.diff-pair .diff-text { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; padding-right: 8px; }
+.diff-line[data-kind='none'] { background: color-mix(in srgb, var(--faint) 10%, transparent); }
+
+/* An image before and after. The squares show where it is clear. */
+.pictures { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; padding: 12px; }
+.picture { margin: 0; min-width: 0; }
+.picture figcaption { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 6px; color: var(--muted); font-size: 12px; }
+.picture-place { display: grid; place-items: center; min-height: 90px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: repeating-conic-gradient(color-mix(in srgb, var(--faint) 22%, transparent) 0 25%, transparent 0 50%) 0 0 / 16px 16px; }
+.picture-place img { max-width: 100%; max-height: 60vh; }
+.picture-words { padding: 2px 8px; border-radius: 4px; background: var(--panel); color: var(--muted); }
+
+/* A file in conflict, place by place. */
+.clash-whole { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 12px; border-bottom: 1px solid var(--border); color: var(--muted); font-size: 12px; }
+.clash-lines { margin: 0; padding: 2px 12px; font: 12.5px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; min-height: 1.5em; user-select: text; -webkit-user-select: text; }
+.clash-more { width: 100%; padding: 3px 12px; color: var(--faint); font-size: 12px; text-align: left; background: var(--raised); }
+.clash-more:hover { color: var(--text); }
+.clash { margin: 8px 0; border-left: 3px solid var(--remove); }
+.clash[data-done] { border-left-color: var(--add); }
+.clash .hunk-head { height: auto; min-height: 30px; flex-wrap: wrap; padding-block: 3px; }
+.clash-sides { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.clash-side { min-width: 0; border-right: 1px solid var(--border); padding-bottom: 4px; }
+.clash-side:last-child { border-right: 0; }
+.clash-side > header { display: flex; align-items: center; gap: 6px; padding: 4px 6px 4px 12px; font-size: 12px; color: var(--muted); }
+.clash-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.clash-side[data-side='ours'] { background: color-mix(in srgb, var(--info) 9%, transparent); }
+.clash-side[data-side='theirs'] { background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.clash-none { padding: 2px 12px; color: var(--faint); font-size: 12px; }
+.clash-result { display: block; padding: 6px 12px 10px; border-top: 1px solid var(--border); background: var(--add-bg); color: var(--muted); font-size: 12px; }
+.clash-result .input { margin-top: 4px; color: var(--text); font: 12.5px/1.5 var(--mono); resize: vertical; }
 
 /* A file's head over its change, and the review of one change. */
 .review { position: absolute; inset: 0; display: flex; flex-direction: column; }
@@ -300,6 +335,7 @@ textarea.input { height: auto; padding: 6px 8px; resize: none; line-height: 1.45
 .tag { text-transform: none; letter-spacing: 0; font-weight: 400; flex: none; padding: 1px 7px; border-radius: 10px; background: var(--raised); border: 1px solid var(--border); color: var(--muted); font-size: 11px; white-space: nowrap; }
 .tag[data-tone='accent'] { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
 .tag[data-tone='info'] { color: var(--info); border-color: color-mix(in srgb, var(--info) 50%, transparent); }
+.tag[data-tone='remove'] { color: var(--remove); border-color: color-mix(in srgb, var(--remove) 50%, transparent); }
 .tag[data-tone='add'] { color: var(--add); border-color: color-mix(in srgb, var(--add) 50%, transparent); }
 .plus { color: var(--add); font: 12px var(--mono); flex: none; }
 .minus { color: var(--remove); font: 12px var(--mono); flex: none; }
@@ -421,3 +457,12 @@ button.tag:hover { background: var(--hover); color: var(--text); }
 .browser-bar .input { height: 26px; margin-left: 4px; }
 .browser-place { flex: 1; min-height: 0; background: var(--bg); }
 .browser-place iframe { width: 100%; height: 100%; border: 0; background: #fff; }
+
+/* The last commits of the branch, being arranged. */
+.step { padding: 4px 10px 4px 14px; border-bottom: 1px solid var(--border); }
+.step-head { display: flex; align-items: center; gap: 6px; min-height: 26px; }
+.step-head .hash, .step-head .tag, .step-head .history-time, .step-head .icon-button { flex: none; }
+.step-subject { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.step[data-how='fold'] { padding-left: 34px; }
+.step[data-how='drop'] .step-subject { text-decoration: line-through; color: var(--faint); }
+.step textarea { width: 100%; margin: 4px 0 6px; font: 12.5px/1.5 var(--mono); }

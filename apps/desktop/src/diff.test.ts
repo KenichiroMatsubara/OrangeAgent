@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { changedSpan, countLines, hunkPatch, lineMarks, pairLines, parseDiff } from './diff';
+import { besides, changedSpan, countLines, hunkPatch, lineMarks, pairLines, parseDiff, patchName } from './diff';
 
 const PATCH = [
   'diff --git a/src/a.ts b/src/a.ts',
@@ -98,5 +98,29 @@ describe('the lines a change touched', () => {
     expect(lineMarks(parseDiff(tail))).toEqual([{ line: 3, kind: 'gone', was: 'gone one\ngone two' }]);
     const fresh = ['@@ -0,0 +1,2 @@', '+a', '+b', ''].join('\n');
     expect(lineMarks(parseDiff(fresh)).map((mark) => [mark.line, mark.kind])).toEqual([[1, 'add'], [2, 'add']]);
+  });
+});
+
+describe('besides', () => {
+  it('stands lines taken out beside the ones put in their place, and git\'s remark with its line', () => {
+    const { hunks } = parseDiff(['--- a/x', '+++ b/x', '@@ -1,4 +1,3 @@', ' same', '-one', '-two', '\\ No newline at end of file', '+ONE', ' end', '+more'].join('\n'));
+    const [hunk] = hunks;
+    if (!hunk) throw new Error('no hunk');
+    expect(besides(hunk)).toEqual([
+      { before: 0, after: 0 },
+      { before: 1, after: 4 },
+      { before: 2, after: null },
+      { before: 3, after: null },
+      { before: 5, after: 5 },
+      { before: null, after: 6 },
+    ]);
+  });
+});
+
+describe('a patch written to a file', () => {
+  it('is called after its commit, without what a file name cannot have', () => {
+    expect(patchName('Fix a/b: "it"  now')).toBe('Fix-a-b-it-now.patch');
+    expect(patchName('競合を直す')).toBe('競合を直す.patch');
+    expect(patchName('//')).toBe('changes.patch');
   });
 });

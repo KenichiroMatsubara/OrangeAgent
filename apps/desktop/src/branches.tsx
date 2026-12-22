@@ -5,6 +5,7 @@
 import { ArrowDownIcon, ArrowUpIcon, ChevronDownIcon, GitBranchIcon, RefreshCwIcon } from 'lucide-react';
 import { type ReactElement, useEffect, useRef, useState } from 'react';
 
+import { pull, sendTo, type Pulling } from './acts';
 import type { Status } from './git';
 import { call } from './host';
 import { attempt, say } from './notice';
@@ -57,6 +58,18 @@ export const Sync = ({ root, status }: Props): ReactElement | null => {
     setBusy(null);
     pulse();
   };
+  const pulling = async (how: Pulling): Promise<void> => {
+    setBusy('pull');
+    await pull(root, how);
+    setBusy(null);
+  };
+  const pullMenu = (x: number, y: number): void => openMenu({ x, y, entries: [
+    { heading: `${status.upstream ?? ''} から取り込む` },
+    { label: '取り込む（枝分かれしていたら聞く）', onSelect: () => void pulling('forward') },
+    { label: 'マージして取り込む', onSelect: () => void pulling('merge') },
+    { label: 'リベースして取り込む', onSelect: () => void pulling('rebase') },
+  ] });
+  const { branch } = status;
   return (
     <>
       <span
@@ -68,11 +81,11 @@ export const Sync = ({ root, status }: Props): ReactElement | null => {
       >
         <IconButton label={`リモートの状態を取りに行く（fetch）。${auto ? '前面にある間は5分ごとに自動でも取りに行きます' : '自動では取りに行きません'}（右クリックで切り替え）`} disabled={busy !== null} onClick={() => void run('fetch', 'git.fetch', {}, 'リモートの状態を取得しました。')}><RefreshCwIcon size={13} className={busy === 'fetch' ? 'spin' : undefined} /></IconButton>
       </span>
-      <button type="button" className="chip" disabled={busy !== null || status.upstream === null} title={status.upstream ? `${status.upstream} から取り込む（pull）` : '追いかけているリモートのブランチがありません'} onClick={() => void run('pull', 'git.pull', {}, '取り込みました。')}>
+      <button type="button" className="chip" disabled={busy !== null || status.upstream === null} title={status.upstream ? `${status.upstream} から取り込む（pull）。右クリックで取り込み方を選べます` : '追いかけているリモートのブランチがありません'} onClick={() => void pulling('forward')} onContextMenu={(event) => { event.preventDefault(); if (busy === null && status.upstream !== null) pullMenu(event.clientX, event.clientY); }}>
         <ArrowDownIcon size={13} className={busy === 'pull' ? 'spin' : undefined} />
         <span className="count">{status.behind}</span>
       </button>
-      <button type="button" className="chip" disabled={busy !== null || status.branch === null} title={status.upstream ? `${status.upstream} へ送る（push）` : 'origin に新しいブランチとして送る（push -u）'} onClick={() => void run('push', 'git.push', { force: false }, '送りました。')}>
+      <button type="button" className="chip" disabled={busy !== null || status.branch === null} title={status.upstream ? `${status.upstream} へ送る（push）。右クリックで送り先を選べます` : 'リモートに新しいブランチとして送る（push -u）。右クリックで送り先を選べます'} onClick={() => void run('push', 'git.push', { force: false }, '送りました。')} onContextMenu={(event) => { event.preventDefault(); if (busy === null && branch !== null) void sendTo(root, branch, status.upstream, event.clientX, event.clientY); }}>
         <ArrowUpIcon size={13} className={busy === 'push' ? 'spin' : undefined} />
         <span className="count">{status.upstream ? status.ahead : '—'}</span>
       </button>
