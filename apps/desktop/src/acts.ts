@@ -16,10 +16,12 @@ import { addWorktree } from './worktrees';
 /**
  * Does something to the branch checked out. A stop at a conflict leaves git in the middle of it,
  * which the Git panel ends. Where the branch was is kept first, so that what was done can be put
- * back for as long as the branch stays where it came to.
+ * back for as long as the branch stays where it came to. Answers whether it was begun, though it
+ * may have stopped on the way.
  */
-export const bring = async (root: string, command: string, args: object, name: string, mode: Undoable['mode'] = 'keep', snapshot = false): Promise<void> => {
+export const bring = async (root: string, command: string, args: object, name: string, mode: Undoable['mode'] = 'keep', snapshot = false): Promise<boolean> => {
   const point = await call<Marked>('git.mark', { root, snapshot }).catch(() => null);
+  let begun = true;
   const record = (after: string | null): void => {
     if (point === null || point.branch === null || after === point.head) return;
     undoable.at(root).set({ name, branch: point.branch, before: point.head, after, mode, snapshot: point.snapshot });
@@ -30,10 +32,12 @@ export const bring = async (root: string, command: string, args: object, name: s
     say(`${name}しました。`);
   } catch (error) {
     const now = await call<Status>('git.status', { root }).catch(() => null);
-    if (now?.state) record(null);
+    begun = now !== null && now.state !== null;
+    if (begun) record(null);
     fail(now?.state ? `途中で止まりました。Git のパネルで競合のファイルを選んで解決し、「続ける」か「中止」を押してください。\n\n${reason(error)}` : error);
   }
   pulse();
+  return begun;
 };
 
 export const merge = async (root: string, here: string, target: string, name: string): Promise<void> => {
@@ -58,7 +62,10 @@ export type Pulling = 'forward' | 'merge' | 'rebase';
  * forward is not enough, and the person says which way the two are put together.
  */
 export const pull = async (root: string, how: Pulling = 'forward'): Promise<void> => {
-  if (how !== 'forward') return bring(root, 'git.pull', { how }, how === 'merge' ? 'マージ' : 'リベース');
+  if (how !== 'forward') {
+    await bring(root, 'git.pull', { how }, how === 'merge' ? 'マージ' : 'リベース');
+    return;
+  }
   let parted = false;
   const asked = await attempt(async () => {
     parted = (await call<{ readonly parted: boolean }>('git.pull', { root, how })).parted;

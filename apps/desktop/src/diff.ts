@@ -235,3 +235,6 @@ export const pairLines = (hunk: Hunk): ReadonlyMap<number, number> => {
   }
   return pairs;
 };
+
+/** What a file of the commit is called, from its first line; what a file's name cannot have is left out. */
+export const patchName = (subject: string): string => `${subject.replace(/[\p{Cc}/\\:*?"<>|]+/gu, ' ').trim().replace(/\s+/gu, '-').slice(0, 60) || 'changes'}.patch`;

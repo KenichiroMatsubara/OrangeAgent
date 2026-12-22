@@ -24,7 +24,7 @@ export interface Status {
   readonly upstream: string | null;
   readonly ahead: number;
   readonly behind: number;
-  readonly state: 'merge' | 'rebase' | 'cherry-pick' | 'revert' | null;
+  readonly state: 'merge' | 'rebase' | 'cherry-pick' | 'revert' | 'am' | null;
   readonly files: ReadonlyArray<Change>;
 }
 

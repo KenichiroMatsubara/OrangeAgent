@@ -105,7 +105,7 @@ pub(crate) struct Status {
     upstream: Option<String>,
     pub(crate) ahead: u32,
     pub(crate) behind: u32,
-    /// What git is in the middle of: `merge`, `rebase`, `cherry-pick`, or `revert`.
+    /// What git is in the middle of: `merge`, `rebase`, `cherry-pick`, `revert`, or `am` (commits read from a patch).
     state: Option<&'static str>,
     pub(crate) files: Vec<Change>,
 }
@@ -170,6 +170,10 @@ pub(crate) fn parse_status(output: &[u8], status: &mut Status) {
 pub(crate) fn state(top: &Path) -> Option<&'static str> {
     let output = process::run("git", top, &["rev-parse", "--absolute-git-dir"], None).ok()?;
     let folder = PathBuf::from(output.text().trim_end_matches('\n'));
+    // The same folder is used by a rebase of the older kind and by commits read from a patch.
+    if folder.join("rebase-apply/applying").exists() {
+        return Some("am");
+    }
     if folder.join("rebase-merge").exists() || folder.join("rebase-apply").exists() {
         return Some("rebase");
     }
@@ -580,12 +584,18 @@ fn range_diff(diff: RangeDiff) -> Answer {
 /// is waited on: a message git would have opened one for is taken as git wrote it. Git's advice on
 /// what to type next at a conflict is left out, since the screen is where it is continued or aborted.
 pub(crate) fn unattended(top: &Path, args: &[&str]) -> Answer {
+    unattended_with(top, args, &[])
+}
+
+/// The same, with what else git and the programs it starts are told by their environment.
+pub(crate) fn unattended_with(top: &Path, args: &[&str], environment: &[(&str, &str)]) -> Answer {
     let output = process::command("git", top)
         .args(["-c", "advice.mergeConflict=false", "-c", "advice.resolveConflict=false"])
         .args(args)
         .env("GIT_EDITOR", "true")
         .env("GIT_SEQUENCE_EDITOR", "true")
         .env("GIT_MERGE_AUTOEDIT", "no")
+        .envs(environment.iter().copied())
         .stdin(Stdio::null())
         .output()
         .map_err(|error| format!("git を起動できませんでした: {error}"))?;

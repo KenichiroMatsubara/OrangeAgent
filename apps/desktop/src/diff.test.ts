@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { besides, changedSpan, countLines, hunkPatch, lineMarks, pairLines, parseDiff } from './diff';
+import { besides, changedSpan, countLines, hunkPatch, lineMarks, pairLines, parseDiff, patchName } from './diff';
 
 const PATCH = [
   'diff --git a/src/a.ts b/src/a.ts',
@@ -114,5 +114,13 @@ describe('besides', () => {
       { before: 5, after: 5 },
       { before: null, after: 6 },
     ]);
+  });
+});
+
+describe('a patch written to a file', () => {
+  it('is called after its commit, without what a file name cannot have', () => {
+    expect(patchName('Fix a/b: "it"  now')).toBe('Fix-a-b-it-now.patch');
+    expect(patchName('競合を直す')).toBe('競合を直す.patch');
+    expect(patchName('//')).toBe('changes.patch');
   });
 });

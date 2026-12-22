@@ -335,6 +335,7 @@ textarea.input { height: auto; padding: 6px 8px; resize: none; line-height: 1.45
 .tag { text-transform: none; letter-spacing: 0; font-weight: 400; flex: none; padding: 1px 7px; border-radius: 10px; background: var(--raised); border: 1px solid var(--border); color: var(--muted); font-size: 11px; white-space: nowrap; }
 .tag[data-tone='accent'] { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
 .tag[data-tone='info'] { color: var(--info); border-color: color-mix(in srgb, var(--info) 50%, transparent); }
+.tag[data-tone='remove'] { color: var(--remove); border-color: color-mix(in srgb, var(--remove) 50%, transparent); }
 .tag[data-tone='add'] { color: var(--add); border-color: color-mix(in srgb, var(--add) 50%, transparent); }
 .plus { color: var(--add); font: 12px var(--mono); flex: none; }
 .minus { color: var(--remove); font: 12px var(--mono); flex: none; }
@@ -456,3 +457,12 @@ button.tag:hover { background: var(--hover); color: var(--text); }
 .browser-bar .input { height: 26px; margin-left: 4px; }
 .browser-place { flex: 1; min-height: 0; background: var(--bg); }
 .browser-place iframe { width: 100%; height: 100%; border: 0; background: #fff; }
+
+/* The last commits of the branch, being arranged. */
+.step { padding: 4px 10px 4px 14px; border-bottom: 1px solid var(--border); }
+.step-head { display: flex; align-items: center; gap: 6px; min-height: 26px; }
+.step-head .hash, .step-head .tag, .step-head .history-time, .step-head .icon-button { flex: none; }
+.step-subject { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.step[data-how='fold'] { padding-left: 34px; }
+.step[data-how='drop'] .step-subject { text-decoration: line-through; color: var(--faint); }
+.step textarea { width: 100%; margin: 4px 0 6px; font: 12.5px/1.5 var(--mono); }

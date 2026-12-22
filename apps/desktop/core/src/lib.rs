@@ -9,15 +9,19 @@ mod conflict;
 pub mod environment;
 pub mod files;
 pub mod git;
+pub mod large;
 pub mod origin;
+pub mod patch;
 pub mod process;
 pub mod pty;
 pub mod remote;
 pub mod repositories;
+pub mod rework;
 pub mod scripts;
 pub mod search;
 pub mod session;
 pub mod store;
+pub mod submodule;
 pub mod worktree;
 
 use std::sync::Arc;
@@ -99,6 +103,10 @@ impl Core {
             name if name.starts_with("repositories.") => repositories::call(name, args),
             name if name.starts_with("origin.") => origin::call(name, args),
             name if name.starts_with("worktree.") => worktree::call(name, args),
+            name if name.starts_with("rework.") => rework::call(name, args),
+            name if name.starts_with("submodule.") => submodule::call(name, args),
+            name if name.starts_with("large.") => large::call(name, args),
+            name if name.starts_with("patch.") => patch::call(name, args),
             name if name.starts_with("git.") => git::call(name, args),
             other => Err(format!("知らないコマンドです: {other}")),
         }

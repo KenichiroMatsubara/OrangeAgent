@@ -132,6 +132,7 @@ export const sidesOf = (state: string | null, branch: string | null): { readonly
   const ours = branch === null ? 'いまの内容' : `いまのブランチ（${branch}）`;
   if (state === 'merge') return { ours, theirs: 'マージする相手' };
   if (state === 'cherry-pick') return { ours, theirs: '取り込むコミット' };
+  if (state === 'am') return { ours, theirs: 'パッチの内容' };
   if (state === 'revert') return { ours, theirs: '打ち消したあと' };
   return { ours, theirs: '戻そうとした変更' };
 };

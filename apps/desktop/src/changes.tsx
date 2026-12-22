@@ -19,8 +19,8 @@ import { clashEntries, trackEntries } from './track';
 import { Empty, IconButton } from './ui';
 import { basename, dirname } from './workspace';
 
-const STATES: Readonly<Record<string, string>> = { merge: 'マージの途中です', rebase: 'リベースの途中です', 'cherry-pick': 'チェリーピックの途中です', revert: 'リバートの途中です' };
-const NAMES: Readonly<Record<string, string>> = { merge: 'マージ', rebase: 'リベース', 'cherry-pick': 'チェリーピック', revert: 'リバート' };
+const STATES: Readonly<Record<string, string>> = { merge: 'マージの途中です', rebase: 'リベースの途中です', 'cherry-pick': 'チェリーピックの途中です', revert: 'リバートの途中です', am: 'パッチを当てている途中です' };
+const NAMES: Readonly<Record<string, string>> = { merge: 'マージ', rebase: 'リベース', 'cherry-pick': 'チェリーピック', revert: 'リバート', am: 'パッチ適用' };
 
 /** The message being written for each project, kept while the panel is out of sight. */
 const drafts = new Map<string, string>();
