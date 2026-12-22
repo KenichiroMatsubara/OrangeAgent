@@ -7,10 +7,11 @@
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
+use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::{answer, arguments, process, Answer};
+use crate::{answer, arguments, conflict, origin, process, Answer};
 
 /// The largest patch the app is handed whole; a larger one is cut there and said to be cut.
 const PATCH_LIMIT: usize = 3 * 1024 * 1024;
@@ -45,10 +46,17 @@ pub fn call(name: &str, args: Value) -> Answer {
         "git.blame" => blame(arguments(args)?),
         "git.base" => base(arguments(args)?),
         "git.fetch" => remote(arguments(args)?, &["fetch", "--all", "--prune"]),
-        "git.pull" => remote(arguments(args)?, &["pull", "--ff-only"]),
+        "git.pull" => pull(arguments(args)?),
         "git.push" => push(arguments(args)?),
         "git.stash" => remote(arguments(args)?, &["stash", "push", "--include-untracked"]),
         "git.stash_pop" => remote(arguments(args)?, &["stash", "pop"]),
+        "git.conflict" => conflict::read(arguments(args)?),
+        "git.resolve" => conflict::resolve(arguments(args)?),
+        "git.settle" => conflict::settle(arguments(args)?),
+        "git.blob" => blob(arguments(args)?),
+        "git.ignore" => ignore(arguments(args)?),
+        "git.untrack" => untrack(arguments(args)?),
+        "git.restore" => restore(arguments(args)?),
         "git.init" => remote_at(arguments(args)?, &["init"]),
         other => Err(format!("知らないコマンドです: {other}")),
     }
@@ -212,6 +220,9 @@ struct Diff {
     staged: bool,
     /// A file git does not track, shown as all added.
     untracked: bool,
+    /// Leaves out changes of nothing but white space.
+    #[serde(default)]
+    blank: bool,
 }
 
 /// A file git does not track, as a patch that adds all of it. `git diff --no-index` ends with 1 when the two differ, which they always do.
@@ -231,6 +242,9 @@ fn diff(diff: Diff) -> Answer {
     let mut args = vec!["diff", "--no-color", "--no-ext-diff", "-M"];
     if diff.staged {
         args.push("--cached");
+    }
+    if diff.blank {
+        args.push("-w");
     }
     args.push("--");
     if let Some(orig) = &diff.orig {
@@ -448,6 +462,9 @@ struct Range {
     from: String,
     /// The commit compared to; left out, the files as they are now.
     to: Option<String>,
+    /// Counts no change of nothing but white space.
+    #[serde(default)]
+    blank: bool,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -500,6 +517,9 @@ fn range_args<'a>(range: &'a Range, option: &'a str) -> Vec<&'a str> {
     if let Some(to) = &range.to {
         args.push(to);
     }
+    if range.blank {
+        args.push("-w");
+    }
     args
 }
 
@@ -532,6 +552,8 @@ struct RangeDiff {
     path: String,
     orig: Option<String>,
     untracked: bool,
+    #[serde(default)]
+    blank: bool,
 }
 
 fn range_diff(diff: RangeDiff) -> Answer {
@@ -542,6 +564,9 @@ fn range_diff(diff: RangeDiff) -> Answer {
     let mut args = vec!["diff", "--no-color", "--no-ext-diff", "-M", diff.from.as_str()];
     if let Some(to) = &diff.to {
         args.push(to);
+    }
+    if diff.blank {
+        args.push("-w");
     }
     args.push("--");
     if let Some(orig) = &diff.orig {
@@ -554,7 +579,7 @@ fn range_diff(diff: RangeDiff) -> Answer {
 /// Runs a command that makes commits or moves the branch, answered with what git said. No editor
 /// is waited on: a message git would have opened one for is taken as git wrote it. Git's advice on
 /// what to type next at a conflict is left out, since the screen is where it is continued or aborted.
-fn unattended(top: &Path, args: &[&str]) -> Answer {
+pub(crate) fn unattended(top: &Path, args: &[&str]) -> Answer {
     let output = process::command("git", top)
         .args(["-c", "advice.mergeConflict=false", "-c", "advice.resolveConflict=false"])
         .args(args)
@@ -811,7 +836,7 @@ struct Based {
     fork: Option<String>,
 }
 
-fn exists(top: &Path, name: &str) -> bool {
+pub(crate) fn exists(top: &Path, name: &str) -> bool {
     process::run("git", top, &["rev-parse", "--verify", "--quiet", &format!("{name}^{{commit}}")], None).is_ok_and(|output| output.code == 0)
 }
 
@@ -849,6 +874,186 @@ fn remote_at(root: Root, args: &[&str]) -> Answer {
     answer(output.text().trim().to_string())
 }
 
+/// How what the remote has is brought in when both sides have commits of their own.
+#[derive(Deserialize, Default, Clone, Copy, PartialEq)]
+#[serde(rename_all = "lowercase")]
+enum Pulling {
+    /// Only goes forward; nothing is done when the two have parted.
+    #[default]
+    Forward,
+    Merge,
+    Rebase,
+}
+
+#[derive(Deserialize)]
+struct Pull {
+    root: String,
+    #[serde(default)]
+    how: Pulling,
+}
+
+#[derive(Serialize)]
+struct Pulled {
+    /// Whether the branch and the one it follows have parted, so that going forward was not enough and nothing was brought in.
+    parted: bool,
+}
+
+/// Whether both the branch checked out and the one it follows have commits the other does not.
+fn parted(top: &Path) -> bool {
+    let Ok(output) = process::run("git", top, &["rev-list", "--left-right", "--count", "HEAD...@{upstream}"], None) else { return false };
+    let counts: Vec<u32> = output.text().split_whitespace().filter_map(|count| count.parse().ok()).collect();
+    matches!(counts[..], [ahead, behind] if ahead > 0 && behind > 0)
+}
+
+/// Brings in what the followed branch has. What the person's own settings say of pulling is passed over for what was asked.
+fn pull(pull: Pull) -> Answer {
+    let top = repository(&pull.root)?;
+    let done = match pull.how {
+        Pulling::Forward => unattended(&top, &["pull", "--no-rebase", "--ff-only"]),
+        Pulling::Merge => unattended(&top, &["pull", "--no-rebase", "--ff", "--no-edit"]),
+        Pulling::Rebase => unattended(&top, &["pull", "--rebase"]),
+    };
+    // The remote was asked by then, so where the two stand is known here.
+    if done.is_err() && pull.how == Pulling::Forward && parted(&top) {
+        return answer(Pulled { parted: true });
+    }
+    done?;
+    answer(Pulled { parted: false })
+}
+
+/// The largest file handed over as it is, to be drawn.
+const BLOB_LIMIT: usize = 25 * 1024 * 1024;
+
+/// Where a file is read from.
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum From {
+    Work,
+    Index,
+    Commit(String),
+}
+
+#[derive(Deserialize)]
+struct Blob {
+    root: String,
+    path: String,
+    from: From,
+}
+
+#[derive(Serialize)]
+struct Held {
+    /// The file in base64; None when it is too large.
+    data: Option<String>,
+    size: usize,
+}
+
+/// A file as it is, or was, whatever it holds; null where there is none.
+fn blob(blob: Blob) -> Answer {
+    let top = repository(&blob.root)?;
+    let named = match &blob.from {
+        From::Work => None,
+        From::Index => Some(format!(":{}", blob.path)),
+        From::Commit(hash) => Some(format!("{}:{}", self::named(hash)?, blob.path)),
+    };
+    let bytes = match named {
+        None => std::fs::read(top.join(&blob.path)).ok(),
+        // With the filters a checkout goes through, so that a file kept elsewhere (LFS) is the file and not the note of where it is.
+        Some(name) => Some(process::run("git", &top, &["cat-file", "--filters", &name], None)?).filter(|output| output.code == 0).map(|output| output.stdout),
+    };
+    let Some(bytes) = bytes else { return answer(Value::Null) };
+    let size = bytes.len();
+    answer(Held { data: (size <= BLOB_LIMIT).then(|| BASE64.encode(&bytes)), size })
+}
+
+#[derive(Deserialize, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+enum Ignored {
+    /// This one file.
+    File,
+    /// Every file whose name ends as this one's does.
+    Extension,
+    /// This one folder.
+    Folder,
+}
+
+#[derive(Deserialize)]
+struct Ignore {
+    root: String,
+    path: String,
+    kind: Ignored,
+}
+
+/// A name as `.gitignore` takes it literally.
+fn literal(name: &str) -> String {
+    let mut written = String::new();
+    for letter in name.chars() {
+        if matches!(letter, '*' | '?' | '[' | '\\') {
+            written.push('\\');
+        }
+        written.push(letter);
+    }
+    // White space at the end of a line is dropped unless it is written as meant.
+    let kept = written.trim_end_matches(' ').len();
+    format!("{}{}", &written[..kept], "\\ ".repeat(written.len() - kept))
+}
+
+fn ignoring(path: &str, kind: Ignored) -> Result<String, String> {
+    match kind {
+        Ignored::File => Ok(format!("/{}", literal(path))),
+        Ignored::Folder => Ok(format!("/{}/", literal(path.trim_end_matches('/')))),
+        Ignored::Extension => {
+            let extension = Path::new(path).extension().and_then(|extension| extension.to_str()).ok_or("拡張子がないファイルです。")?;
+            Ok(format!("*.{}", literal(extension)))
+        }
+    }
+}
+
+/// Adds a line to the `.gitignore` at the top of the repository; the line, whether it was added or there already.
+fn ignore(ignore: Ignore) -> Answer {
+    let top = repository(&ignore.root)?;
+    let line = ignoring(&ignore.path, ignore.kind)?;
+    let file = top.join(".gitignore");
+    let before = match std::fs::read_to_string(&file) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(error) => return Err(format!(".gitignore を読めませんでした: {error}")),
+    };
+    if before.lines().any(|known| known == line) {
+        return answer(line);
+    }
+    let between = if before.is_empty() || before.ends_with('\n') { "" } else { "\n" };
+    std::fs::write(&file, format!("{before}{between}{line}\n")).map_err(|error| format!(".gitignore に書けませんでした: {error}"))?;
+    answer(line)
+}
+
+#[derive(Deserialize)]
+struct Untrack {
+    root: String,
+    /// A file, or a folder with all that is in it.
+    path: String,
+}
+
+/// Has git track a file no longer, the file itself left where it is.
+fn untrack(untrack: Untrack) -> Answer {
+    let top = repository(&untrack.root)?;
+    git(&top, &["--literal-pathspecs", "rm", "-r", "-q", "--cached", "--", &untrack.path], None)?;
+    answer(true)
+}
+
+#[derive(Deserialize)]
+struct Restore {
+    root: String,
+    hash: String,
+    path: String,
+}
+
+/// Puts a file back as a commit has it, staged. What it holds now is written over.
+fn restore(restore: Restore) -> Answer {
+    let top = repository(&restore.root)?;
+    git(&top, &["--literal-pathspecs", "checkout", "-q", named(&restore.hash)?, "--", &restore.path], None)?;
+    answer(true)
+}
+
 #[derive(Deserialize)]
 struct Push {
     root: String,
@@ -867,8 +1072,9 @@ fn push(push: Push) -> Answer {
     if push.force {
         args.push("--force-with-lease");
     }
+    let usual = if follows { String::new() } else { origin::usual(&top)? };
     if !follows {
-        args.extend(["-u", "origin", branch.as_str()]);
+        args.extend(["-u", usual.as_str(), branch.as_str()]);
     }
     let output = git(&top, &args, None)?;
     answer(format!("{}\n{}", output.text().trim(), output.stderr).trim().to_string())
@@ -1301,5 +1507,114 @@ u UU N... 100644 100644 100644 100644 aaaa bbbb cccc both.ts\0\
         assert_eq!((of(1)["hash"].as_str(), of(1)["author"].as_str(), of(1)["summary"].as_str()), (Some(second.as_str()), Some("Other"), Some("second")));
         assert!(of(2)["hash"].as_str().unwrap().bytes().all(|byte| byte == b'0'));
         assert_eq!(blamed["lines"].as_array().map(Vec::len), Some(3));
+    }
+
+    /// Two clones of one remote, each with `main` following it: `(folders, here, there)`.
+    fn shared() -> (Vec<tempfile::TempDir>, PathBuf, PathBuf) {
+        let (folder, top, _) = repo();
+        let [remote, other] = [0, 1].map(|_| tempfile::tempdir().unwrap());
+        sh(remote.path(), &["init", "-q", "--bare", "-b", "main"]);
+        sh(&top, &["remote", "add", "origin", &remote.path().to_string_lossy()]);
+        sh(&top, &["push", "-q", "-u", "origin", "main"]);
+        sh(other.path(), &["clone", "-q", &remote.path().to_string_lossy(), "."]);
+        for (key, value) in [("user.name", "Other"), ("user.email", "other@example.com"), ("commit.gpgsign", "false"), ("core.hooksPath", "/dev/null")] {
+            sh(other.path(), &["config", key, value]);
+        }
+        let there = other.path().to_path_buf();
+        (vec![folder, remote, other], top, there)
+    }
+
+    #[test]
+    fn pulls_forward_and_says_when_the_two_have_parted() {
+        let (_folders, top, there) = shared();
+        let first = save(&there, "b.txt", "theirs\n", "theirs");
+        sh(&there, &["push", "-q"]);
+        // What the person's settings say does not turn one into another.
+        sh(&top, &["config", "pull.rebase", "true"]);
+        assert_eq!(ask("git.pull", &top, json!({})).unwrap(), json!({ "parted": false }));
+        assert_eq!(head(&top), first);
+
+        let theirs = save(&there, "b.txt", "theirs again\n", "theirs again");
+        sh(&there, &["push", "-q"]);
+        let mine = save(&top, "c.txt", "mine\n", "mine");
+        assert_eq!(ask("git.pull", &top, json!({})).unwrap(), json!({ "parted": true }));
+        assert_eq!((head(&top), state(&top)), (mine.clone(), None));
+
+        sh(&top, &["config", "pull.ff", "only"]);
+        ask("git.pull", &top, json!({ "how": "merge" })).unwrap();
+        assert_eq!(parents(&top), vec![mine.clone(), theirs.clone()]);
+        sh(&top, &["reset", "-q", "--hard", &mine]);
+        ask("git.pull", &top, json!({ "how": "rebase" })).unwrap();
+        assert_eq!((parents(&top), sh(&top, &["log", "-1", "--format=%s"])), (vec![theirs], "mine".to_string()));
+    }
+
+    #[test]
+    fn fails_a_pull_that_could_not_be_asked_for_and_stops_one_at_a_conflict() {
+        let (_folders, top, there) = shared();
+        save(&there, "a.txt", "theirs\n", "theirs");
+        sh(&there, &["push", "-q"]);
+        save(&top, "a.txt", "mine\n", "mine");
+        assert!(ask("git.pull", &top, json!({ "how": "merge" })).is_err());
+        assert_eq!(state(&top), Some("merge"));
+        ask("git.abort", &top, json!({})).unwrap();
+        let (_folder, alone, _) = repo();
+        assert!(ask("git.pull", &alone, json!({})).is_err());
+    }
+
+    #[test]
+    fn leaves_white_space_out_of_a_change_when_asked_to() {
+        let (_folder, top, first) = repo();
+        std::fs::write(top.join("a.txt"), "  one\n").unwrap();
+        let patch = |blank: bool| ask("git.diff", &top, json!({ "path": "a.txt", "orig": null, "staged": false, "untracked": false, "blank": blank })).unwrap()["patch"].as_str().unwrap().contains("@@");
+        assert_eq!((patch(false), patch(true)), (true, false));
+        let range = |blank: bool| ask("git.range_diff", &top, json!({ "from": first, "to": null, "path": "a.txt", "orig": null, "untracked": false, "blank": blank })).unwrap()["patch"].as_str().unwrap().contains("@@");
+        assert_eq!((range(false), range(true)), (true, false));
+    }
+
+    #[test]
+    fn reads_a_file_as_a_commit_the_index_and_the_disk_have_it() {
+        let (_folder, top, first) = repo();
+        std::fs::write(top.join("a.txt"), "two\n").unwrap();
+        sh(&top, &["add", "a.txt"]);
+        std::fs::write(top.join("a.txt"), "three\n").unwrap();
+        let of = |from: Value, path: &str| ask("git.blob", &top, json!({ "path": path, "from": from })).unwrap();
+        let held = |from: Value| String::from_utf8(BASE64.decode(of(from, "a.txt")["data"].as_str().unwrap()).unwrap()).unwrap();
+        assert_eq!((held(json!({ "commit": first })), held(json!("index")), held(json!("work"))), ("one\n".to_string(), "two\n".to_string(), "three\n".to_string()));
+        assert_eq!((of(json!("work"), "none"), of(json!("index"), "none")), (Value::Null, Value::Null));
+    }
+
+    #[test]
+    fn ignores_a_file_an_extension_and_a_folder_by_what_they_are_called() {
+        let (_folder, top, _) = repo();
+        std::fs::write(top.join(".gitignore"), "/old").unwrap();
+        std::fs::create_dir_all(top.join("out/deep")).unwrap();
+        for path in ["odd [1]*.txt", "odd 1.txt", "end ", "x.log", "out/deep/y.txt"] {
+            std::fs::write(top.join(path), "x\n").unwrap();
+        }
+        let ignore = |path: &str, kind: &str| ask("git.ignore", &top, json!({ "path": path, "kind": kind }));
+        ignore("odd [1]*.txt", "file").unwrap();
+        ignore("end ", "file").unwrap();
+        ignore("x.log", "extension").unwrap();
+        ignore("out/deep", "folder").unwrap();
+        ignore("out/deep", "folder").unwrap();
+        assert!(ignore("a", "extension").is_err());
+        assert_eq!(read(&top, ".gitignore"), "/old\n/odd \\[1]\\*.txt\n/end\\ \n*.log\n/out/deep/\n");
+        let left = sh(&top, &["ls-files", "--others", "--exclude-standard"]);
+        assert_eq!(left, ".gitignore\nodd 1.txt");
+    }
+
+    #[test]
+    fn stops_tracking_a_file_that_stays_and_puts_one_back_as_a_commit_has_it() {
+        let (_folder, top, first) = repo();
+        save(&top, "a.txt", "two\n", "second");
+        std::fs::write(top.join("a.txt"), "not committed\n").unwrap();
+        ask("git.restore", &top, json!({ "hash": first, "path": "a.txt" })).unwrap();
+        assert_eq!((read(&top, "a.txt").as_str(), sh(&top, &["diff", "--cached", "--name-only"]).as_str()), ("one\n", "a.txt"));
+        assert!(ask("git.restore", &top, json!({ "hash": first, "path": "none.txt" })).is_err());
+        assert!(ask("git.restore", &top, json!({ "hash": "--force", "path": "a.txt" })).is_err());
+
+        ask("git.untrack", &top, json!({ "path": "a.txt" })).unwrap();
+        assert_eq!((read(&top, "a.txt").as_str(), sh(&top, &["ls-files"]).as_str()), ("one\n", ""));
+        assert!(ask("git.untrack", &top, json!({ "path": "a.txt" })).is_err());
     }
 }

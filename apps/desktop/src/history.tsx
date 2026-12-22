@@ -8,7 +8,7 @@ import { GitBranchIcon, Undo2Icon, XIcon } from 'lucide-react';
 import { type ReactElement, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { bring, merge, rebase } from './acts';
-import { ago, EMPTY_TREE, status, type Commit } from './git';
+import { ago, EMPTY_TREE, status, type Changed, type Commit, type Status } from './git';
 import { EMPTY_GRAPH, layGraph, type Graph, type Line, type Row } from './graph';
 import { call, reason } from './host';
 import { commitMoves, lost, seek } from './moves';
@@ -20,7 +20,8 @@ import { RangeView } from './range';
 import { RefList, useRefs } from './refs';
 import { keep, kept } from './store';
 import { makeBranch, switchTo } from './switch';
-import { asked, undoable } from './trace';
+import { asked, showFileHistory, undoable } from './trace';
+import { restoreFile } from './track';
 import { Empty, IconButton, Resizer, useNarrow, useSize } from './ui';
 import { basename } from './workspace';
 
@@ -68,7 +69,7 @@ interface Loaded {
   readonly more: boolean;
 }
 
-const Detail = ({ root, top, commit, aside }: { readonly root: string; readonly top: string; readonly commit: Commit; readonly aside: boolean }): ReactElement => {
+const Detail = ({ root, state, commit, aside }: { readonly root: string; readonly state: Status; readonly commit: Commit; readonly aside: boolean }): ReactElement => {
   const [message, setMessage] = useState(commit.subject);
   useEffect(() => {
     let stale = false;
@@ -82,6 +83,16 @@ const Detail = ({ root, top, commit, aside }: { readonly root: string; readonly 
       stale = true;
     };
   }, [root, commit.hash, commit.subject]);
+  const [before] = commit.parents;
+  const words = aside ? '退避したとき' : ` ${commit.hash.slice(0, 10)} `;
+  const menu = (file: Changed, x: number, y: number): void => openMenu({ x, y, entries: [
+    { heading: basename(file.path) },
+    { label: `${aside ? '退避したとき' : 'このコミット'}の版に戻す…`, disabled: file.status === 'D', onSelect: () => void restoreFile(root, state, file.path, commit.hash, `${words}の版`) },
+    { label: `${aside ? '退避する' : 'このコミットの'}前の版に戻す…`, disabled: before === undefined || file.status === 'A', onSelect: () => void restoreFile(root, state, file.orig ?? file.path, before ?? '', `${words}の前の版`) },
+    'separator',
+    { label: 'このファイルの履歴', onSelect: () => showFileHistory(file.path) },
+    { label: 'パスをコピー', onSelect: () => void navigator.clipboard.writeText(file.path) },
+  ] });
   return (
     <div className="commit-detail">
       <div className="commit-detail-head">
@@ -93,7 +104,7 @@ const Detail = ({ root, top, commit, aside }: { readonly root: string; readonly 
           {aside ? <span className="tag">退避した変更（git が追跡していないファイルは出ません）</span> : commit.parents.length > 1 ? <span className="tag">マージ（1つ目の親との差分）</span> : null}
         </div>
       </div>
-      <RangeView root={root} top={top} from={commit.parents[0] ?? EMPTY_TREE} to={commit.hash} version={commit.hash} />
+      <RangeView root={root} top={state.top} from={commit.parents[0] ?? EMPTY_TREE} to={commit.hash} version={commit.hash} onMenu={menu} />
     </div>
   );
 };
@@ -386,6 +397,7 @@ export const History = ({ root, active }: { readonly root: string; readonly acti
                 onContextMenu={(event) => {
                   event.preventDefault();
                   openMenu({ x: event.clientX, y: event.clientY, entries: [
+                    ...(only === null ? [] : [{ label: `${basename(only)} をこの版に戻す…`, onSelect: () => void restoreFile(root, state, only, entry.hash, ` ${entry.hash.slice(0, 10)} の版`) }, 'separator' as const]),
                     { label: 'ハッシュをコピー', onSelect: () => void navigator.clipboard.writeText(entry.hash) },
                     { label: 'ここから新しいブランチ…', onSelect: () => void makeBranch(root, entry.hash, entry.hash.slice(0, 10)) },
                     { label: 'このコミットをチェックアウト', onSelect: () => void switchTo(root, { name: entry.hash }) },
@@ -407,7 +419,7 @@ export const History = ({ root, active }: { readonly root: string; readonly acti
       {versus ?? commit ? (
         <>
           {narrow ? <Resizer axis="y" size={listHeight} onSize={setListHeight} /> : <Resizer axis="x" size={listWidth} onSize={setListWidth} />}
-          {versus ? <Versus root={root} top={state.top} from={versus.from} to={versus.to} onClose={() => setVersus(null)} /> : commit ? <Detail root={root} top={state.top} commit={commit} aside={aside !== null} /> : null}
+          {versus ? <Versus root={root} top={state.top} from={versus.from} to={versus.to} onClose={() => setVersus(null)} /> : commit ? <Detail root={root} state={state} commit={commit} aside={aside !== null} /> : null}
         </>
       ) : null}
     </div>

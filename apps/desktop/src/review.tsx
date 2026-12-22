@@ -7,13 +7,17 @@ import { type ReactElement, useMemo, useState } from 'react';
 import { countLines, hunkPatch, parseDiff, type FileDiff, type Hunk } from './diff';
 import { isStaged, isUnstaged, isUntracked, picked, status, wholePath, type Change, type Patch, type Picked, type Status } from './git';
 import { call } from './host';
+import { isImage, Pictures, type Picture } from './image';
 import { attempt } from './notice';
 import { askConfirm } from './overlay';
 import { PatchView, type HunkAction } from './patch';
 import { useProject } from './project';
 import { pulse, useRefresh } from './pulse';
+import { Resolve } from './resolve';
+import { useStore } from './store';
 import { openFile } from './tabs';
 import { Empty } from './ui';
+import { view, ViewTools } from './view';
 
 interface Shown {
   readonly change: Change;
@@ -42,11 +46,12 @@ export const Review = ({ root, active }: { readonly root: string; readonly activ
   const pick = useProject(picked, (current) => current);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const shown = state?.repository ? shownOf(state, pick) : null;
-  const key = shown ? `${shown.change.path}\n${shown.staged}` : '';
+  const blank = useStore(view, (current) => current.blank);
+  const key = shown ? `${shown.change.path}\n${shown.staged}\n${blank}` : '';
 
   useRefresh(async () => {
-    if (!active || shown === null) return;
-    const patch = await call<Patch>('git.diff', { root, path: shown.change.path, orig: shown.change.orig, staged: shown.staged, untracked: isUntracked(shown.change) });
+    if (!active || shown === null || shown.change.conflicted) return;
+    const patch = await call<Patch>('git.diff', { root, path: shown.change.path, orig: shown.change.orig, staged: shown.staged, untracked: isUntracked(shown.change), blank });
     setLoaded((current) => (current?.key === key && current.patch.patch === patch.patch ? current : { key, patch }));
   }, [root, key, active]);
 
@@ -54,7 +59,8 @@ export const Review = ({ root, active }: { readonly root: string; readonly activ
   if (!state?.repository) return <Empty>このフォルダは git のリポジトリではありません。</Empty>;
   if (shown === null) return <Empty>変更はありません。</Empty>;
   const { change, staged } = shown;
-  const letter = change.conflicted ? 'U' : staged ? change.index : change.work;
+  if (change.conflicted) return <Resolve key={change.path} root={root} state={state} change={change} active={active} />;
+  const letter = staged ? change.index : change.work;
   const counts = diff ? countLines(diff) : null;
 
   const apply = async (hunk: Hunk, chosen: ReadonlySet<number> | null, cached: boolean, reverse: boolean): Promise<void> => {
@@ -72,7 +78,8 @@ export const Review = ({ root, active }: { readonly root: string; readonly activ
     pulse();
   };
   // Part of a change can be staged only where the file is there on both sides; a new or deleted file goes whole.
-  const partial = letter === 'M' && !change.conflicted;
+  // A change shown without its white space is not the change there is, so no part of it can be staged.
+  const partial = letter === 'M' && !blank;
   const actions: ReadonlyArray<HunkAction> = !partial
     ? []
     : staged
@@ -82,13 +89,18 @@ export const Review = ({ root, active }: { readonly root: string; readonly activ
           { label: 'ステージ', chosenLabel: '選んだ行をステージ', run: (hunk, chosen) => void apply(hunk, chosen, true, false) },
         ];
 
+  const was = change.orig ?? change.path;
+  const before: Picture | null = letter === 'A' || letter === '?' ? null : { path: was, from: staged ? { commit: 'HEAD' } : 'index' };
+  const after: Picture | null = letter === 'D' ? null : { path: change.path, from: staged ? 'index' : 'work' };
+
   return (
     <div className="review">
       <div className="file-head">
-        <span className="letter" data-letter={letter}>{letter === 'U' ? '!' : letter}</span>
+        <span className="letter" data-letter={letter}>{letter}</span>
         <span className="file-head-path" title={change.path}><bdi>{change.orig ? `${change.orig} → ` : ''}{change.path}</bdi></span>
         {counts ? <><span className="plus">+{counts.added}</span><span className="minus">−{counts.removed}</span></> : null}
-        <span className="tag" data-tone={staged ? 'add' : 'accent'}>{change.conflicted ? '競合' : staged ? 'ステージ済み' : 'まだステージしていない変更'}</span>
+        <span className="tag" data-tone={staged ? 'add' : 'accent'}>{staged ? 'ステージ済み' : 'まだステージしていない変更'}</span>
+        <ViewTools />
         {isStaged(change) && isUnstaged(change) ? (
           <button type="button" className="button" data-size="small" onClick={() => picked.set({ path: change.path, staged: !staged })}>{staged ? 'ステージしていない側を見る' : 'ステージ済みの側を見る'}</button>
         ) : null}
@@ -96,7 +108,8 @@ export const Review = ({ root, active }: { readonly root: string; readonly activ
         <button type="button" className="button" data-size="small" onClick={() => void whole(staged ? 'git.unstage' : 'git.stage')}>{staged ? 'ファイルごと外す' : 'ファイルごとステージ'}</button>
       </div>
       <div className="diff-scroll">
-        {diff ? <PatchView diff={diff} truncated={loaded?.patch.truncated ?? false} actions={actions} onOpenLine={(line) => openFile(wholePath(state, change.path), { line })} /> : null}
+        {diff && isImage(change.path) ? <Pictures root={root} before={before} after={after} version={loaded?.patch.patch ?? ''} /> : null}
+        {diff && !(diff.binary && isImage(change.path)) ? <PatchView diff={diff} truncated={loaded?.patch.truncated ?? false} actions={actions} onOpenLine={(line) => openFile(wholePath(state, change.path), { line })} /> : null}
       </div>
     </div>
   );

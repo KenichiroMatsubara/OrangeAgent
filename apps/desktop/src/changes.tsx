@@ -11,10 +11,11 @@ import { putAside } from './acts';
 import { undoable } from './trace';
 import { call } from './host';
 import { attempt, say } from './notice';
-import { askConfirm } from './overlay';
+import { askConfirm, openMenu, type MenuEntry } from './overlay';
 import { useProject } from './project';
 import { pulse } from './pulse';
 import { openChanges, openFile } from './tabs';
+import { clashEntries, trackEntries } from './track';
 import { Empty, IconButton } from './ui';
 import { basename, dirname } from './workspace';
 
@@ -30,13 +31,14 @@ interface RowProps {
   readonly selected: boolean;
   readonly onPick: () => void;
   readonly onOpen: () => void;
+  readonly onMenu: (x: number, y: number) => void;
   readonly tools: ReactElement;
 }
 
-const Row = ({ change, staged, selected, onPick, onOpen, tools }: RowProps): ReactElement => {
+const Row = ({ change, staged, selected, onPick, onOpen, onMenu, tools }: RowProps): ReactElement => {
   const letter = change.conflicted ? 'U' : staged ? change.index : change.work;
   return (
-    <div className="row" role="option" aria-selected={selected} tabIndex={0} style={{ paddingLeft: 12 }} title={`${change.path}（${letterLabel(letter)}）`} onClick={onPick} onDoubleClick={onOpen} onKeyDown={(event) => { if (event.key === 'Enter') onPick(); }}>
+    <div className="row" role="option" aria-selected={selected} tabIndex={0} style={{ paddingLeft: 12 }} title={`${change.path}（${letterLabel(letter)}）`} onClick={onPick} onDoubleClick={onOpen} onKeyDown={(event) => { if (event.key === 'Enter') onPick(); }} onContextMenu={(event) => { event.preventDefault(); onMenu(event.clientX, event.clientY); }}>
       <span className="letter" data-letter={letter}>{letter === 'U' ? '!' : letter}</span>
       <span className="row-name" data-letter={letter === 'D' ? 'D' : undefined} style={letter === 'D' ? { textDecoration: 'line-through' } : undefined}>{basename(change.path)}</span>
       <span className="row-dim">{change.orig ? `${change.orig} → ` : ''}{dirname(change.path)}</span>
@@ -83,6 +85,25 @@ export const Changes = ({ root, status }: ChangesProps): ReactElement => {
     picked.set({ path: change.path, staged: side });
     openChanges();
   };
+  /** A file's menu: what its row's buttons do, and what git is told of the file itself. */
+  const menu = (change: Change, side: 'clash' | 'staged' | 'changed') => (x: number, y: number): void => {
+    const own: ReadonlyArray<MenuEntry> =
+      side === 'clash'
+        ? [...clashEntries(root, status, change), { label: '直したのでステージ', onSelect: () => void stage([change.path]) }]
+        : side === 'staged'
+          ? [{ label: 'ステージから外す', onSelect: () => void unstage([change.path]) }]
+          : [{ label: 'ステージ', onSelect: () => void stage([change.path]) }, { label: '変更を破棄…', danger: true, onSelect: () => void discard([change]) }];
+    const letter = side === 'staged' ? change.index : change.work;
+    openMenu({ x, y, entries: [
+      { label: 'ファイルを開く', disabled: letter === 'D', onSelect: () => openFile(wholePath(status, change.path)) },
+      { label: 'パスをコピー', onSelect: () => void navigator.clipboard.writeText(wholePath(status, change.path)) },
+      'separator',
+      ...own,
+      'separator',
+      // One deleted is tracked no longer once that is committed; one in conflict is settled first.
+      ...trackEntries({ root, path: change.path, dir: false, tracked: !isUntracked(change), ignored: false }, x, y).filter((entry) => typeof entry === 'string' || !('danger' in entry) || (side !== 'clash' && letter !== 'D')),
+    ] });
+  };
   const commit = async (): Promise<void> => {
     // With nothing staged, everything changed is committed, as `git commit -a` with new files would.
     if (staged.length === 0 && !amend && !(await stage(unstaged.map((change) => change.path)))) return;
@@ -128,7 +149,7 @@ export const Changes = ({ root, status }: ChangesProps): ReactElement => {
       </div>
       {status.state ? (
         <div className="banner" data-ends>
-          <span>{STATES[status.state]}。{conflicts.length > 0 ? '競合を直してステージすると、続けられます。' : '続けるか、中止します。'}</span>
+          <span>{STATES[status.state]}。{conflicts.length > 0 ? '競合のファイルを選んで解決すると、続けられます。' : '続けるか、中止します。'}</span>
           <button type="button" className="button" data-size="small" data-kind="primary" disabled={busy || conflicts.length > 0} title={conflicts.length > 0 ? '競合が残っています' : undefined} onClick={() => void proceed(status.state)}>続ける</button>
           <button type="button" className="button" data-size="small" disabled={busy} onClick={() => void abort(status.state)}>中止</button>
         </div>
@@ -139,7 +160,7 @@ export const Changes = ({ root, status }: ChangesProps): ReactElement => {
           <>
             <div className="section"><span>競合</span><span className="count">{conflicts.length}</span></div>
             {conflicts.map((change) => (
-              <Row key={change.path} change={change} staged={false} selected={selected(change, false)} onPick={() => show(change, false)} onOpen={() => openFile(wholePath(status, change.path))} tools={<IconButton label="直したのでステージ" onClick={() => void stage([change.path])}><PlusIcon size={14} /></IconButton>} />
+              <Row key={change.path} change={change} staged={false} selected={selected(change, false)} onPick={() => show(change, false)} onOpen={() => openFile(wholePath(status, change.path))} onMenu={menu(change, 'clash')} tools={<IconButton label="直したのでステージ" onClick={() => void stage([change.path])}><PlusIcon size={14} /></IconButton>} />
             ))}
           </>
         ) : null}
@@ -156,6 +177,7 @@ export const Changes = ({ root, status }: ChangesProps): ReactElement => {
                 change={change}
                 staged
                 selected={selected(change, true)}
+                onMenu={menu(change, 'staged')}
                 onPick={() => show(change, true)}
                 onOpen={() => openFile(wholePath(status, change.path))}
                 tools={
@@ -185,6 +207,7 @@ export const Changes = ({ root, status }: ChangesProps): ReactElement => {
                 change={change}
                 staged={false}
                 selected={selected(change, false)}
+                onMenu={menu(change, 'changed')}
                 onPick={() => show(change, false)}
                 onOpen={() => openFile(wholePath(status, change.path))}
                 tools={

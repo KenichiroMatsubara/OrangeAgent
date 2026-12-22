@@ -88,6 +88,29 @@ export interface Blamed {
   readonly lines: ReadonlyArray<number>;
 }
 
+/** A remote of the repository (`core/src/origin.rs`). */
+export interface Origin {
+  readonly name: string;
+  readonly url: string;
+  /** The address pushed to, when it is another one. */
+  readonly push: string | null;
+}
+
+/** A folder with a branch of the repository checked out (`core/src/worktree.rs`). */
+export interface Worktree {
+  readonly path: string;
+  /** The repository's own folder, which the others were made from. */
+  readonly main: boolean;
+  readonly current: boolean;
+  readonly branch: string | null;
+  readonly hash: string;
+  readonly bare: boolean;
+  /** Why it is kept from being removed, possibly with no words; null when it is not. */
+  readonly locked: string | null;
+  /** Why only git's record of it is left; null when it is all there. */
+  readonly lost: string | null;
+}
+
 /** The tree with nothing in it, which a repository's first commit is compared against. */
 export const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
 
@@ -134,6 +157,9 @@ export interface Picked {
 }
 
 export const picked: ProjectStore<Picked | null> = createProjectStore<Picked | null>(null);
+
+/** Where the project's folder is from the top of its repository, with a `/` at its end; empty when they are the same. */
+export const prefixOf = (root: string, state: Status): string => (root === state.top ? '' : `${root.slice(state.top.length + 1)}/`);
 
 /** A path under the top of the repository as a whole path. */
 export const wholePath = (state: Status, path: string): string => `${state.top}/${path}`;

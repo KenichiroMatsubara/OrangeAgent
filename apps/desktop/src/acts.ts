@@ -3,7 +3,7 @@
  * one into the branch checked out, sending and updating one, renaming and deleting. Each asks
  * first when it changes what is hard to put back, and says how it went.
  */
-import type { Branch, Commit, Marked, Status } from './git';
+import type { Branch, Commit, Marked, Origin, Status } from './git';
 import { call, reason } from './host';
 import { branchMoves } from './moves';
 import { attempt, fail, say } from './notice';
@@ -11,6 +11,7 @@ import { askChoice, askConfirm, askText, openMenu, type MenuEntry } from './over
 import { pulse } from './pulse';
 import { makeBranch, switchBranch } from './switch';
 import { showCommit, undoable, type Undoable } from './trace';
+import { addWorktree } from './worktrees';
 
 /**
  * Does something to the branch checked out. A stop at a conflict leaves git in the middle of it,
@@ -30,7 +31,7 @@ export const bring = async (root: string, command: string, args: object, name: s
   } catch (error) {
     const now = await call<Status>('git.status', { root }).catch(() => null);
     if (now?.state) record(null);
-    fail(now?.state ? `途中で止まりました。Git のパネルで競合を直してステージし、「続ける」か「中止」を押してください。\n\n${reason(error)}` : error);
+    fail(now?.state ? `途中で止まりました。Git のパネルで競合のファイルを選んで解決し、「続ける」か「中止」を押してください。\n\n${reason(error)}` : error);
   }
   pulse();
 };
@@ -48,6 +49,57 @@ export const rebase = async (root: string, here: string, target: string, name: s
 const run = async (work: () => Promise<unknown>, done: string): Promise<void> => {
   if (await attempt(work)) say(done);
   pulse();
+};
+
+export type Pulling = 'forward' | 'merge' | 'rebase';
+
+/**
+ * Brings in what the followed branch has. Where both sides have commits of their own, going
+ * forward is not enough, and the person says which way the two are put together.
+ */
+export const pull = async (root: string, how: Pulling = 'forward'): Promise<void> => {
+  if (how !== 'forward') return bring(root, 'git.pull', { how }, how === 'merge' ? 'マージ' : 'リベース');
+  let parted = false;
+  const asked = await attempt(async () => {
+    parted = (await call<{ readonly parted: boolean }>('git.pull', { root, how })).parted;
+  });
+  if (asked && !parted) say('取り込みました。');
+  pulse();
+  if (!parted) return;
+  const state = await call<Status>('git.status', { root }).catch(() => null);
+  const chosen = await askChoice({
+    title: `${state?.branch ?? 'いまのブランチ'} がリモートと枝分かれしています`,
+    body: [
+      `ここにしかないコミットが ${state?.ahead ?? 0} 個、${state?.upstream ?? 'リモート'} にしかないコミットが ${state?.behind ?? 0} 個あります。どうやって取り込みますか？`,
+      'マージ：両方を合わせるコミットを1つ作ります。いまのコミットは変わりません。',
+      'リベース：ここにしかないコミットを、リモートの先に作り直します。履歴は1本になりますが、作り直したコミットは別のコミットになります。',
+    ].join('\n\n'),
+    choices: [{ label: 'リベースする', value: 'rebase' }, { label: 'マージする', value: 'merge', kind: 'primary' }],
+  });
+  if (chosen !== null) await pull(root, chosen);
+};
+
+const sendAs = async (root: string, name: string, upstream: string | null, remote: string): Promise<void> => {
+  const followed = upstream?.startsWith(`${remote}/`) ? upstream.slice(remote.length + 1) : name;
+  const branch = await askText({ title: `${name} を ${remote} に送る`, body: 'リモートでのブランチの名前です。なければ新しく作ります。', value: followed, action: '次へ' });
+  if (branch === null) return;
+  const there = `${remote}/${branch}`;
+  const how = there === upstream ? 'send' : await askChoice({
+    title: `${there} に送りますか？`,
+    body: upstream === null ? `${name} は、まだどこも追いかけていません。` : `${name} がいま追いかけているのは ${upstream} です。`,
+    choices: [{ label: '送るだけ', value: 'send' }, { label: '送って、追いかける先にする', value: 'follow', kind: 'primary' }],
+  });
+  if (how !== null) await run(() => call('branch.push', { root, name, to: { remote, branch, follow: how === 'follow' } }), `${name} を ${there} に送りました。`);
+};
+
+/** Sends a branch to a remote and a name there that the person chooses. */
+export const sendTo = async (root: string, name: string, upstream: string | null, x: number, y: number): Promise<void> => {
+  let origins: ReadonlyArray<Origin> = [];
+  if (!(await attempt(async () => { origins = await call<Origin[]>('origin.list', { root }); }))) return;
+  const [only] = origins;
+  if (only === undefined) return fail('リモートがありません。Git のパネルの「ブランチ」で足してください。');
+  if (origins.length === 1) return sendAs(root, name, upstream, only.name);
+  openMenu({ x, y, entries: [{ heading: `${name} を送るリモート` }, ...origins.map((origin) => ({ label: origin.name, checked: upstream?.startsWith(`${origin.name}/`) ?? false, onSelect: () => void sendAs(root, name, upstream, origin.name) }))] });
 };
 
 interface Refused {
@@ -143,17 +195,19 @@ interface Asked {
 export const branchMenu = ({ root, state, branch, branches, x, y }: Asked): void => {
   const can = branchMoves(state, branch);
   const here = state.branch ?? '';
-  const update = (): Promise<void> => run(() => (branch.current ? call('git.pull', { root }) : call('branch.update', { root, name: branch.name })), `${branch.name} を最新にしました。`);
+  const update = (): Promise<void> => (branch.current ? pull(root) : run(() => call('branch.update', { root, name: branch.name }), `${branch.name} を最新にしました。`));
   const own: ReadonlyArray<MenuEntry> = branch.remote ? [] : [
     'separator',
     { label: branch.current ? 'リモートから取り込む（pull）' : '切り替えずに最新にする', hint: branch.behind > 0 ? `↓${branch.behind}` : '', disabled: branch.upstream === null || branch.gone || (branch.worktree !== null), onSelect: () => void update() },
-    { label: branch.upstream === null ? 'origin に送る（push）' : '送る（push）', hint: branch.ahead > 0 ? `↑${branch.ahead}` : '', onSelect: () => void run(() => call('branch.push', { root, name: branch.name }), `${branch.name} を送りました。`) },
+    { label: branch.upstream === null ? 'リモートに送る（push）' : '送る（push）', hint: branch.ahead > 0 ? `↑${branch.ahead}` : '', onSelect: () => void run(() => call('branch.push', { root, name: branch.name }), `${branch.name} を送りました。`) },
+    { label: '送り先を選んで送る…', onSelect: () => void sendTo(root, branch.name, branch.gone ? null : branch.upstream, x, y) },
     { label: '追いかけるブランチを選ぶ…', disabled: !branches.some((other) => other.remote), onSelect: () => followMenu(root, branch, branches, x, y) },
     { label: '名前を変える…', onSelect: () => void rename(root, branch) },
   ];
   openMenu({ x, y, entries: [
     { label: branch.worktree === null ? '切り替える' : 'worktree のフォルダを開く…', disabled: !can.checkout, onSelect: () => void switchBranch(root, branch) },
     ...(branch.worktree === null && state.files.length > 0 ? [{ label: '変更を退避して切り替える', disabled: !can.checkout, onSelect: () => void switchBranch(root, branch, 'leave') }] : []),
+    ...(branch.current || branch.worktree !== null ? [] : [{ label: '別のフォルダ（worktree）で開く…', onSelect: () => void addWorktree(root, branch.name) }]),
     { label: 'ここから新しいブランチ…', onSelect: () => void makeBranch(root, branch.name, branch.name) },
     { label: '履歴で見る', onSelect: () => showCommit(branch.hash) },
     { label: '名前をコピー', onSelect: () => void navigator.clipboard.writeText(branch.name) },

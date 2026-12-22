@@ -6,18 +6,28 @@ import { Changes } from './changes';
 import type { Status } from './git';
 import { call } from './host';
 import { attempt } from './notice';
+import { Origins } from './origins';
 import { pulse } from './pulse';
 import { RefList, useRefs } from './refs';
 import { keep, kept } from './store';
 import { openCompare, openHistory } from './tabs';
 import { showCommit } from './trace';
 import { Empty, IconButton } from './ui';
+import { Worktrees } from './worktrees';
 
 type Side = 'changes' | 'branches';
 
 const KEY = 'desk:git:side';
 
-const Branches = ({ root, state }: { readonly root: string; readonly state: Status }): ReactElement => <RefList root={root} state={state} refs={useRefs(root, true)} onStash={(stash) => showCommit(stash.hash)} />;
+const Branches = ({ root, state }: { readonly root: string; readonly state: Status }): ReactElement => {
+  const refs = useRefs(root, true);
+  return (
+    <RefList root={root} state={state} refs={refs} onStash={(stash) => showCommit(stash.hash)}>
+      <Worktrees root={root} />
+      <Origins root={root} branches={refs.branches} />
+    </RefList>
+  );
+};
 
 export const GitPanel = ({ root, state }: { readonly root: string; readonly state: Status }): ReactElement => {
   const [side, setSide] = useState<Side>(() => kept<Side>(KEY, 'changes'));

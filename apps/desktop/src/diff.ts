@@ -180,6 +180,37 @@ export const changedSpan = (before: string, after: string): { readonly before: S
   return { before: { start, end: before.length - end }, after: { start, end: after.length - end } };
 };
 
+/** One row of a hunk drawn in two columns: the line at each side by its index in the hunk, or null where that side has none. */
+export interface Beside {
+  readonly before: number | null;
+  readonly after: number | null;
+}
+
+/** A hunk's lines as rows of two columns: lines taken out stand beside the ones put in their place. */
+export const besides = (hunk: Hunk): ReadonlyArray<Beside> => {
+  const rows: Beside[] = [];
+  let before: number[] = [];
+  let after: number[] = [];
+  const flush = (): void => {
+    for (let at = 0; at < Math.max(before.length, after.length); at += 1) rows.push({ before: before[at] ?? null, after: after[at] ?? null });
+    before = [];
+    after = [];
+  };
+  let last: DiffLine['kind'] = 'context';
+  hunk.lines.forEach((line, index) => {
+    // git's remark on a line goes where that line is.
+    const kind = line.kind === 'note' ? last : line.kind;
+    if (kind === 'remove' && after.length > 0) flush();
+    last = kind;
+    if (kind === 'remove') return void before.push(index);
+    if (kind === 'add') return void after.push(index);
+    flush();
+    rows.push({ before: index, after: index });
+  });
+  flush();
+  return rows;
+};
+
 /**
  * Which removed line each added line of a hunk replaced, by the lines' indexes: a run of removed
  * lines followed at once by a run of as many added lines pairs them in order.

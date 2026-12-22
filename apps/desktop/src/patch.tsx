@@ -6,7 +6,10 @@
  */
 import { type ReactElement, type ReactNode, useEffect, useMemo, useState } from 'react';
 
-import { changedSpan, pairLines, type DiffLine, type FileDiff, type Hunk, type Span } from './diff';
+import { besides, changedSpan, pairLines, type DiffLine, type FileDiff, type Hunk, type Span } from './diff';
+
+import { useStore } from './store';
+import { view } from './view';
 
 /** The most lines drawn at once; a longer change is drawn that far with a button for the rest. */
 const LINE_LIMIT = 3000;
@@ -58,14 +61,34 @@ const Line = ({ line, span, chosen, onChoose, onOpen }: LineProps): ReactElement
   );
 };
 
+interface HalfProps extends Omit<LineProps, 'line'> {
+  /** Null where this side has no line beside the other's. */
+  readonly line: DiffLine | null;
+  readonly side: 'before' | 'after';
+}
+
+/** One side of a row in two columns. */
+const Half = ({ line, side, span, chosen, onChoose, onOpen }: HalfProps): ReactElement => {
+  if (line === null) return <div className="diff-line" data-kind="none" />;
+  if (line.kind === 'note') return <div className="diff-line" data-kind="note"><span className="diff-number" /><span className="diff-text">{line.text.replace(/^\\ /u, '')}</span></div>;
+  const choose = line.kind === 'context' ? null : onChoose;
+  return (
+    <div className="diff-line" data-kind={line.kind} data-chosen={chosen || undefined}>
+      <span className="diff-number" data-choosable={choose !== null || undefined} onClick={choose ?? undefined} onDoubleClick={side === 'after' ? onOpen ?? undefined : undefined}>{(side === 'before' ? line.old : line.new) ?? ''}</span>
+      <span className="diff-text">{marked(line.text, span)}{line.text === '' ? ' ' : ''}</span>
+    </div>
+  );
+};
+
 interface HunkProps {
   readonly hunk: Hunk;
   readonly limit: number;
+  readonly split: boolean;
   readonly actions: ReadonlyArray<HunkAction>;
   readonly onOpenLine: ((line: number) => void) | null;
 }
 
-const HunkView = ({ hunk, limit, actions, onOpenLine }: HunkProps): ReactElement => {
+const HunkView = ({ hunk, limit, split, actions, onOpenLine }: HunkProps): ReactElement => {
   const [chosen, setChosen] = useState<ReadonlySet<number>>(new Set());
   useEffect(() => setChosen(new Set()), [hunk]);
   const pairs = useMemo(() => pairLines(hunk), [hunk]);
@@ -88,6 +111,15 @@ const HunkView = ({ hunk, limit, actions, onOpenLine }: HunkProps): ReactElement
       if (!next.delete(index)) next.add(index);
       return next;
     });
+  const lineAt = (index: number): LineProps | null => {
+    const line = hunk.lines[index];
+    if (!line) return null;
+    return { line, span: spans.get(index) ?? null, chosen: chosen.has(index), onChoose: actions.length > 0 ? () => toggle(index) : null, onOpen: onOpenLine && line.new !== null ? () => onOpenLine(line.new ?? 1) : null };
+  };
+  const half = (index: number | null, side: 'before' | 'after'): ReactElement => {
+    const props = index === null ? null : lineAt(index);
+    return props === null ? <Half line={null} side={side} span={null} chosen={false} onChoose={null} onOpen={null} /> : <Half {...props} side={side} />;
+  };
   const words = hunk.header.replace(/^@@[^@]*@@ ?/u, '');
   return (
     <section className="hunk">
@@ -100,33 +132,34 @@ const HunkView = ({ hunk, limit, actions, onOpenLine }: HunkProps): ReactElement
           </button>
         ))}
       </header>
-      {hunk.lines.slice(0, limit).map((line, index) => (
-        <Line
-          key={index}
-          line={line}
-          span={spans.get(index) ?? null}
-          chosen={chosen.has(index)}
-          onChoose={actions.length > 0 ? () => toggle(index) : null}
-          onOpen={onOpenLine && line.new !== null ? () => onOpenLine(line.new ?? 1) : null}
-        />
-      ))}
+      {split ? besides(hunk).filter((row) => Math.min(row.before ?? limit, row.after ?? limit) < limit).map((row, index) => (
+        <div key={index} className="diff-pair">
+          {half(row.before, 'before')}
+          {half(row.after, 'after')}
+        </div>
+      )) : hunk.lines.slice(0, limit).map((_, index) => {
+        const props = lineAt(index);
+        return props === null ? null : <Line key={index} {...props} />;
+      })}
     </section>
   );
 };
 
 export const PatchView = ({ diff, truncated, actions = [], onOpenLine }: PatchProps): ReactElement => {
   const [all, setAll] = useState(false);
+  const { split, blank } = useStore(view, (current) => current);
   const total = diff.hunks.reduce((count, hunk) => count + hunk.lines.length, 0);
   let room = all ? Number.POSITIVE_INFINITY : LINE_LIMIT;
   if (diff.binary) return <div className="diff-message">テキストではないファイルなので、差分は表示できません。</div>;
+  if (diff.hunks.length === 0 && blank) return <div className="diff-message">空白のほかに、中身の変更はありません。</div>;
   if (diff.hunks.length === 0) return <div className="diff-message">中身の変更はありません（名前や権限だけが変わっています）。</div>;
   return (
-    <div className="diff">
+    <div className="diff" data-split={split || undefined}>
       {diff.hunks.map((hunk, index) => {
         const limit = Math.max(0, Math.min(hunk.lines.length, room));
         room -= limit;
         if (limit === 0) return null;
-        return <HunkView key={`${index}:${hunk.header}`} hunk={hunk} limit={limit} actions={actions} onOpenLine={onOpenLine ?? null} />;
+        return <HunkView key={`${index}:${hunk.header}`} hunk={hunk} limit={limit} split={split} actions={actions} onOpenLine={onOpenLine ?? null} />;
       })}
       {!all && total > LINE_LIMIT ? <button type="button" className="button diff-more" onClick={() => setAll(true)}>残りの {total - LINE_LIMIT} 行を表示</button> : null}
       {truncated ? <div className="diff-message">差分が大きすぎるので、途中までを表示しています。</div> : null}

@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::git::{git, main_branch, named, repository, text, Root};
-use crate::{answer, arguments, process, Answer};
+use crate::{answer, arguments, origin, process, Answer};
 
 pub fn call(name: &str, args: Value) -> Answer {
     match name {
@@ -139,7 +139,7 @@ struct Switched {
 }
 
 /// The remote a remote's branch is of, and the branch's name there. A remote's own name may hold a `/`.
-fn split(top: &Path, name: &str) -> Result<(String, String), String> {
+pub(crate) fn split(top: &Path, name: &str) -> Result<(String, String), String> {
     let remotes = git(top, &["remote"], None)?.text();
     remotes
         .lines()
@@ -149,7 +149,7 @@ fn split(top: &Path, name: &str) -> Result<(String, String), String> {
         .ok_or_else(|| format!("{name} のリモートが見つかりません。"))
 }
 
-fn local(top: &Path, name: &str) -> Result<bool, String> {
+pub(crate) fn local(top: &Path, name: &str) -> Result<bool, String> {
     Ok(process::run("git", top, &["show-ref", "--verify", "--quiet", &format!("refs/heads/{name}")], None)?.code == 0)
 }
 
@@ -303,14 +303,43 @@ fn update(update: Named) -> Answer {
     Err(said.trim().to_string())
 }
 
-/// Sends a branch, checked out or not, to the one it follows, or to `origin` as a new one it then follows.
-fn push(push: Named) -> Answer {
+#[derive(Deserialize)]
+struct Destination {
+    remote: String,
+    /// The branch's name there, made when there is none.
+    branch: String,
+    /// Has the branch follow it from now on.
+    follow: bool,
+}
+
+#[derive(Deserialize)]
+struct Push {
+    root: String,
+    name: String,
+    /// Where it is sent; left out, where it follows.
+    #[serde(default)]
+    to: Option<Destination>,
+}
+
+/// Sends a branch, checked out or not, where it is told to, or to the one it follows, or to the
+/// usual remote as a new one it then follows. One the remote has moved on from is refused, never written over.
+fn push(push: Push) -> Answer {
     let top = repository(&push.root)?;
     let name = named(&push.name)?;
     let own = format!("refs/heads/{name}");
+    if let Some(to) = &push.to {
+        let there = format!("{own}:refs/heads/{}", named(&to.branch)?);
+        let mut args = vec!["push"];
+        if to.follow {
+            args.push("-u");
+        }
+        args.extend([named(&to.remote)?, there.as_str()]);
+        git(&top, &args, None)?;
+        return answer(true);
+    }
     match followed(&top, name)? {
         Some((remote, branch)) => git(&top, &["push", &remote, &format!("{own}:{branch}")], None)?,
-        None => git(&top, &["push", "-u", "origin", &format!("{own}:{own}")], None)?,
+        None => git(&top, &["push", "-u", &origin::usual(&top)?, &format!("{own}:{own}")], None)?,
     };
     answer(true)
 }
@@ -525,6 +554,27 @@ refs/remotes/origin/main\x1forigin/main\x1fabc1234\x1f\x1f\x1f1700000000\x1f \x1
         sh(&top, &["branch", "-q", "-D", "feature/x"]);
         ask("branch.checkout", &top, json!({ "name": "origin/feature/x", "create": false, "from": null, "remote": true })).unwrap();
         assert_eq!(here(&top), "feature/x");
+    }
+
+    #[test]
+    fn sends_a_branch_to_another_remote_and_name_and_follows_it_only_when_told_to() {
+        let (_folder, _remote, top) = remoted();
+        let other = tempfile::tempdir().unwrap();
+        sh(other.path(), &["init", "-q", "--bare", "-b", "main"]);
+        sh(&top, &["remote", "add", "fork", &other.path().to_string_lossy()]);
+        ask("branch.push", &top, json!({ "name": "main", "to": { "remote": "fork", "branch": "try/it", "follow": false } })).unwrap();
+        assert_eq!(sh(other.path(), &["rev-parse", "try/it"]), head(&top));
+        assert_eq!(found(&top, "main").unwrap()["upstream"], json!("origin/main"));
+        ask("branch.push", &top, json!({ "name": "main", "to": { "remote": "fork", "branch": "try/it", "follow": true } })).unwrap();
+        assert_eq!(found(&top, "main").unwrap()["upstream"], json!("fork/try/it"));
+        // Where the remote's has commits of its own, it is not written over.
+        let ahead = save(&top, "b.txt", "b\n", "ahead");
+        ask("branch.push", &top, json!({ "name": "main" })).unwrap();
+        sh(&top, &["reset", "-q", "--hard", "HEAD~1"]);
+        save(&top, "c.txt", "c\n", "parted");
+        assert!(ask("branch.push", &top, json!({ "name": "main" })).is_err());
+        assert_eq!(sh(other.path(), &["rev-parse", "try/it"]), ahead);
+        assert!(ask("branch.push", &top, json!({ "name": "main", "to": { "remote": "--force", "branch": "x", "follow": false } })).is_err());
     }
 
     #[test]
