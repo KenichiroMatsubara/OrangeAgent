@@ -4,6 +4,7 @@
  * moved whenever its place moves and taken out of sight while its tab is not in front or a menu
  * is laid over the screen. In an ordinary browser, for development, it is a frame.
  */
+import { Field } from '@mail/t3chat/parts';
 import { ArrowLeftIcon, ArrowRightIcon, RotateCwIcon } from 'lucide-react';
 import { type FormEvent, type ReactElement, useEffect, useRef, useState } from 'react';
 
@@ -110,7 +111,7 @@ export const Browser = ({ id, url, active }: BrowserProps): ReactElement => {
         <IconButton label="戻る" disabled={!native} onClick={() => move('back')}><ArrowLeftIcon size={14} /></IconButton>
         <IconButton label="進む" disabled={!native} onClick={() => move('forward')}><ArrowRightIcon size={14} /></IconButton>
         <IconButton label="読み込み直す" disabled={!native} onClick={() => move('reload')}><RotateCwIcon size={13} className={loading ? 'spin' : undefined} /></IconButton>
-        <input className="input" value={typed} spellCheck={false} aria-label="アドレス" placeholder="アドレス（localhost:3000 など）" onChange={(event) => setTyped(event.target.value)} onFocus={(event) => event.target.select()} />
+        <Field value={typed} aria-label="アドレス" placeholder="アドレス（localhost:3000 など）" onChange={(event) => setTyped(event.target.value)} onFocus={(event) => event.target.select()} />
       </form>
       <div ref={place} className="browser-place">
         {native ? null : <iframe title="ブラウザ" src={address} />}

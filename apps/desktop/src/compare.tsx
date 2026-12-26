@@ -3,6 +3,7 @@
  * repository's main branch unless another is chosen), as a pull request would show it. The
  * changes not yet committed can be counted in.
  */
+import { Badge, Button, Check } from '@mail/t3chat/parts';
 import { ChevronDownIcon } from 'lucide-react';
 import { type ReactElement, useEffect, useState } from 'react';
 
@@ -64,17 +65,14 @@ export const Compare = ({ root, active }: { readonly root: string; readonly acti
   return (
     <div className="review">
       <div className="file-head">
-        <span className="tag" data-tone="accent">{state.branch ?? 'HEAD'}</span>
-        <span style={{ color: 'var(--muted)' }}>が</span>
-        <button type="button" className="chip" onClick={(event) => void choose(event.currentTarget)}>
+        <Badge tone="accent">{state.branch ?? 'HEAD'}</Badge>
+        <span style={{ color: 'var(--desk-muted)' }}>が</span>
+        <Button look="quiet" className="chip" onClick={(event) => void choose(event.currentTarget)}>
           <span>{based.branch ?? '比べる相手を選ぶ'}</span>
           <ChevronDownIcon size={13} />
-        </button>
-        <span style={{ color: 'var(--muted)', flex: 1 }}>から分かれたあとの変更</span>
-        <label className="check" style={{ flex: 'none' }}>
-          <input type="checkbox" checked={working} onChange={(event) => { setWorking(event.target.checked); keep('desk:compare:working', event.target.checked); }} />
-          まだコミットしていない変更も含める
-        </label>
+        </Button>
+        <span style={{ color: 'var(--desk-muted)', flex: 1 }}>から分かれたあとの変更</span>
+        <Check checked={working} onChange={(next) => { setWorking(next); keep('desk:compare:working', next); }}>まだコミットしていない変更も含める</Check>
       </div>
       {based.fork === null ? <Empty>{based.branch === null ? '比べる相手のブランチが見つかりません。上で選んでください。' : `${based.branch} と共通の祖先がありません。`}</Empty> : <RangeView root={root} top={state.top} from={based.fork} to={working ? null : 'HEAD'} version={version} />}
     </div>

@@ -72,11 +72,11 @@ const LIGHT: ITheme = {
 
 /** The terminal's colours, taken from the app's own so the two never part. */
 const theme = (): ITheme => ({
-  background: variable('--panel'),
-  foreground: variable('--text'),
-  cursor: variable('--accent'),
-  cursorAccent: variable('--panel'),
-  selectionBackground: variable('--selection'),
+  background: variable('--desk-panel'),
+  foreground: variable('--desk-text'),
+  cursor: variable('--desk-accent'),
+  cursorAccent: variable('--desk-panel'),
+  selectionBackground: variable('--desk-selection'),
   ...(window.matchMedia('(prefers-color-scheme: dark)').matches ? DARK : LIGHT),
 });
 

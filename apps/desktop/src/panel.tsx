@@ -1,4 +1,5 @@
 /** The Git panel: what is changed and the commit, or the branches. */
+import { Button } from '@mail/t3chat/parts';
 import { FileDiffIcon, GitCompareIcon, HistoryIcon } from 'lucide-react';
 import { type ReactElement, useState } from 'react';
 
@@ -42,7 +43,7 @@ export const GitPanel = ({ root, state }: { readonly root: string; readonly stat
         <div className="panel-head"><span>Git</span></div>
         <Empty>
           <span>このフォルダは git のリポジトリではありません。</span>
-          <button type="button" className="button" onClick={() => void attempt(() => call('git.init', { root })).then(pulse)}>リポジトリを作る（git init）</button>
+          <Button onClick={() => void attempt(() => call('git.init', { root })).then(pulse)}>リポジトリを作る（git init）</Button>
         </Empty>
       </>
     );
@@ -55,8 +56,8 @@ export const GitPanel = ({ root, state }: { readonly root: string; readonly stat
     <>
       <div className="panel-head">
         <span className="sides" role="tablist" aria-label="Git">
-          <button type="button" role="tab" aria-selected={side === 'changes'} onClick={() => turn('changes')}>変更{state.files.length > 0 ? ` ${state.files.length}` : ''}</button>
-          <button type="button" role="tab" aria-selected={side === 'branches'} onClick={() => turn('branches')}>ブランチ</button>
+          <Button look="quiet" size="small" role="tab" aria-selected={side === 'changes'} pressed={side === 'changes'} onClick={() => turn('changes')}>変更{state.files.length > 0 ? ` ${state.files.length}` : ''}</Button>
+          <Button look="quiet" size="small" role="tab" aria-selected={side === 'branches'} pressed={side === 'branches'} onClick={() => turn('branches')}>ブランチ</Button>
         </span>
         <IconButton label="パッチ" onClick={(event) => menuUnder(event.currentTarget, [
           { label: 'コミットしていない変更をパッチに書き出す…', disabled: state.oid === null || !state.files.some((change) => change.index !== '?'), onSelect: () => void writePatch(root, null) },

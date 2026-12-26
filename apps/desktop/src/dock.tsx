@@ -3,6 +3,7 @@
  * several agents and servers running, each terminal's dot says whether it is still running and
  * whether it has written since it was last looked at.
  */
+import { Button } from '@mail/t3chat/parts';
 import { Columns2Icon, Maximize2Icon, Minimize2Icon, PlusIcon, RotateCwIcon, XIcon } from 'lucide-react';
 import { type ReactElement, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 
@@ -62,7 +63,7 @@ export const Dock = ({ root, full, grid, onFull, onGrid, onHide }: DockProps): R
             <div key={session.id} className="tab" role="tab" aria-selected={session.id === active} onPointerDown={() => showTerminal(session.id)} onAuxClick={(event) => { if (event.button === 1) closeTerminal(session.id); }}>
               <span className="dot" data-state={dotState(session)} title={dotLabel(session)} />
               <span className="tab-name">{session.title}</span>
-              <button type="button" className="tab-close" aria-label={`${session.title} を閉じる`} onPointerDown={(event) => event.stopPropagation()} onClick={() => closeTerminal(session.id)}><XIcon size={13} /></button>
+              <Button look="quiet" size="icon-small" className="tab-close" aria-label={`${session.title} を閉じる`} onPointerDown={(event) => event.stopPropagation()} onClick={() => closeTerminal(session.id)}><XIcon size={13} /></Button>
             </div>
           ))}
         </div>
@@ -78,7 +79,7 @@ export const Dock = ({ root, full, grid, onFull, onGrid, onHide }: DockProps): R
         {sessions.length === 0 ? (
           <Empty>
             <span>ターミナルはまだありません。</span>
-            <button type="button" className="button" onClick={() => startTerminal({ root, cwd: root })}>ターミナルを開く</button>
+            <Button onClick={() => startTerminal({ root, cwd: root })}>ターミナルを開く</Button>
           </Empty>
         ) : null}
         {grid && sessions.length > 1 ? (

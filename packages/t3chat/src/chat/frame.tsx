@@ -9,21 +9,11 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } fr
 import { createContext, type ReactElement, type ReactNode, use, useState } from 'react';
 
 import { I18nProvider } from '~/i18n/I18nProvider';
-import { startI18n } from '~/i18n/runtime';
-import { chatPortalContainer } from '~/components/ui/portalContainer';
 import { AnchoredToastProvider, ToastProvider } from '~/components/ui/toast';
 import { AppAtomRegistryProvider } from '~/rpc/atomRegistry';
 
-let i18nStarted = false;
-const startI18nOnce = (): void => {
-  if (i18nStarted) return;
-  i18nStarted = true;
-  startI18n();
-};
-
-const keepPortalContainer = (element: HTMLDivElement | null): void => {
-  chatPortalContainer.current = element;
-};
+import { startLanguage } from './language.ts';
+import { InParts, usePopups } from './popups.ts';
 
 const ContentContext = createContext<ReactNode>(null);
 
@@ -38,7 +28,9 @@ function Routed(): ReactElement {
 }
 
 export function ChatFrame({ className, children }: { readonly className: string; readonly children: ReactNode }): ReactElement {
-  startI18nOnce();
+  startLanguage();
+  const hold = usePopups();
+  const inParts = use(InParts);
   const [router] = useState(() => createRouter({
     routeTree: createRootRoute({ component: Routed }),
     history: createMemoryHistory({ initialEntries: ['/'] }),
@@ -52,7 +44,7 @@ export function ChatFrame({ className, children }: { readonly className: string;
           </ContentContext>
         </I18nProvider>
       </AppAtomRegistryProvider>
-      <div ref={keepPortalContainer} />
+      {inParts ? null : <div ref={hold} />}
     </div>
   );
 }
