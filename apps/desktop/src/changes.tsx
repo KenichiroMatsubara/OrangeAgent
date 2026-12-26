@@ -3,6 +3,7 @@
  * staged, unstaged, or thrown away from its row; choosing a row shows its change in the main
  * area, where single hunks and lines are staged.
  */
+import { Area, Button, Check } from '@mail/t3chat/parts';
 import { ArchiveIcon, FileIcon, MinusIcon, PlusIcon, Undo2Icon } from 'lucide-react';
 import { type KeyboardEvent, type ReactElement, useEffect, useState } from 'react';
 
@@ -139,19 +140,19 @@ export const Changes = ({ root, status }: ChangesProps): ReactElement => {
   return (
     <>
       <div className="commit">
-        <textarea className="input" rows={3} value={message} placeholder={amend ? 'メッセージ（空なら直前のものをそのまま使います）' : 'コミットメッセージ'} spellCheck={false} onChange={(event) => setMessage(event.target.value)} onKeyDown={keys} />
+        <Area rows={3} value={message} placeholder={amend ? 'メッセージ（空なら直前のものをそのまま使います）' : 'コミットメッセージ'} onChange={(event) => setMessage(event.target.value)} onKeyDown={keys} />
         <div className="commit-actions">
-          <label className="check"><input type="checkbox" checked={amend} onChange={(event) => setAmend(event.target.checked)} />直前を修正（amend）</label>
-          <button type="button" className="button" data-kind="primary" disabled={!canCommit} title="⌘Enter" onClick={() => void commit()}>
+          <Check className="fill" checked={amend} onChange={setAmend}>直前を修正（amend）</Check>
+          <Button look="primary" disabled={!canCommit} hint="⌘Enter" onClick={() => void commit()}>
             {amend ? '修正してコミット' : staged.length === 0 && unstaged.length > 0 ? 'すべてコミット' : 'コミット'}
-          </button>
+          </Button>
         </div>
       </div>
       {status.state ? (
         <div className="banner" data-ends>
           <span>{STATES[status.state]}。{conflicts.length > 0 ? '競合のファイルを選んで解決すると、続けられます。' : '続けるか、中止します。'}</span>
-          <button type="button" className="button" data-size="small" data-kind="primary" disabled={busy || conflicts.length > 0} title={conflicts.length > 0 ? '競合が残っています' : undefined} onClick={() => void proceed(status.state)}>続ける</button>
-          <button type="button" className="button" data-size="small" disabled={busy} onClick={() => void abort(status.state)}>中止</button>
+          <Button look="primary" size="small" disabled={busy || conflicts.length > 0} hint={conflicts.length > 0 ? '競合が残っています' : undefined} onClick={() => void proceed(status.state)}>続ける</Button>
+          <Button size="small" disabled={busy} onClick={() => void abort(status.state)}>中止</Button>
         </div>
       ) : null}
       <div className="panel-body" role="listbox" aria-label="変更">

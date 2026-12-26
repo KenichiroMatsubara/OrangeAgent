@@ -107,7 +107,7 @@ export const Worktrees = ({ root }: { readonly root: string }): ReactElement => 
       </div>
       {worktrees.map((worktree) => (
         <div key={worktree.path} className="row" role="button" tabIndex={0} data-current={worktree.current || undefined} data-ignored={worktree.lost !== null || undefined} style={{ paddingLeft: 23 }} title={`${worktree.path}${worktree.lost === null ? '' : '\nフォルダが見つかりません'}\nダブルクリックで開く`} onDoubleClick={() => open(worktree)} onKeyDown={(event) => { if (event.key === 'Enter') open(worktree); }} onContextMenu={(event) => { event.preventDefault(); menu(worktree, event.clientX, event.clientY); }}>
-          <span className="menu-check">{worktree.current ? <CheckIcon size={13} className="branch-here" /> : <FolderGit2Icon size={12} />}</span>
+          <span className="row-icon">{worktree.current ? <CheckIcon size={13} className="branch-here" /> : <FolderGit2Icon size={12} />}</span>
           <span className="row-name">{nameOf(worktree)}</span>
           <span className="row-dim">{basename(worktree.path)}</span>
         </div>

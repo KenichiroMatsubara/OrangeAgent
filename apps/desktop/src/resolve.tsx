@@ -4,6 +4,7 @@
  * was taken can be written over by hand. The file is written once the person says so, and staged
  * when nothing is left undecided, which is how git is told the conflict is over.
  */
+import { Area, Badge, Button } from '@mail/t3chat/parts';
 import { type ReactElement, useMemo, useState } from 'react';
 
 import { joinParts, parseClashes, sidesOf, taken, withBases, type Clash, type Part, type Taking } from './clash';
@@ -68,7 +69,7 @@ const Column = ({ side, title, name, lines, onTake }: ColumnProps): ReactElement
   <div className="clash-side" data-side={side}>
     <header>
       <span className="clash-title" title={name}>{title}</span>
-      <button type="button" className="button" data-size="small" disabled={lines === null} onClick={onTake}>これにする</button>
+      <Button size="small" disabled={lines === null} onClick={onTake}>これにする</Button>
     </header>
     {lines === null ? <div className="clash-none">分かりません</div> : lines.length === 0 ? <div className="clash-none">（行なし）</div> : <Lines lines={lines} />}
   </div>
@@ -92,9 +93,9 @@ const ClashView = ({ clash, number, count, names, crlf, chosen, onChoose }: Clas
       <header className="hunk-head">
         <span className="hunk-range">競合 {number} / {count}</span>
         <span className="hunk-words">{chosen === null ? 'どれを使うか選んでください' : '決めました'}</span>
-        <button type="button" className="button" data-size="small" onClick={take('both')}>両方（こちらが先）</button>
-        <button type="button" className="button" data-size="small" onClick={take('reverse')}>両方（相手が先）</button>
-        {chosen === null ? null : <button type="button" className="button" data-size="small" onClick={() => onChoose(null)}>選び直す</button>}
+        <Button size="small" onClick={take('both')}>両方（こちらが先）</Button>
+        <Button size="small" onClick={take('reverse')}>両方（相手が先）</Button>
+        {chosen === null ? null : <Button size="small" onClick={() => onChoose(null)}>選び直す</Button>}
       </header>
       <div className="clash-sides">
         <Column side="ours" title={`こちら：${names.ours}`} name={clash.oursName} lines={clash.ours} onTake={take('ours')} />
@@ -104,7 +105,7 @@ const ClashView = ({ clash, number, count, names, crlf, chosen, onChoose }: Clas
       {chosen === null ? null : (
         <label className="clash-result">
           <span>この場所の結果（書き直せます。空なら、行ごと消えます）</span>
-          <textarea className="input" spellCheck={false} rows={Math.min(24, Math.max(2, chosen.length + 1))} value={chosen.map(bare).join('\n')} onChange={(event) => typed(event.target.value)} />
+          <Area mono rows={Math.min(24, Math.max(2, chosen.length + 1))} value={chosen.map(bare).join('\n')} onChange={(event) => typed(event.target.value)} />
         </label>
       )}
     </section>
@@ -171,15 +172,15 @@ export const Resolve = ({ root, state, change, active }: ResolveProps): ReactEle
       <div className="file-head">
         <span className="letter" data-letter="U">!</span>
         <span className="file-head-path" title={change.path}><bdi>{change.path}</bdi></span>
-        <span className="tag" data-tone="accent">{mixable && clashes.length > 0 ? `競合 残り ${left} / ${clashes.length}` : '競合'}</span>
-        {read?.work.there ? <button type="button" className="button" data-size="small" onClick={() => openFile(wholePath(state, change.path))}>ファイルを開く</button> : null}
-        {mixable && left > 0 && left < clashes.length ? <button type="button" className="button" data-size="small" disabled={busy} title="決めた場所だけを書き込みます。残りには競合の印が残ります" onClick={() => void save(false)}>ここまでを保存</button> : null}
-        {mixable ? <button type="button" className="button" data-size="small" data-kind="primary" disabled={busy || left > 0} title={left > 0 ? 'まだ決めていない場所があります' : undefined} onClick={() => void save(true)}>解決済みにする</button> : null}
+        <Badge tone="accent">{mixable && clashes.length > 0 ? `競合 残り ${left} / ${clashes.length}` : '競合'}</Badge>
+        {read?.work.there ? <Button size="small" onClick={() => openFile(wholePath(state, change.path))}>ファイルを開く</Button> : null}
+        {mixable && left > 0 && left < clashes.length ? <Button size="small" disabled={busy} hint="決めた場所だけを書き込みます。残りには競合の印が残ります" onClick={() => void save(false)}>ここまでを保存</Button> : null}
+        {mixable ? <Button look="primary" size="small" disabled={busy || left > 0} hint={left > 0 ? 'まだ決めていない場所があります' : undefined} onClick={() => void save(true)}>解決済みにする</Button> : null}
       </div>
       <div className="clash-whole">
         <span>ファイルごと決める：</span>
-        <button type="button" className="button" data-size="small" title={names.ours} onClick={() => void takeSide(root, state, change, 'ours')}>こちら側（{names.ours}）</button>
-        <button type="button" className="button" data-size="small" title={names.theirs} onClick={() => void takeSide(root, state, change, 'theirs')}>相手側（{names.theirs}）</button>
+        <Button size="small" hint={names.ours} onClick={() => void takeSide(root, state, change, 'ours')}>こちら側（{names.ours}）</Button>
+        <Button size="small" hint={names.theirs} onClick={() => void takeSide(root, state, change, 'theirs')}>相手側（{names.theirs}）</Button>
       </div>
       <div className="diff-scroll">
         {read === null ? <div className="diff-message">読み込んでいます…</div> : null}

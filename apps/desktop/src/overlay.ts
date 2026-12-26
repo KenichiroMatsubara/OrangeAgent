@@ -3,27 +3,11 @@
  * yes or no, or a choice), and a list to find something in by typing. The browser pane is a window of its own above the page, so it is taken out
  * of sight for as long as anything is laid over the screen.
  */
+import type { MenuEntry, PointMenu } from '@mail/t3chat/parts';
+
 import { createStore, type Store } from './store';
 
-export interface MenuItem {
-  readonly label: string;
-  readonly onSelect: () => void;
-  readonly danger?: boolean;
-  readonly disabled?: boolean;
-  /** What is shown at the row's right, such as a shortcut. */
-  readonly hint?: string;
-  readonly checked?: boolean;
-}
-
-export type MenuEntry = MenuItem | 'separator' | { readonly heading: string };
-
-export interface Menu {
-  readonly x: number;
-  readonly y: number;
-  readonly entries: ReadonlyArray<MenuEntry>;
-  /** Opens to the left of the point rather than the right. */
-  readonly alignRight?: boolean;
-}
+export type { MenuEntry, PointMenu };
 
 /** One way to go on from a question that has several. */
 export interface Choice {
@@ -49,7 +33,7 @@ export interface Question {
 }
 
 interface Overlay {
-  readonly menu: Menu | null;
+  readonly menu: PointMenu | null;
   readonly question: Question | null;
   /** What is being looked for by typing, if anything. */
   readonly sought: Sought | null;
@@ -57,7 +41,7 @@ interface Overlay {
 
 export const overlay: Store<Overlay> = createStore<Overlay>({ menu: null, question: null, sought: null });
 
-export const openMenu = (menu: Menu): void => overlay.set((current) => ({ ...current, menu }));
+export const openMenu = (menu: PointMenu): void => overlay.set((current) => ({ ...current, menu }));
 export const closeMenu = (): void => overlay.set((current) => (current.menu === null ? current : { ...current, menu: null }));
 
 /** Opens a menu under the element a click came from. */

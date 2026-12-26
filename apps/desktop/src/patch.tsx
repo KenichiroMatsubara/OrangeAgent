@@ -4,6 +4,7 @@
  * still be staged or thrown away, each hunk carries its actions, and clicking changed lines
  * chooses just those lines for them.
  */
+import { Button } from '@mail/t3chat/parts';
 import { type ReactElement, type ReactNode, useEffect, useMemo, useState } from 'react';
 
 import { besides, changedSpan, pairLines, type DiffLine, type FileDiff, type Hunk, type Span } from './diff';
@@ -127,9 +128,9 @@ const HunkView = ({ hunk, limit, split, actions, onOpenLine }: HunkProps): React
         <span className="hunk-range">{hunk.header.match(/^@@[^@]*@@/u)?.[0] ?? ''}</span>
         <span className="hunk-words">{words}</span>
         {actions.map((action) => (
-          <button key={action.label} type="button" className="button" data-size="small" data-kind={action.danger ? undefined : undefined} data-danger={action.danger || undefined} onClick={() => action.run(hunk, chosen.size > 0 ? chosen : null)}>
+          <Button look={action.danger ? 'danger-outline' : 'outline'} size="small" key={action.label} onClick={() => action.run(hunk, chosen.size > 0 ? chosen : null)}>
             {chosen.size > 0 ? action.chosenLabel : action.label}
-          </button>
+          </Button>
         ))}
       </header>
       {split ? besides(hunk).filter((row) => Math.min(row.before ?? limit, row.after ?? limit) < limit).map((row, index) => (
@@ -161,7 +162,7 @@ export const PatchView = ({ diff, truncated, actions = [], onOpenLine }: PatchPr
         if (limit === 0) return null;
         return <HunkView key={`${index}:${hunk.header}`} hunk={hunk} limit={limit} split={split} actions={actions} onOpenLine={onOpenLine ?? null} />;
       })}
-      {!all && total > LINE_LIMIT ? <button type="button" className="button diff-more" onClick={() => setAll(true)}>残りの {total - LINE_LIMIT} 行を表示</button> : null}
+      {!all && total > LINE_LIMIT ? <Button className="diff-more" onClick={() => setAll(true)}>残りの {total - LINE_LIMIT} 行を表示</Button> : null}
       {truncated ? <div className="diff-message">差分が大きすぎるので、途中までを表示しています。</div> : null}
     </div>
   );

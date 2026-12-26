@@ -4,6 +4,7 @@
  * the agents in it are doing; choosing one brings it to the front as it was left. Rows and
  * groups are dragged to where they should be.
  */
+import { Field } from '@mail/t3chat/parts';
 import { ChevronDownIcon, ChevronRightIcon, CloudDownloadIcon, FolderIcon, FolderPlusIcon, PlusIcon, XIcon } from 'lucide-react';
 import { type DragEvent, type MouseEvent, type ReactElement, useEffect, useMemo, useState } from 'react';
 
@@ -194,7 +195,7 @@ export const Repositories = (): ReactElement => {
         <IconButton label="リポジトリを足す" onClick={menu}><PlusIcon size={15} /></IconButton>
       </div>
       <div className="refs-tools">
-        <input className="input" value={query} placeholder="リポジトリを絞り込む" aria-label="リポジトリを絞り込む" spellCheck={false} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape') setQuery(''); }} />
+        <Field value={query} placeholder="リポジトリを絞り込む" aria-label="リポジトリを絞り込む" onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape') setQuery(''); }} />
       </div>
       <div className="panel-body repositories" role="tree" aria-label="リポジトリ" onDragOver={(event) => { if (dragged !== null) { event.preventDefault(); setLanding(null); } }} onDrop={() => { if (dragged?.kind === 'repository') arrange((current) => move(current, dragged.id, null)); done(); }}>
         {rows.length === 0 ? <Empty>{query === '' ? 'まだリポジトリがありません。＋ から足してください。' : '見つかりません。'}</Empty> : null}

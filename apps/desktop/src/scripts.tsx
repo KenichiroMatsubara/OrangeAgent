@@ -3,6 +3,7 @@
  * own, with the package manager the project uses. A script that is running shows so, and a
  * click on it goes to its terminal.
  */
+import { Badge } from '@mail/t3chat/parts';
 import { PlayIcon, SquareIcon, TerminalIcon } from 'lucide-react';
 import { type ReactElement, useState } from 'react';
 
@@ -55,7 +56,7 @@ export const Scripts = ({ root, onRun }: ScriptsProps): ReactElement => {
   const some = listed.packages.some((pack) => pack.scripts.length > 0);
   return (
     <>
-      <div className="panel-head"><span>スクリプト</span><span className="tag">{listed.manager}</span></div>
+      <div className="panel-head"><span>スクリプト</span><Badge>{listed.manager}</Badge></div>
       <div className="panel-body">
         {listed.packages.length === 0 ? <Empty>このプロジェクトに package.json はありません。</Empty> : null}
         {listed.packages.length > 0 && !some ? <Empty>package.json にスクリプトがありません。</Empty> : null}

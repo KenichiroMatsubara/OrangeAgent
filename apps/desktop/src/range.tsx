@@ -3,6 +3,7 @@
  * now: the files that differ in a list, and each one's change under it, one after another, as a
  * pull request is read. A file's change is read when it comes into sight.
  */
+import { Button } from '@mail/t3chat/parts';
 import { ChevronDownIcon, ChevronRightIcon } from 'lucide-react';
 import { type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -13,7 +14,7 @@ import { isImage, Pictures } from './image';
 import { PatchView } from './patch';
 import { useStore } from './store';
 import { openFile } from './tabs';
-import { Empty, useNarrow } from './ui';
+import { Empty, IconButton, useNarrow } from './ui';
 import { view, ViewTools } from './view';
 import { basename, dirname } from './workspace';
 
@@ -76,12 +77,12 @@ const FileChange = ({ root, top, from, to, file, version, onMenu, onPlace }: Fil
   return (
     <section ref={(node) => { element.current = node; onPlace(node); }} className="range-file">
       <div className="file-head" onContextMenu={(event) => { if (onMenu === null) return; event.preventDefault(); onMenu(file, event.clientX, event.clientY); }}>
-        <button type="button" className="icon-button" aria-label={open ? 'たたむ' : '開く'} aria-expanded={open} onClick={() => setOpen(!open)}>{open ? <ChevronDownIcon size={14} /> : <ChevronRightIcon size={14} />}</button>
+        <IconButton label={open ? 'たたむ' : '開く'} aria-expanded={open} onClick={() => setOpen(!open)}>{open ? <ChevronDownIcon /> : <ChevronRightIcon />}</IconButton>
         <span className="letter" data-letter={file.status} title={letterLabel(file.status)}>{file.status}</span>
         <span className="file-head-path" title={file.path}><bdi>{file.orig ? `${file.orig} → ` : ''}{file.path}</bdi></span>
         {file.added !== null ? <span className="plus">+{file.added}</span> : null}
         {file.removed !== null ? <span className="minus">−{file.removed}</span> : null}
-        {gone ? null : <button type="button" className="button" data-size="small" onClick={() => openFile(`${top}/${file.path}`)}>ファイルを開く</button>}
+        {gone ? null : <Button size="small" onClick={() => openFile(`${top}/${file.path}`)}>ファイルを開く</Button>}
       </div>
       {open ? (
         <div className="range-diff">

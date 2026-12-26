@@ -5,6 +5,7 @@
  * terminals. Every part belongs to the project in front; the others open stay behind it as they
  * were left, their terminals and agents going on.
  */
+import { Button, Field, Key, PartsFrame } from '@mail/t3chat/parts';
 import { ChevronDownIcon, FilesIcon, FolderGit2Icon, FolderIcon, GitBranchIcon, GlobeIcon, HistoryIcon, MessagesSquareIcon, PanelBottomIcon, PanelLeftIcon, PanelRightIcon, PlayIcon, RadioTowerIcon, SearchIcon, XIcon } from 'lucide-react';
 import { lazy, type ReactElement, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -99,7 +100,7 @@ const Main = ({ root }: { readonly root: string }): ReactElement => {
             <div key={tab.id} className="tab" role="tab" aria-selected={tab.id === active} title={tab.kind === 'file' ? short(tab.path) : tabName(tab)} onPointerDown={() => activate(tab.id)} onAuxClick={(event) => { if (event.button === 1) leaveTab(tab.id); }}>
               <TabIcon tab={tab} />
               <span className="tab-name">{tabName(tab)}</span>
-              <button type="button" className="tab-close" data-dirty={dirty[tab.id] || undefined} aria-label={`${tabName(tab)} を閉じる`} onPointerDown={(event) => event.stopPropagation()} onClick={() => leaveTab(tab.id)}><XIcon size={13} /></button>
+              <Button look="quiet" size="icon-small" className="tab-close" data-dirty={dirty[tab.id] || undefined} aria-label={`${tabName(tab)} を閉じる`} onPointerDown={(event) => event.stopPropagation()} onClick={() => leaveTab(tab.id)}><XIcon size={13} /></Button>
             </div>
           ))}
         </div>
@@ -113,10 +114,10 @@ const Main = ({ root }: { readonly root: string }): ReactElement => {
         <Empty>
           <span>会話の横に、変更・ファイル・履歴・ページを開けます。</span>
           <span style={{ display: 'flex', gap: 8 }}>
-            <button type="button" className="button" onClick={() => seekFor('files')}>ファイルを開く</button>
-            <button type="button" className="button" onClick={openChanges}>変更</button>
-            <button type="button" className="button" onClick={openCompare}>ブランチ差分</button>
-            <button type="button" className="button" onClick={openHistory}>履歴</button>
+            <Button onClick={() => seekFor('files')}>ファイルを開く</Button>
+            <Button onClick={openChanges}>変更</Button>
+            <Button onClick={openCompare}>ブランチ差分</Button>
+            <Button onClick={openHistory}>履歴</Button>
           </span>
         </Empty>
       ) : null}
@@ -224,49 +225,44 @@ const Project = ({ root }: { readonly root: string }): ReactElement => {
     <div className="app" data-platform={platform} data-native={native || undefined}>
       <header className="topbar" data-tauri-drag-region>
         <IconButton label="サイドバー（⌘B）" active={layout.side} onClick={() => change({ side: !layout.side })}><PanelLeftIcon size={15} /></IconButton>
-        <button
-          type="button"
-          className="chip chip-strong"
-          title={`${short(root)}（⌘⇧O で切り替え）`}
-          onClick={() => seekFor('repositories')}
-        >
+        <Button look="quiet" className="chip chip-strong" hint={`${short(root)}（⌘⇧O で切り替え）`} onClick={() => seekFor('repositories')}>
           <FolderIcon size={14} />
           <span>{basename(root)}</span>
           <ChevronDownIcon size={13} />
-        </button>
+        </Button>
         <Branches status={state} />
         <Sync root={root} status={state} />
         <div className="topbar-space" data-tauri-drag-region />
-        <button type="button" className="finder-button" onClick={() => seekFor('files')}>
+        <Button className="finder-button" onClick={() => seekFor('files')}>
           <SearchIcon size={13} />
           <span>ファイルを開く</span>
-          <kbd>⌘P</kbd>
-        </button>
+          <Key>⌘P</Key>
+        </Button>
         <div className="topbar-space" data-tauri-drag-region />
         <IconButton label="ターミナル（⌘J）" active={layout.tools && layout.dock} onClick={() => change(layout.tools ? { dock: !layout.dock } : { tools: true, dock: true })}><PanelBottomIcon size={15} /></IconButton>
         <IconButton label="変更・ファイル・ブラウザ（⌘L）" active={layout.tools} onClick={() => change({ tools: !layout.tools })}><PanelRightIcon size={15} /></IconButton>
       </header>
       <div className="body">
         <nav className="rail" aria-label="パネル">
-          <button type="button" className="rail-button" title={waitingElsewhere > 0 ? `リポジトリ（ほかのプロジェクトで確認待ち ${waitingElsewhere} 件）` : 'リポジトリ'} aria-label="リポジトリ" aria-pressed={layout.side && layout.activity === 'repositories'} onClick={() => show('repositories')}>
+          <Button look="quiet" size="icon-large" hintSide="right" hint={waitingElsewhere > 0 ? `リポジトリ（ほかのプロジェクトで確認待ち ${waitingElsewhere} 件）` : 'リポジトリ'} aria-label="リポジトリ" pressed={layout.side && layout.activity === 'repositories'} onClick={() => show('repositories')}>
             <FolderGit2Icon size={18} />
             {waitingElsewhere > 0 ? <span className="rail-badge">{waitingElsewhere}</span> : null}
-          </button>
-          <button type="button" className="rail-button" title={waiting > 0 ? `会話（確認待ち ${waiting} 件）` : '会話'} aria-label="会話" aria-pressed={layout.side && layout.activity === 'chats'} onClick={() => show('chats')}>
+          </Button>
+          <Button look="quiet" size="icon-large" hintSide="right" hint={waiting > 0 ? `会話（確認待ち ${waiting} 件）` : '会話'} aria-label="会話" pressed={layout.side && layout.activity === 'chats'} onClick={() => show('chats')}>
             <MessagesSquareIcon size={18} />
             {waiting > 0 ? <span className="rail-badge">{waiting}</span> : null}
-          </button>
-          <button type="button" className="rail-button" title="ファイル（⌘⇧E）" aria-label="ファイル" aria-pressed={layout.side && layout.activity === 'files'} onClick={() => show('files')}><FilesIcon size={18} /></button>
-          <button type="button" className="rail-button" title="検索（⌘⇧F）" aria-label="検索" aria-pressed={layout.side && layout.activity === 'search'} onClick={() => show('search')}><SearchIcon size={18} /></button>
-          <button type="button" className="rail-button" title="Git（⌘⇧G）" aria-label="Git" aria-pressed={layout.side && layout.activity === 'git'} onClick={() => show('git')}>
+          </Button>
+          <Button look="quiet" size="icon-large" hintSide="right" hint="ファイル（⌘⇧E）" aria-label="ファイル" pressed={layout.side && layout.activity === 'files'} onClick={() => show('files')}><FilesIcon size={18} /></Button>
+          <Button look="quiet" size="icon-large" hintSide="right" hint="検索（⌘⇧F）" aria-label="検索" pressed={layout.side && layout.activity === 'search'} onClick={() => show('search')}><SearchIcon size={18} /></Button>
+          <Button look="quiet" size="icon-large" hintSide="right" hint="Git（⌘⇧G）" aria-label="Git" pressed={layout.side && layout.activity === 'git'} onClick={() => show('git')}>
             <GitBranchIcon size={18} />
             {changed > 0 ? <span className="rail-badge">{changed > 99 ? '99+' : changed}</span> : null}
-          </button>
-          <button type="button" className="rail-button" title="スクリプト" aria-label="スクリプト" aria-pressed={layout.side && layout.activity === 'scripts'} onClick={() => show('scripts')}><PlayIcon size={18} /></button>
-          <button type="button" className="rail-button" title={link === 'connected' ? (remoteWork > 0 ? `リモート操作（作業中 ${remoteWork} 件）` : 'リモート操作（つながっています）') : link === 'refused' ? 'リモート操作（断られました）' : 'リモート操作'} aria-label="リモート操作" aria-pressed={layout.side && layout.activity === 'remote'} onClick={() => show('remote')}>
+          </Button>
+          <Button look="quiet" size="icon-large" hintSide="right" hint="スクリプト" aria-label="スクリプト" pressed={layout.side && layout.activity === 'scripts'} onClick={() => show('scripts')}><PlayIcon size={18} /></Button>
+          <Button look="quiet" size="icon-large" hintSide="right" hint={link === 'connected' ? (remoteWork > 0 ? `リモート操作（作業中 ${remoteWork} 件）` : 'リモート操作（つながっています）') : link === 'refused' ? 'リモート操作（断られました）' : 'リモート操作'} aria-label="リモート操作" pressed={layout.side && layout.activity === 'remote'} onClick={() => show('remote')}>
             <RadioTowerIcon size={18} />
             {link === 'connected' ? <span className="rail-dot" data-state={remoteWork > 0 ? 'working' : 'on'} /> : link === 'refused' ? <span className="rail-dot" data-state="refused" /> : null}
-          </button>
+          </Button>
           <UpdateButton />
         </nav>
         {layout.side ? (
@@ -328,9 +324,9 @@ const Welcome = (): ReactElement => {
         <h1>OrangeDesk</h1>
         <p>プロジェクトのフォルダを開いてください。ターミナル、Git、エディタ、エージェントがそのフォルダで動きます。</p>
         <form className="welcome-open" onSubmit={(event) => { event.preventDefault(); if (path.trim()) openWorkspace(path.trim()); }}>
-          {native ? <button type="button" className="button" data-kind="primary" onClick={() => void choose().catch(fail)}>フォルダを開く…</button> : null}
-          <input className="input" value={path} placeholder="フォルダのパス（/Users/you/project）" spellCheck={false} onChange={(event) => setPath(event.target.value)} />
-          <button type="submit" className="button" disabled={!path.trim()}>開く</button>
+          {native ? <Button look="primary" onClick={() => void choose().catch(fail)}>フォルダを開く…</Button> : null}
+          <Field value={path} placeholder="フォルダのパス（/Users/you/project）" onChange={(event) => setPath(event.target.value)} />
+          <Button type="submit" disabled={!path.trim()}>開く</Button>
         </form>
         {some ? <div className="welcome-list"><Repositories /></div> : null}
       </div>
@@ -354,14 +350,16 @@ export const App = (): ReactElement => {
   }, [root, terminalCount]);
   if (!connected) {
     return (
-      <Empty>
-        <strong>コアにつながっていません。</strong>
-        <span>アプリとして起動するか（npm run app）、開発用ホストを起動して（npm run serve）、表示されたアドレスを ?host= に付けて開いてください。</span>
-      </Empty>
+      <PartsFrame className="desk">
+        <Empty>
+          <strong>コアにつながっていません。</strong>
+          <span>アプリとして起動するか（npm run app）、開発用ホストを起動して（npm run serve）、表示されたアドレスを ?host= に付けて開いてください。</span>
+        </Empty>
+      </PartsFrame>
     );
   }
   return (
-    <>
+    <PartsFrame className="desk">
       {ready ? projects.map((path) => (
         <ProjectRoot.Provider key={path} value={path}>
           <div className="project" hidden={path !== root}><Project root={path} /></div>
@@ -372,6 +370,6 @@ export const App = (): ReactElement => {
       <MenuHost />
       <QuestionHost />
       <NoticeHost />
-    </>
+    </PartsFrame>
   );
 };

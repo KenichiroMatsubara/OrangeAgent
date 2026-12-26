@@ -2,6 +2,7 @@
  * Searching the whole project's text. Results come as the query is typed, grouped by file;
  * choosing one opens the file with the match selected.
  */
+import { Field } from '@mail/t3chat/parts';
 import { CaseSensitiveIcon, ChevronDownIcon, ChevronRightIcon, RegexIcon, WholeWordIcon } from 'lucide-react';
 import { type ReactElement, useEffect, useRef, useState } from 'react';
 
@@ -101,12 +102,12 @@ export const Search = ({ root }: { readonly root: string }): ReactElement => {
       <div className="panel-head"><span>検索</span>{busy ? <span className="count">検索中…</span> : results ? <span className="count">{results.count}{results.truncated ? '+' : ''} 件 / {results.files.length} ファイル</span> : null}</div>
       <div className="search-box">
         <div className="search-query">
-          <input autoFocus className="input" value={ask.query} placeholder="プロジェクト全体を検索" spellCheck={false} onChange={(event) => setAsk({ ...ask, query: event.target.value })} />
+          <Field autoFocus value={ask.query} placeholder="プロジェクト全体を検索" onChange={(event) => setAsk({ ...ask, query: event.target.value })} />
           <IconButton label="大文字と小文字を区別" active={ask.case} onClick={() => setAsk({ ...ask, case: !ask.case })}><CaseSensitiveIcon size={15} /></IconButton>
           <IconButton label="単語単位で検索" active={ask.word} onClick={() => setAsk({ ...ask, word: !ask.word })}><WholeWordIcon size={15} /></IconButton>
           <IconButton label="正規表現" active={ask.regex} onClick={() => setAsk({ ...ask, regex: !ask.regex })}><RegexIcon size={15} /></IconButton>
         </div>
-        <input className="input" value={ask.globs} placeholder="絞り込み（src/**, *.ts, !*.test.ts）" spellCheck={false} onChange={(event) => setAsk({ ...ask, globs: event.target.value })} />
+        <Field value={ask.globs} placeholder="絞り込み（src/**, *.ts, !*.test.ts）" onChange={(event) => setAsk({ ...ask, globs: event.target.value })} />
       </div>
       <div className="panel-body" role="tree" aria-label="検索結果">
         {problem ? <Empty>{problem}</Empty> : null}
