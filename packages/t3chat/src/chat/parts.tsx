@@ -120,6 +120,9 @@ export function Key({ children }: { readonly children: React.ReactNode }): React
 
 const isRow = (entry: MenuEntry): entry is MenuRow => entry !== 'separator' && !('heading' in entry);
 
+/** What makes room for a mark. The copy styles by whether the attribute is there, so `false` would make room as well. */
+const roomFor = (marks: boolean): { readonly inset?: true } => (marks ? { inset: true } : {});
+
 /** A point of the window, as what a popup is placed beside. */
 const pointOf = ({ x, y }: PointMenu): { readonly getBoundingClientRect: () => DOMRect } => ({ getBoundingClientRect: () => new DOMRect(x, y, 0, 0) });
 
@@ -133,7 +136,7 @@ function Row({ row, marks, onChoose }: { readonly row: MenuRow; readonly marks: 
   );
   // Where one row can be marked, every row leaves room for the mark, and a screen reader is told which are.
   if (marks && row.checked !== undefined) return <MenuCheckboxItem checked={row.checked} {...shared}><span className="flex items-center">{words}</span></MenuCheckboxItem>;
-  return <MenuItem inset={marks} variant={row.danger ? 'destructive' : 'default'} {...shared}>{words}</MenuItem>;
+  return <MenuItem {...roomFor(marks)} variant={row.danger ? 'destructive' : 'default'} {...shared}>{words}</MenuItem>;
 }
 
 export function MenuAt({ menu, onClose }: MenuProps): ReactElement | null {
@@ -152,7 +155,7 @@ export function MenuAt({ menu, onClose }: MenuProps): ReactElement | null {
       <MenuPopup anchor={pointOf(menu)} align={menu.alignRight ? 'end' : 'start'} sideOffset={0} finalFocus={() => !chosen.current}>
         {menu.entries.map((entry, index) => {
           if (entry === 'separator') return <MenuSeparator key={index} />;
-          if (!isRow(entry)) return <MenuGroup key={index}><MenuGroupLabel inset={marks}>{entry.heading}</MenuGroupLabel></MenuGroup>;
+          if (!isRow(entry)) return <MenuGroup key={index}><MenuGroupLabel {...roomFor(marks)}>{entry.heading}</MenuGroupLabel></MenuGroup>;
           return <Row key={index} row={entry} marks={marks} onChoose={choose} />;
         })}
       </MenuPopup>

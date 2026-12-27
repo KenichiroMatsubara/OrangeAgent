@@ -83,6 +83,8 @@
   --popover: var(--desk-raised);
   --popover-foreground: var(--desk-text);
   --surface-raised: var(--desk-raised);
+  /* What the person said, which the copy draws for a darker page than the panel is. */
+  --message-surface: var(--desk-hover);
   --primary: var(--desk-accent);
   --primary-foreground: var(--desk-accent-text);
   --ring: var(--desk-accent);
@@ -319,6 +321,7 @@ input, textarea, [contenteditable='true'], [data-slot='dialog-popup'] { user-sel
 /* A file's head over its change, and the review of one change. */
 .review { position: absolute; inset: 0; display: flex; flex-direction: column; }
 .file-head { flex: none; display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 8px 0 12px; border-bottom: 1px solid var(--desk-border); background: var(--desk-panel); position: sticky; top: 0; left: 0; z-index: 2; }
+.compare-head { flex-wrap: wrap; padding-block: 4px; }
 .file-head-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12.5px var(--desk-mono); direction: rtl; text-align: left; }
 .file-head-path > bdi { direction: ltr; }
 .plus { color: var(--desk-add); font: 12px var(--desk-mono); flex: none; }
@@ -326,8 +329,11 @@ input, textarea, [contenteditable='true'], [data-slot='dialog-popup'] { user-sel
 
 /* The commit box of the Git panel. */
 .commit { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 0 8px 8px; }
-.commit-actions { display: flex; align-items: center; gap: 8px; }
+.commit-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.commit-actions > :last-child { margin-left: auto; }
 .fill { flex: 1; }
+/* Grown from what it says, not from nothing: a line too short for it wraps, and cuts no word. */
+.commit-actions > .fill, .compare-head > .fill { flex: 1 0 auto; }
 
 /* What differs between two points: the list of files, and their changes one after another. */
 .range { flex: 1; display: flex; min-height: 0; min-width: 0; }

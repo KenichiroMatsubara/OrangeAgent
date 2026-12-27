@@ -64,14 +64,14 @@ export const Compare = ({ root, active }: { readonly root: string; readonly acti
   const version = working ? `${head}:${JSON.stringify(state.files)}:${Math.floor(beat / 3)}` : head;
   return (
     <div className="review">
-      <div className="file-head">
+      <div className="file-head compare-head">
         <Badge tone="accent">{state.branch ?? 'HEAD'}</Badge>
         <span style={{ color: 'var(--desk-muted)' }}>が</span>
         <Button look="quiet" className="chip" onClick={(event) => void choose(event.currentTarget)}>
           <span>{based.branch ?? '比べる相手を選ぶ'}</span>
           <ChevronDownIcon size={13} />
         </Button>
-        <span style={{ color: 'var(--desk-muted)', flex: 1 }}>から分かれたあとの変更</span>
+        <span className="fill" style={{ color: 'var(--desk-muted)' }}>から分かれたあとの変更</span>
         <Check checked={working} onChange={(next) => { setWorking(next); keep('desk:compare:working', next); }}>まだコミットしていない変更も含める</Check>
       </div>
       {based.fork === null ? <Empty>{based.branch === null ? '比べる相手のブランチが見つかりません。上で選んでください。' : `${based.branch} と共通の祖先がありません。`}</Empty> : <RangeView root={root} top={state.top} from={based.fork} to={working ? null : 'HEAD'} version={version} />}

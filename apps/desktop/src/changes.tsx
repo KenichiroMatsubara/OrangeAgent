@@ -142,7 +142,7 @@ export const Changes = ({ root, status }: ChangesProps): ReactElement => {
       <div className="commit">
         <Area rows={3} value={message} placeholder={amend ? 'メッセージ（空なら直前のものをそのまま使います）' : 'コミットメッセージ'} onChange={(event) => setMessage(event.target.value)} onKeyDown={keys} />
         <div className="commit-actions">
-          <Check className="fill" checked={amend} onChange={setAmend}>直前を修正（amend）</Check>
+          <Check className="fill" checked={amend} onChange={setAmend}><span title="直前のコミットを作り直します（amend）">直前を修正</span></Check>
           <Button look="primary" disabled={!canCommit} hint="⌘Enter" onClick={() => void commit()}>
             {amend ? '修正してコミット' : staged.length === 0 && unstaged.length > 0 ? 'すべてコミット' : 'コミット'}
           </Button>

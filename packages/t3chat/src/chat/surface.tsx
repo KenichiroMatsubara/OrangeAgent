@@ -33,6 +33,7 @@ import { QueuedRunsControl, type EditQueuedRunRequest } from '~/components/chat/
 import { ThreadTimeline } from '~/components/chat/ThreadTimeline';
 import { presentThreadShellFromProjection } from '~/components/ChatView.logic';
 import { useComposerDraftStore } from '~/composerDraftStore';
+import { useRenderedAppearance } from '~/hooks/useTheme';
 import { derivePendingApprovals } from '~/session-logic';
 import { useQuietThreadProjection, useThreadLastVisitedAt, useThreadUpdatedAt } from '~/state/entities';
 import type { ComposerFileAttachment, ComposerImageAttachment } from '~/composerDraftStore';
@@ -95,6 +96,7 @@ function SubagentPanel({ threadId, title, status, fullScreen, onClose }: {
   const threadRef = useMemo(() => scopeThreadRef(ENVIRONMENT_ID, threadId), [threadId]);
   const threadKey = `${ENVIRONMENT_ID}:${threadId}`;
   const [listRef] = useState(() => createRef<LegendListRef | null>());
+  const appearance = useRenderedAppearance();
   const structure = useQuietThreadProjection(threadRef);
   const projection = structure?.projection ?? null;
   const latestRun = projection === null ? null : deriveThreadActivityRun(projection);
@@ -164,7 +166,7 @@ function SubagentPanel({ threadId, title, status, fullScreen, onClose }: {
           onImageExpand={setExpanded}
           activeThreadEnvironmentId={ENVIRONMENT_ID}
           markdownCwd={undefined}
-          resolvedTheme="light"
+          resolvedTheme={appearance}
           timestampFormat="24-hour"
           workspaceRoot={undefined}
           anchorMessageId={null}
@@ -227,6 +229,7 @@ function Conversation({ threadId, transport, onOpenThread, onTitle, onManageMode
   const threadRef = useMemo(() => scopeThreadRef(ENVIRONMENT_ID, threadId), [threadId]);
   const threadKey = `${ENVIRONMENT_ID}:${threadId}`;
   const [listRef] = useState(() => createRef<LegendListRef | null>());
+  const appearance = useRenderedAppearance();
   const composerRef = useRef<ChatComposerHandle | null>(null);
   const promptRef = useRef('');
   const imagesRef = useRef<ComposerImageAttachment[]>([]);
@@ -557,7 +560,7 @@ function Conversation({ threadId, transport, onOpenThread, onTitle, onManageMode
           }}
           activeThreadEnvironmentId={ENVIRONMENT_ID}
           markdownCwd={undefined}
-          resolvedTheme="light"
+          resolvedTheme={appearance}
           timestampFormat="24-hour"
           workspaceRoot={undefined}
           anchorMessageId={null}
@@ -614,6 +617,7 @@ function Conversation({ threadId, transport, onOpenThread, onTitle, onManageMode
                 <div className="relative z-10">
                   <ChatComposer
                     {...COMPOSER_FIXED}
+                    resolvedTheme={appearance}
                     composerDraftTarget={threadRef}
                     routeThreadRef={threadRef}
                     multipleModelSelections={multipleModels}

@@ -13,6 +13,7 @@ import { ComposerSurface } from '~/components/chat/ComposerSurface';
 import type { ExpandedImagePreview } from '~/components/chat/ExpandedImagePreview';
 import { ExpandedImageDialog } from '~/components/chat/ExpandedImageDialog';
 import { useComposerDraftStore } from '~/composerDraftStore';
+import { useRenderedAppearance } from '~/hooks/useTheme';
 import type { ComposerFileAttachment, ComposerImageAttachment } from '~/composerDraftStore';
 import type { TerminalContextDraft } from '~/lib/terminalContext';
 
@@ -38,6 +39,7 @@ function Starter({ source, busy, onManageModels, ref }: ChatStarterProps): React
   // The modes offered and the one a new conversation starts in, as the server says; the mode chosen here, once one is.
   const [offered, setOffered] = useState<ChatStartModes | null>(null);
   const [picked, setPicked] = useState<ChatMode | null>(null);
+  const appearance = useRenderedAppearance();
   useEffect(() => {
     let current = true;
     // Unread, no mode is offered and the conversation starts in the one the server gives it.
@@ -84,6 +86,7 @@ function Starter({ source, busy, onManageModels, ref }: ChatStarterProps): React
           <div className="relative z-10">
             <ChatComposer
               {...COMPOSER_FIXED}
+              resolvedTheme={appearance}
               composerDraftTarget={START_THREAD_REF}
               routeThreadRef={START_THREAD_REF}
               multipleModelSelections={multipleModels}

@@ -92,6 +92,17 @@ const MenuScreen = ({ first }: { readonly first: (open: (menu: PointMenu) => voi
 };
 
 describe('a menu at a point', () => {
+  it('leaves room for a mark only where a row can have one', async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<MenuScreen first={() => ({ x: 10, y: 10, entries: [{ label: 'コピー', onSelect: () => undefined }] })} />);
+    await user.click(screen.getByText('開く'));
+    expect((await screen.findByRole('menuitem', { name: 'コピー' })).hasAttribute('data-inset')).toBe(false);
+    unmount();
+    render(<MenuScreen first={() => ({ x: 10, y: 10, entries: [{ label: '名前順', checked: true, onSelect: () => undefined }, { label: 'コピー', onSelect: () => undefined }] })} />);
+    await user.click(screen.getByText('開く'));
+    expect((await screen.findByRole('menuitem', { name: 'コピー' })).hasAttribute('data-inset')).toBe(true);
+  });
+
   it('opens inside the frame, moves by the arrows, and does what the chosen row does', async () => {
     const user = userEvent.setup();
     const chosen = vi.fn();
