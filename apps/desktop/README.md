@@ -108,7 +108,7 @@ apps/desktop
 - **競合の3つの版は、git が持っているものから読みます。** もと・こちら側・相手側はステージの1・2・3番にあり、競合した場所はそれらをもう一度重ねて探します（`core/src/conflict.rs`、`src/clash.ts`）。保存するのは、読んだときからファイルが変わっていないときだけです。
 - **コミットの整理は、git の対話的なリベースです。** 画面で作った手順を、エディタの代わりに git へ渡します。直したメッセージのコミットは、始める前に作っておきます（`core/src/rework.rs`）。
 - **ディスクは見張りません。** ウィンドウが前にある間、数秒ごとに読み直します（`src/pulse.ts`）。エージェントが答え終えたときと、アプリ自身が何かを変えたときは、すぐ読み直します。
-- **エージェントは Claude Code のプロセスです。** `claude -p --output-format stream-json --input-format stream-json --permission-prompt-tool stdio` で起動し、1行ずつの JSON でやりとりします。許可が要る操作は行として届き、画面で答えると行として返ります（`src/agent.ts`）。あいだに Node のプロセスは立てません。 `--chrome` も付けるので、Chrome に Claude in Chrome の拡張機能が入っていれば、エージェントは利用者の Chrome を操作できます。
+- **エージェントは Claude Code のプロセスです。** `claude -p --output-format stream-json --input-format stream-json --permission-prompt-tool stdio` で起動し、1行ずつの JSON でやりとりします。許可が要る操作は行として届き、画面で答えると行として返ります（`src/agent.ts`）。あいだに Node のプロセスは立てません。利用者の Claude Code に Playwright MCP を `--extension` 付きで登録し、Chrome に Playwright Extension を入れてあれば、エージェントは利用者の Chrome を操作できます。
 - **会話は自分のフォルダに保存します。** macOS では `~/Library/Application Support/OrangeDesk`。エージェントのプロセスは、答え終えて10分たつと止め、次のメッセージで同じセッションの続きとして起こします。
 - **起動するプログラムには、ログインシェルの PATH を渡します。** Finder から開いたアプリには `/usr/bin:/bin:/usr/sbin:/sbin` しか渡らないので、ログインシェルに PATH を聞きます（`core/src/environment.rs`）。5秒待って答えがなければ、Homebrew と `~/.local/bin` を足して使います。文字コードの指定（`LANG` など）が何もないときは `LANG=en_US.UTF-8` を渡します。指定がないと、シェルが日本語を表示も入力もできないからです。
 - **Account へは、core が1本の WebSocket を張ります**（`core/src/remote.rs`）。画面はアプリ自身のほかにはつなげない決まりにしてあるので（CSP）、ソケットも、ログインコードの引き換えも、core が行います。届いた仕事をどうするか、いつつなぎ直すか、上限に届いたかは、画面の側が決めます（`src/remote.ts`、`src/budget.ts`、`src/link.ts`）。
