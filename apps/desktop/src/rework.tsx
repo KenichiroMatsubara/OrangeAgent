@@ -3,6 +3,7 @@
  * together with the one under it, one left out, a message rewritten. Newest at the top, as the
  * history beside it is. Nothing happens to the branch until the person says so.
  */
+import { Area, Badge, Button } from '@mail/t3chat/parts';
 import { ArrowDownIcon, ArrowUpIcon, CombineIcon, PencilIcon, Trash2Icon, Undo2Icon, XIcon } from 'lucide-react';
 import { type ReactElement, useEffect, useState } from 'react';
 
@@ -39,8 +40,8 @@ const StepRow = ({ steps, index, onChange }: RowProps): ReactElement | null => {
       <div className="step-head">
         <span className="hash">{step.hash.slice(0, 8)}</span>
         <span className="step-subject" title={message}>{subject(message)}</span>
-        {step.how === 'fold' ? <span className="tag" data-tone="info">下のコミットにまとめる</span> : step.how === 'drop' ? <span className="tag" data-tone="remove">捨てる</span> : message !== step.message ? <span className="tag" data-tone="accent">メッセージを変更</span> : null}
-        {step.sent ? <span className="tag" title="リモートのブランチに、もうあるコミットです">push 済み</span> : null}
+        {step.how === 'fold' ? <Badge tone="info">下のコミットにまとめる</Badge> : step.how === 'drop' ? <Badge tone="remove">捨てる</Badge> : message !== step.message ? <Badge tone="accent">メッセージを変更</Badge> : null}
+        {step.sent ? <Badge title="リモートのブランチに、もうあるコミットです">push 済み</Badge> : null}
         <span className="history-time">{ago(step.time)}</span>
         <IconButton label="上へ（新しいほうへ）" disabled={index === steps.length - 1} onClick={() => onChange(shift(steps, index, 1))}><ArrowUpIcon size={13} /></IconButton>
         <IconButton label="下へ（古いほうへ）" disabled={index === 0} onClick={() => onChange(shift(steps, index, -1))}><ArrowDownIcon size={13} /></IconButton>
@@ -48,7 +49,7 @@ const StepRow = ({ steps, index, onChange }: RowProps): ReactElement | null => {
         <IconButton label={step.how === 'fold' ? 'まとめるのをやめる' : '下のコミットにまとめる'} active={step.how === 'fold'} disabled={step.how !== 'fold' && headOf(steps, index) < 0} onClick={() => turn('fold')}><CombineIcon size={13} /></IconButton>
         <IconButton label={step.how === 'drop' ? '捨てるのをやめる' : 'このコミットを捨てる'} danger={step.how !== 'drop'} onClick={() => turn('drop')}>{step.how === 'drop' ? <Undo2Icon size={13} /> : <Trash2Icon size={13} />}</IconButton>
       </div>
-      {kept && writing ? <textarea className="input" aria-label="コミットメッセージ" spellCheck={false} rows={Math.min(14, Math.max(3, message.split('\n').length + 1))} value={message} onChange={(event) => onChange(rename(steps, index, event.target.value))} /> : null}
+      {kept && writing ? <Area mono aria-label="コミットメッセージ" rows={Math.min(14, Math.max(3, message.split('\n').length + 1))} value={message} onChange={(event) => onChange(rename(steps, index, event.target.value))} /> : null}
     </div>
   );
 };
@@ -121,8 +122,8 @@ export const Rework = ({ root, state, from, onClose }: ReworkProps): ReactElemen
           <span>{state.branch ?? 'いまのブランチ'} のコミットを整理</span>
           <span className="count">{plan === null ? '' : `${commits.length} 個`}</span>
           <span style={{ flex: 1 }} />
-          <button type="button" className="button" data-size="small" disabled={plan === null || !changed(steps, commits)} onClick={() => setSteps(stepsOf(commits))}>元に戻す</button>
-          <button type="button" className="button" data-size="small" data-kind="primary" disabled={!ready || busy} onClick={() => void run()}>作り直す…</button>
+          <Button size="small" disabled={plan === null || !changed(steps, commits)} onClick={() => setSteps(stepsOf(commits))}>元に戻す</Button>
+          <Button look="primary" size="small" disabled={!ready || busy} onClick={() => void run()}>作り直す…</Button>
           <IconButton label="整理をやめる" onClick={onClose}><XIcon size={14} /></IconButton>
         </div>
       </div>

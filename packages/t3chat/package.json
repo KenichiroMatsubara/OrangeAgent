@@ -14,6 +14,10 @@
       "types": "./src/chat/starter.types.ts",
       "default": "./src/chat/starter.tsx"
     },
+    "./parts": {
+      "types": "./src/chat/parts.types.ts",
+      "default": "./src/chat/parts.tsx"
+    },
     "./fake": {
       "types": "./src/chat/fake.types.ts",
       "default": "./src/chat/fake.ts"

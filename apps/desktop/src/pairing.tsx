@@ -4,6 +4,7 @@
  * a month, and how the agent asks before it acts on a task nobody here typed. Each of these is
  * set here and nowhere else.
  */
+import { Badge, Button, Field, Pick } from '@mail/t3chat/parts';
 import type { ChatMode } from '@mail/t3chat/wire';
 import { type FormEvent, type ReactElement, useState } from 'react';
 
@@ -41,15 +42,15 @@ const SignIn = ({ state }: { readonly state: Remote }): ReactElement => {
       <p className="remote-note">OrangeAgent のアカウントにつなぐと、そのアカウントのチャットや CLI から、この Mac のエージェントに仕事を頼めます。OrangeAgent の「接続」画面で「ログインコードを表示」を押し、そこに出る MCP Server の URL とコードを入れます。</p>
       <label className="remote-field">
         <span>MCP Server の URL</span>
-        <input className="input" value={serverUrl} placeholder="https://…/api/public/organizations/…/mcp" spellCheck={false} onChange={(event) => setServerUrl(event.target.value)} />
+        <Field value={serverUrl} placeholder="https://…/api/public/organizations/…/mcp" onChange={(event) => setServerUrl(event.target.value)} />
       </label>
       <label className="remote-field">
         <span>ログインコード</span>
-        <input className="input" value={code} placeholder="ABCD-EFGH" spellCheck={false} autoCapitalize="characters" onChange={(event) => setCode(event.target.value)} />
+        <Field value={code} placeholder="ABCD-EFGH" autoCapitalize="characters" onChange={(event) => setCode(event.target.value)} />
       </label>
       {error ? <p className="remote-trouble" role="alert">{error}</p> : null}
       {state.trouble ? <p className="remote-trouble" role="alert">{state.trouble}</p> : null}
-      <button type="submit" className="button" data-kind="primary" disabled={busy || !serverUrl.trim() || !code.trim()}>{busy ? 'つないでいます…' : 'つなぐ'}</button>
+      <Button type="submit" look="primary" disabled={busy || !serverUrl.trim() || !code.trim()}>{busy ? 'つないでいます…' : 'つなぐ'}</Button>
     </form>
   );
 };
@@ -73,7 +74,7 @@ const Limit = ({ state }: { readonly state: Remote }): ReactElement => {
       {limitUsd === null ? null : <div className="remote-meter" aria-hidden="true"><span style={{ width: `${Math.min(100, limitUsd === 0 ? 100 : (spentUsd / limitUsd) * 100)}%` }} data-reached={reached || undefined} /></div>}
       <label className="remote-field">
         <span>1か月の上限（ドル、API 換算）</span>
-        <input className="input" value={typed} inputMode="decimal" placeholder="空欄で上限なし" aria-invalid={read === null} onChange={(event) => setTyped(event.target.value)} onBlur={keep} onKeyDown={(event) => { if (event.key === 'Enter') keep(); }} />
+        <Field value={typed} inputMode="decimal" placeholder="空欄で上限なし" aria-invalid={read === null} onChange={(event) => setTyped(event.target.value)} onBlur={keep} onKeyDown={(event) => { if (event.key === 'Enter') keep(); }} />
       </label>
       <p className="remote-note">
         {read === null ? '数字で入れてください。空欄にすると上限なしです。' : 'アカウントから頼まれた仕事にかかった額を、API で使ったとしたらいくらかで数えます。サブスクリプションで動かしていて請求がなくても同じです。月は日本時間で数え、上限に達すると、次の月まで新しい仕事を断ります。始めた仕事は最後まで行います。この Mac で自分が打った会話は数えません。'}
@@ -90,7 +91,7 @@ const Connected = ({ state }: { readonly state: Remote }): ReactElement => {
         <div className="remote-status">
           <span className="dot" data-state={state.link === 'connected' ? 'running' : state.link === 'refused' ? 'failed' : undefined} />
           <strong>{LINKS[state.link]}</strong>
-          {state.working > 0 ? <span className="tag">{`作業中 ${state.working} 件`}</span> : null}
+          {state.working > 0 ? <Badge>{`作業中 ${state.working} 件`}</Badge> : null}
         </div>
         <p className="remote-address" title={state.serverUrl ?? ''}>{state.serverUrl}</p>
         {state.trouble ? <p className="remote-trouble" role="alert">{state.trouble}</p> : null}
@@ -100,18 +101,16 @@ const Connected = ({ state }: { readonly state: Remote }): ReactElement => {
       <div className="remote-block">
         <label className="remote-field">
           <span>頼まれた仕事の確認のしかた</span>
-          <select className="input" value={state.mode} onChange={(event) => void setMode(event.target.value as ChatMode).catch(fail)}>
-            {MODES.map((mode) => <option key={mode} value={mode}>{words.modes?.[mode]?.label ?? mode}</option>)}
-          </select>
+          <Pick value={state.mode} options={MODES.map((mode) => ({ value: mode, label: words.modes?.[mode]?.label ?? mode }))} onChange={(next) => { const mode = MODES.find((one) => one === next); if (mode !== undefined) void setMode(mode).catch(fail); }} />
         </label>
         <p className="remote-note">{words.modes?.[state.mode]?.description ?? ''}頼んだ人はこの Mac の前にいないので、確認が出ると、ここでだれかが答えるまで仕事は止まります。</p>
         <label className="remote-field">
           <span>この Mac の呼び名</span>
-          <input className="input" value={name} onChange={(event) => setTypedName(event.target.value)} onBlur={() => { if (name !== state.name) setName(name).catch(fail); }} />
+          <Field value={name} onChange={(event) => setTypedName(event.target.value)} onBlur={() => { if (name !== state.name) setName(name).catch(fail); }} />
         </label>
       </div>
       <div className="remote-block">
-        <button type="button" className="button" data-danger onClick={() => void signOut().catch(fail)}>接続をやめる</button>
+        <Button look="danger-outline" onClick={() => void signOut().catch(fail)}>接続をやめる</Button>
         <p className="remote-note">この Mac から鍵を消します。今月使った額の記録は残ります。</p>
       </div>
     </>

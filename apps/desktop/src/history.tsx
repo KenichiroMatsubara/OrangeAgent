@@ -4,6 +4,7 @@
  * choosing one goes to its newest commit in the graph. A commit and a branch each have a menu of
  * what can be done to the branch checked out from there (merge, rebase, cherry-pick, revert, reset).
  */
+import { Badge, Button, Check, Field } from '@mail/t3chat/parts';
 import { GitBranchIcon, Undo2Icon, XIcon } from 'lucide-react';
 import { type ReactElement, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
@@ -58,11 +59,11 @@ const Lanes = ({ row, width }: { readonly row: Row; readonly width: number }): R
 
 /** A branch or tag at a commit, as git names it, made short: `HEAD -> main` is the branch checked out. A branch's goes to the commit when pressed, as the branch does in the list. */
 const Ref = ({ name, onPick }: { readonly name: string; readonly onPick: () => void }): ReactElement => {
-  if (name.startsWith('tag: ')) return <span className="tag" data-tone="add">{name.slice(5)}</span>;
-  if (name === 'HEAD') return <span className="tag" data-tone="accent">HEAD</span>;
+  if (name.startsWith('tag: ')) return <Badge tone="add">{name.slice(5)}</Badge>;
+  if (name === 'HEAD') return <Badge tone="accent">HEAD</Badge>;
   const head = name.startsWith('HEAD -> ');
   const branch = head ? name.slice(8) : name;
-  return <button type="button" className="tag" data-tone={head ? 'accent' : name.includes('/') ? undefined : 'info'} title={`${branch} の先頭を表示`} onClick={(event) => { event.stopPropagation(); onPick(); }}>{branch}</button>;
+  return <Badge tone={head ? 'accent' : name.includes('/') ? 'plain' : 'info'} title={`${branch} の先頭を表示`} onPress={onPick}>{branch}</Badge>;
 };
 
 interface Loaded {
@@ -102,8 +103,8 @@ const Detail = ({ root, state, commit, aside }: { readonly root: string; readonl
         <div className="commit-meta">
           <span>{commit.author}</span>
           <span>{new Date(commit.time * 1000).toLocaleString('ja-JP')}</span>
-          <button type="button" className="hash" title="クリックでコピー" onClick={() => void navigator.clipboard.writeText(commit.hash)}>{commit.hash.slice(0, 10)}</button>
-          {aside ? <span className="tag">退避した変更（git が追跡していないファイルは出ません）</span> : commit.parents.length > 1 ? <span className="tag">マージ（1つ目の親との差分）</span> : null}
+          <Button look="quiet" size="small" className="hash" hint="クリックでコピー" onClick={() => void navigator.clipboard.writeText(commit.hash)}>{commit.hash.slice(0, 10)}</Button>
+          {aside ? <Badge>退避した変更（git が追跡していないファイルは出ません）</Badge> : commit.parents.length > 1 ? <Badge>マージ（1つ目の親との差分）</Badge> : null}
         </div>
       </div>
       <RangeView root={root} top={state.top} from={commit.parents[0] ?? EMPTY_TREE} to={commit.hash} version={commit.hash} onMenu={menu} />
@@ -361,27 +362,16 @@ export const History = ({ root, active }: { readonly root: string; readonly acti
       <div className="history-list" style={rework ?? versus ?? commit ? (narrow ? { height: listHeight, flex: 'none' } : { width: listWidth, flex: 'none' }) : { flex: 1 }}>
         <div className="history-tools">
           <IconButton label="ブランチの一覧" active={listed} onClick={() => { keep(LISTED_KEY, !listed); setListed(!listed); }}><GitBranchIcon size={14} /></IconButton>
-          <label className="check"><input type="checkbox" checked={all} onChange={(event) => { setAll(event.target.checked); void load(0, null, event.target.checked); }} />すべてのブランチ</label>
-          <input
-            className="input history-search"
-            value={query}
-            placeholder="メッセージ・作者で絞り込む"
-            aria-label="コミットを絞り込む"
-            spellCheck={false}
-            onChange={(event) => setQuery(event.target.value)}
-            onKeyDown={(event) => {
+          <Check checked={all} onChange={(next) => { setAll(next); void load(0, null, next); }}>すべてのブランチ</Check>
+          <Field className="history-search" value={query} placeholder="メッセージ・作者で絞り込む" aria-label="コミットを絞り込む" onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => {
               // A hash is gone to rather than looked for in the messages.
               if (event.key === 'Enter' && !event.nativeEvent.isComposing && HASH.test(query.trim())) void reach(query.trim());
               if (event.key === 'Escape') setQuery('');
-            }}
-          />
+            }} />
           {only !== null ? (
-            <span className="tag" data-tone="info" title={`${only} を変えたコミットだけを出しています`}>
-              {basename(only)}
-              <button type="button" className="tag-close" aria-label="ファイルでの絞り込みをやめる" onClick={() => setOnly(null)}><XIcon size={11} /></button>
-            </span>
+            <Button size="small" hint={`${only} を変えたコミットだけを出しています。押すと、やめます`} aria-label={`${basename(only)} での絞り込みをやめる`} onClick={() => setOnly(null)}>{basename(only)}<XIcon /></Button>
           ) : null}
-          {canUndo && undo ? <button type="button" className="chip" title={`${undo.branch} を ${undo.before.slice(0, 10)} に戻します`} onClick={() => void undoLast()}><Undo2Icon size={13} /><span>{undo.name}を取り消す</span></button> : null}
+          {canUndo && undo ? <Button look="quiet" className="chip" hint={`${undo.branch} を ${undo.before.slice(0, 10)} に戻します`} onClick={() => void undoLast()}><Undo2Icon size={13} /><span>{undo.name}を取り消す</span></Button> : null}
           <span className="count">{loaded ? `${loaded.commits.length}${loaded.more ? '+' : ''} 件` : ''}</span>
         </div>
         <div ref={rows} className="panel-body" role="listbox" aria-label="コミット" onScroll={(event) => {
@@ -414,7 +404,7 @@ export const History = ({ root, active }: { readonly root: string; readonly acti
                 }}
               >
                 {row && !filtering ? <Lanes row={row} width={width} /> : null}
-                {marked?.hash === entry.hash ? <span className="tag" data-tone="add">比べる印</span> : null}
+                {marked?.hash === entry.hash ? <Badge tone="add">比べる印</Badge> : null}
                 {entry.refs.map((name) => <Ref key={name} name={name} onPick={() => show(entry.hash)} />)}
                 <span className="row-name row-fill">{entry.subject}</span>
                 <span className="history-author">{entry.author}</span>

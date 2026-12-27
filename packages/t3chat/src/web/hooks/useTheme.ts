@@ -40,8 +40,12 @@ type DesktopThemeBridge = Pick<DesktopBridge, "setTheme">;
 
 const STORAGE_KEY = "t3code:theme";
 const MEDIA_QUERY = "(prefers-color-scheme: dark)";
-/** OrangeAgent has one appearance, light, so the chat follows neither the system nor a stored theme. */
-const ORANGEAGENT_FIXED_LIGHT = true;
+/**
+ * OrangeAgent: the page the chat lives in decides how it looks, by the `dark` class on <html> that the
+ * styles read as well. OrangeAgent itself is always light and sets none; OrangeDesk sets it with the
+ * system. The chat follows neither the system by itself nor a stored theme.
+ */
+const ORANGEAGENT_PAGE_DECIDES = true;
 
 const DEFAULT_THEME_SNAPSHOT: ThemeSnapshot = {
   theme: "system",
@@ -50,6 +54,11 @@ const DEFAULT_THEME_SNAPSHOT: ThemeSnapshot = {
   followSystem: true,
   appearanceMode: "system",
   themeHalves: null,
+};
+const DARK_PAGE_SNAPSHOT: ThemeSnapshot = {
+  ...DEFAULT_THEME_SNAPSHOT,
+  resolvedTheme: "dark",
+  systemDark: true,
 };
 
 export function readThemeHalves(): ThemeHalves | null {
@@ -281,7 +290,7 @@ function resolveBrowserChromeSurface(): HTMLElement {
 
 export function syncBrowserChromeTheme() {
   // OrangeAgent: the chat lives inside OrangeAgent's page and never paints its <html> or <body>.
-  if (ORANGEAGENT_FIXED_LIGHT) return;
+  if (ORANGEAGENT_PAGE_DECIDES) return;
   if (typeof document === "undefined" || typeof getComputedStyle === "undefined") return;
   const rootStyles = getComputedStyle(document.documentElement);
   const themeChromeColor = document.documentElement.dataset.themeId
@@ -309,9 +318,8 @@ export function syncBrowserChromeTheme() {
 }
 
 function applyTheme(theme: Theme, { suppressTransitions = false, preservePreview = true } = {}) {
-  // OrangeAgent: the chat is always light and writes no theme to the document; .t3chat holds its
-  // colours (chat.css).
-  if (ORANGEAGENT_FIXED_LIGHT) return;
+  // OrangeAgent: the chat writes no theme to the document; .t3chat holds its colours (chat.css).
+  if (ORANGEAGENT_PAGE_DECIDES) return;
   if (typeof document === "undefined" || typeof window === "undefined") return;
   if (preservePreview && document.documentElement.dataset?.themeId === THEME_PREVIEW_ID) {
     return;
@@ -404,7 +412,12 @@ if (typeof document !== "undefined" && typeof window !== "undefined") {
 }
 
 function getSnapshot(): ThemeSnapshot {
-  if (ORANGEAGENT_FIXED_LIGHT || typeof window === "undefined") return DEFAULT_THEME_SNAPSHOT;
+  if (typeof window === "undefined") return DEFAULT_THEME_SNAPSHOT;
+  if (ORANGEAGENT_PAGE_DECIDES) {
+    return document.documentElement.classList.contains("dark")
+      ? DARK_PAGE_SNAPSHOT
+      : DEFAULT_THEME_SNAPSHOT;
+  }
   // Cache localStorage reads until signalled; useTheme calls this every render.
   if (!snapshotStale && lastSnapshot) return lastSnapshot;
   snapshotStale = false;
@@ -479,7 +492,10 @@ function subscribe(listener: () => void): () => void {
     const mq = typeof window.matchMedia === "function" ? window.matchMedia(MEDIA_QUERY) : null;
     mq?.addEventListener("change", handleSystemAppearanceChange);
     window.addEventListener("storage", handleStorageChange);
+    const page = new MutationObserver(() => emitChange());
+    page.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
     removeWindowListeners = () => {
+      page.disconnect();
       mq?.removeEventListener("change", handleSystemAppearanceChange);
       window.removeEventListener("storage", handleStorageChange);
     };

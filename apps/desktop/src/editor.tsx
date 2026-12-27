@@ -8,6 +8,7 @@
  * the branch comparison uses, the repository's main branch unless another is chosen there).
  * Both are of the file as saved: an edit moves them with their lines, and saving reads them again.
  */
+import { Button } from '@mail/t3chat/parts';
 import { indentWithTab } from '@codemirror/commands';
 import { HighlightStyle, LanguageDescription, syntaxHighlighting } from '@codemirror/language';
 import { languages } from '@codemirror/language-data';
@@ -40,36 +41,36 @@ interface Contents {
 
 /** The editor's look, in the app's own colours. */
 const look: Extension = EditorView.theme({
-  '&': { height: '100%', fontSize: '12.5px', backgroundColor: 'var(--panel)', color: 'var(--text)' },
-  '.cm-scroller': { fontFamily: 'var(--mono)', lineHeight: '1.5' },
-  '.cm-content': { caretColor: 'var(--accent)' },
+  '&': { height: '100%', fontSize: '12.5px', backgroundColor: 'var(--desk-panel)', color: 'var(--desk-text)' },
+  '.cm-scroller': { fontFamily: 'var(--desk-mono)', lineHeight: '1.5' },
+  '.cm-content': { caretColor: 'var(--desk-accent)' },
   '&.cm-focused': { outline: 'none' },
-  '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--accent)' },
-  '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection': { backgroundColor: 'var(--selection)' },
-  '.cm-gutters': { backgroundColor: 'var(--panel)', color: 'var(--faint)', border: 'none' },
-  '.cm-activeLine': { backgroundColor: 'color-mix(in srgb, var(--hover) 55%, transparent)' },
-  '.cm-activeLineGutter': { backgroundColor: 'transparent', color: 'var(--text)' },
-  '.cm-foldPlaceholder': { backgroundColor: 'var(--raised)', border: 'none', color: 'var(--muted)' },
-  '.cm-searchMatch': { backgroundColor: 'color-mix(in srgb, var(--change) 35%, transparent)', outline: 'none' },
-  '.cm-searchMatch.cm-searchMatch-selected': { backgroundColor: 'color-mix(in srgb, var(--accent) 60%, transparent)' },
-  '.cm-selectionMatch': { backgroundColor: 'color-mix(in srgb, var(--info) 22%, transparent)' },
-  '.cm-matchingBracket, &.cm-focused .cm-matchingBracket': { backgroundColor: 'color-mix(in srgb, var(--info) 30%, transparent)', outline: 'none' },
-  '.cm-panels': { backgroundColor: 'var(--raised)', color: 'var(--text)', borderColor: 'var(--border)' },
-  '.cm-panels.cm-panels-top': { borderBottom: '1px solid var(--border)' },
-  '.cm-search': { fontFamily: 'var(--sans)', fontSize: '12px', padding: '6px 8px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px' },
-  '.cm-textfield': { backgroundColor: 'var(--bg)', border: '1px solid var(--border)', borderRadius: '5px', color: 'var(--text)', padding: '2px 6px', fontSize: '12px' },
-  '.cm-button': { backgroundImage: 'none', backgroundColor: 'var(--panel)', border: '1px solid var(--border)', borderRadius: '5px', color: 'var(--text)', fontSize: '12px' },
-  '.cm-search label': { display: 'inline-flex', alignItems: 'center', gap: '3px', color: 'var(--muted)' },
-  '.cm-tooltip': { backgroundColor: 'var(--raised)', border: '1px solid var(--border)', borderRadius: '6px', color: 'var(--text)' },
-  '.cm-tooltip-autocomplete ul li[aria-selected]': { backgroundColor: 'var(--accent)', color: 'var(--accent-text)' },
+  '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--desk-accent)' },
+  '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection': { backgroundColor: 'var(--desk-selection)' },
+  '.cm-gutters': { backgroundColor: 'var(--desk-panel)', color: 'var(--desk-faint)', border: 'none' },
+  '.cm-activeLine': { backgroundColor: 'color-mix(in srgb, var(--desk-hover) 55%, transparent)' },
+  '.cm-activeLineGutter': { backgroundColor: 'transparent', color: 'var(--desk-text)' },
+  '.cm-foldPlaceholder': { backgroundColor: 'var(--desk-raised)', border: 'none', color: 'var(--desk-muted)' },
+  '.cm-searchMatch': { backgroundColor: 'color-mix(in srgb, var(--desk-change) 35%, transparent)', outline: 'none' },
+  '.cm-searchMatch.cm-searchMatch-selected': { backgroundColor: 'color-mix(in srgb, var(--desk-accent) 60%, transparent)' },
+  '.cm-selectionMatch': { backgroundColor: 'color-mix(in srgb, var(--desk-info) 22%, transparent)' },
+  '.cm-matchingBracket, &.cm-focused .cm-matchingBracket': { backgroundColor: 'color-mix(in srgb, var(--desk-info) 30%, transparent)', outline: 'none' },
+  '.cm-panels': { backgroundColor: 'var(--desk-raised)', color: 'var(--desk-text)', borderColor: 'var(--desk-border)' },
+  '.cm-panels.cm-panels-top': { borderBottom: '1px solid var(--desk-border)' },
+  '.cm-search': { fontFamily: 'var(--desk-sans)', fontSize: '12px', padding: '6px 8px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px' },
+  '.cm-textfield': { backgroundColor: 'var(--desk-bg)', border: '1px solid var(--desk-border)', borderRadius: '5px', color: 'var(--desk-text)', padding: '2px 6px', fontSize: '12px' },
+  '.cm-button': { backgroundImage: 'none', backgroundColor: 'var(--desk-panel)', border: '1px solid var(--desk-border)', borderRadius: '5px', color: 'var(--desk-text)', fontSize: '12px' },
+  '.cm-search label': { display: 'inline-flex', alignItems: 'center', gap: '3px', color: 'var(--desk-muted)' },
+  '.cm-tooltip': { backgroundColor: 'var(--desk-raised)', border: '1px solid var(--desk-border)', borderRadius: '6px', color: 'var(--desk-text)' },
+  '.cm-tooltip-autocomplete ul li[aria-selected]': { backgroundColor: 'var(--desk-accent)', color: 'var(--desk-accent-text)' },
   '.cm-marks .cm-gutterElement': { padding: '0' },
   '.cm-mark': { width: '8px', height: '100%', boxSizing: 'border-box', borderLeft: '3px solid transparent' },
-  '.cm-mark[data-kind="add"]': { borderLeftColor: 'var(--add)' },
-  '.cm-mark[data-kind="change"]': { borderLeftColor: 'var(--change)' },
-  '.cm-mark[data-kind="gone"]': { borderLeft: 'none', borderTop: '2px solid var(--remove)' },
+  '.cm-mark[data-kind="add"]': { borderLeftColor: 'var(--desk-add)' },
+  '.cm-mark[data-kind="change"]': { borderLeftColor: 'var(--desk-change)' },
+  '.cm-mark[data-kind="gone"]': { borderLeft: 'none', borderTop: '2px solid var(--desk-remove)' },
   '.cm-blame .cm-gutterElement': { padding: '0' },
-  '.cm-who': { width: '132px', height: '100%', boxSizing: 'border-box', padding: '0 8px', fontFamily: 'var(--sans)', fontSize: '11px', color: 'var(--faint)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', cursor: 'pointer' },
-  '.cm-who:hover': { color: 'var(--text)' },
+  '.cm-who': { width: '132px', height: '100%', boxSizing: 'border-box', padding: '0 8px', fontFamily: 'var(--desk-sans)', fontSize: '11px', color: 'var(--desk-faint)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', cursor: 'pointer' },
+  '.cm-who:hover': { color: 'var(--desk-text)' },
 });
 
 /** The mark beside a line the branch changed; what was there before is what a pointer resting on it is told. */
@@ -175,19 +176,19 @@ const blameMarkers = (doc: Text, blamed: Blamed): Markers =>
 
 const colors: Extension = syntaxHighlighting(
   HighlightStyle.define([
-    { tag: [tags.comment, tags.meta], color: 'var(--faint)', fontStyle: 'italic' },
-    { tag: [tags.keyword, tags.modifier, tags.operatorKeyword, tags.controlKeyword, tags.definitionKeyword, tags.moduleKeyword], color: 'var(--syn-keyword)' },
-    { tag: [tags.string, tags.special(tags.string), tags.regexp], color: 'var(--syn-string)' },
-    { tag: [tags.number, tags.bool, tags.null, tags.atom], color: 'var(--syn-number)' },
-    { tag: [tags.function(tags.variableName), tags.function(tags.propertyName)], color: 'var(--syn-function)' },
-    { tag: [tags.typeName, tags.className, tags.namespace], color: 'var(--syn-type)' },
-    { tag: [tags.propertyName, tags.attributeName], color: 'var(--syn-property)' },
-    { tag: [tags.tagName], color: 'var(--syn-tag)' },
-    { tag: [tags.heading], fontWeight: '700', color: 'var(--text)' },
-    { tag: [tags.link, tags.url], color: 'var(--info)', textDecoration: 'underline' },
+    { tag: [tags.comment, tags.meta], color: 'var(--desk-faint)', fontStyle: 'italic' },
+    { tag: [tags.keyword, tags.modifier, tags.operatorKeyword, tags.controlKeyword, tags.definitionKeyword, tags.moduleKeyword], color: 'var(--desk-syn-keyword)' },
+    { tag: [tags.string, tags.special(tags.string), tags.regexp], color: 'var(--desk-syn-string)' },
+    { tag: [tags.number, tags.bool, tags.null, tags.atom], color: 'var(--desk-syn-number)' },
+    { tag: [tags.function(tags.variableName), tags.function(tags.propertyName)], color: 'var(--desk-syn-function)' },
+    { tag: [tags.typeName, tags.className, tags.namespace], color: 'var(--desk-syn-type)' },
+    { tag: [tags.propertyName, tags.attributeName], color: 'var(--desk-syn-property)' },
+    { tag: [tags.tagName], color: 'var(--desk-syn-tag)' },
+    { tag: [tags.heading], fontWeight: '700', color: 'var(--desk-text)' },
+    { tag: [tags.link, tags.url], color: 'var(--desk-info)', textDecoration: 'underline' },
     { tag: [tags.emphasis], fontStyle: 'italic' },
     { tag: [tags.strong], fontWeight: '700' },
-    { tag: [tags.invalid], color: 'var(--remove)' },
+    { tag: [tags.invalid], color: 'var(--desk-remove)' },
   ]),
 );
 
@@ -392,22 +393,22 @@ export const Editor = ({ id, path, active }: EditorProps): ReactElement => {
       {inside !== null ? (
         <div className="editor-bar">
           <span className="file-head-path" title={path}><bdi>{inside}</bdi></span>
-          <button type="button" className="chip" aria-pressed={marksOn} title={`${based?.branch ?? '比べる相手のブランチ'} から分かれたあとに変わった行に、印を付けます。印にポインタを置くと、前の内容が出ます。比べる相手は「ブランチ差分」で選びます`} onClick={() => { keep('desk:editor:marks', !marksOn); setMarksOn(!marksOn); }}>
+          <Button look="quiet" size="small" className="chip" pressed={marksOn} hint={`${based?.branch ?? '比べる相手のブランチ'} から分かれたあとに変わった行に、印を付けます。印にポインタを置くと、前の内容が出ます。比べる相手は「ブランチ差分」で選びます`} onClick={() => { keep('desk:editor:marks', !marksOn); setMarksOn(!marksOn); }}>
             <GitCompareIcon size={13} />
             <span>{based?.branch ? `${based.branch} との差分` : 'ブランチ差分'}</span>
-          </button>
-          <button type="button" className="chip" aria-pressed={blameOn} title="行ごとに、その行を最後に変えたコミットの作者と時期を出します" onClick={() => { keep('desk:editor:blame', !blameOn); setBlameOn(!blameOn); }}>
+          </Button>
+          <Button look="quiet" size="small" className="chip" pressed={blameOn} hint="行ごとに、その行を最後に変えたコミットの作者と時期を出します" onClick={() => { keep('desk:editor:blame', !blameOn); setBlameOn(!blameOn); }}>
             <UserIcon size={13} />
             <span>行の作者</span>
-          </button>
+          </Button>
           <IconButton label="このファイルの履歴" onClick={() => showFileHistory(inside)}><HistoryIcon size={14} /></IconButton>
         </div>
       ) : null}
       {moved ? (
         <div className="banner">
           <span>このファイルはディスク上で変更されています。保存していない変更があります。</span>
-          <button type="button" className="button" data-size="small" onClick={() => void reload().catch(fail)}>ディスクの内容を読み込む</button>
-          <button type="button" className="button" data-size="small" onClick={() => setMoved(false)}>このまま編集する</button>
+          <Button size="small" onClick={() => void reload().catch(fail)}>ディスクの内容を読み込む</Button>
+          <Button size="small" onClick={() => setMoved(false)}>このまま編集する</Button>
         </div>
       ) : null}
       {/* The chat takes ⌘S for itself wherever it is pressed; the mark tells it the key is the editor's here. */}

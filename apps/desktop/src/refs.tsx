@@ -4,6 +4,7 @@
  * holds the rest. Shown in the Git panel and beside the history, which share what is closed and
  * how it is ordered.
  */
+import { Button, Field } from '@mail/t3chat/parts';
 import { ArrowDownAZIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, ClockIcon, FolderGit2Icon, FolderIcon, GitBranchIcon, GitBranchPlusIcon, SparklesIcon, Trash2Icon, Undo2Icon, XIcon } from 'lucide-react';
 import { type MouseEvent, type ReactElement, type ReactNode, useMemo, useRef, useState } from 'react';
 
@@ -141,7 +142,7 @@ export const RefList = ({ root, state, refs, shown = null, onPick, onStash, chil
         onKeyDown={(event) => { if (event.key === 'Enter') void switchBranch(root, branch); }}
         onContextMenu={(event) => menu(branch, event)}
       >
-        <span className="menu-check">{branch.current ? <CheckIcon size={13} className="branch-here" /> : branch.worktree === null ? <GitBranchIcon size={12} /> : <FolderGit2Icon size={12} />}</span>
+        <span className="row-icon">{branch.current ? <CheckIcon size={13} className="branch-here" /> : branch.worktree === null ? <GitBranchIcon size={12} /> : <FolderGit2Icon size={12} />}</span>
         <span className="row-name row-fill">{row.name}</span>
         <span className="count">{follows(branch)}</span>
       </div>
@@ -151,7 +152,7 @@ export const RefList = ({ root, state, refs, shown = null, onPick, onStash, chil
   return (
     <div className="refs">
       <div className="refs-tools">
-        <input className="input" value={query} placeholder="ブランチを絞り込む" aria-label="ブランチを絞り込む" spellCheck={false} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape') setQuery(''); }} />
+        <Field value={query} placeholder="ブランチを絞り込む" aria-label="ブランチを絞り込む" onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape') setQuery(''); }} />
         <IconButton label="新しいブランチ" onClick={() => void makeBranch(root, null, `いまの ${state.branch ?? 'HEAD'}`)}><GitBranchPlusIcon size={14} /></IconButton>
         <IconButton label={sorted === 'name' ? '名前順（押すと新しい順）' : '新しい順（押すと名前順）'} onClick={() => { const next = sorted === 'name' ? 'recent' : 'name'; keep(ORDER_KEY, next); order.set(next); }}>{sorted === 'name' ? <ArrowDownAZIcon size={14} /> : <ClockIcon size={14} />}</IconButton>
         <IconButton label="終わったブランチを片付ける（main などに入ったもの、リモートで消えたもの）" onClick={tidy}><SparklesIcon size={14} /></IconButton>
@@ -188,7 +189,7 @@ export const RefList = ({ root, state, refs, shown = null, onPick, onStash, chil
       {picked.length > 1 ? (
         <div className="refs-chosen">
           <span>{picked.length} 本を選択中</span>
-          <button type="button" className="button" data-size="small" onClick={() => void removeBranches(root, picked)}><Trash2Icon size={12} /> 削除…</button>
+          <Button size="small" onClick={() => void removeBranches(root, picked)}><Trash2Icon size={12} /> 削除…</Button>
           <IconButton label="選択をやめる" onClick={() => setChosen(new Set())}><XIcon size={13} /></IconButton>
         </div>
       ) : null}

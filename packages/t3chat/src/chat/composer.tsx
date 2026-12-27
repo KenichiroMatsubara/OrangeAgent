@@ -82,7 +82,6 @@ export const COMPOSER_FIXED = {
   activeProjectDefaultModelSelection: NO_MODEL,
   compactThreadUnavailable: true,
   compactDisabled: true,
-  resolvedTheme: 'light',
   settings: ORANGEAGENT_SETTINGS,
   keybindings: DEFAULT_RESOLVED_KEYBINDINGS,
   getShortcutContext: shortcutContext,

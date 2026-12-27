@@ -1,25 +1,21 @@
 /** The small parts every panel is made of. */
-import { CheckIcon, XIcon } from 'lucide-react';
-import { type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactElement, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Ask, Button, type ButtonProps, Field, MenuAt, Note } from '@mail/t3chat/parts';
+import { type PointerEvent, type ReactElement, type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 
 import { dismiss, notices } from './notice';
-import { closeMenu, overlay, type MenuEntry } from './overlay';
+import { closeMenu, overlay, type Question } from './overlay';
 import { keep, kept, useStore } from './store';
 
-interface IconButtonProps {
+interface IconButtonProps extends Omit<ButtonProps, 'look' | 'size' | 'pressed' | 'hint' | 'aria-label'> {
   readonly label: string;
-  readonly onClick: (event: MouseEvent<HTMLButtonElement>) => void;
-  readonly children: ReactNode;
+  /** Whether what the button turns on is on; left out, it turns nothing on. */
   readonly active?: boolean;
-  readonly disabled?: boolean;
   readonly danger?: boolean;
 }
 
 /** A button that is only an icon; its label is what a pointer resting on it and a screen reader are told. */
-export const IconButton = ({ label, onClick, children, active = false, disabled = false, danger = false }: IconButtonProps): ReactElement => (
-  <button type="button" className="icon-button" title={label} aria-label={label} aria-pressed={active || undefined} data-danger={danger || undefined} disabled={disabled} onClick={onClick}>
-    {children}
-  </button>
+export const IconButton = ({ label, active, danger = false, ...rest }: IconButtonProps): ReactElement => (
+  <Button look={danger ? 'quiet-danger' : 'quiet'} size="icon" pressed={active} hint={label} aria-label={label} {...rest} />
 );
 
 /** What a panel shows when it has nothing to list. */
@@ -101,102 +97,59 @@ export const useNarrow = (limit: number): readonly [(element: HTMLElement | null
   return [setElement, narrow];
 };
 
-const isItem = (entry: MenuEntry): entry is Exclude<MenuEntry, 'separator' | { readonly heading: string }> => entry !== 'separator' && !('heading' in entry);
+/** The menu that is open, if any. */
+export const MenuHost = (): ReactElement => <MenuAt menu={useStore(overlay, (state) => state.menu)} onClose={closeMenu} />;
 
-/** The menu that is open, if any, kept inside the window. */
-export const MenuHost = (): ReactElement | null => {
-  const menu = useStore(overlay, (state) => state.menu);
-  const element = useRef<HTMLDivElement>(null);
-  const [style, setStyle] = useState<CSSProperties>({ visibility: 'hidden' });
-  useLayoutEffect(() => {
-    if (menu === null || element.current === null) return;
-    const { width, height } = element.current.getBoundingClientRect();
-    const left = Math.max(6, Math.min(window.innerWidth - width - 6, menu.alignRight ? menu.x - width : menu.x));
-    const top = Math.max(6, Math.min(window.innerHeight - height - 6, menu.y));
-    setStyle({ left, top });
-  }, [menu]);
-  useEffect(() => {
-    if (menu === null) return;
-    const close = (event: globalThis.KeyboardEvent): void => {
-      if (event.key === 'Escape') closeMenu();
-    };
-    window.addEventListener('keydown', close);
-    return () => window.removeEventListener('keydown', close);
-  }, [menu]);
-  if (menu === null) return null;
+/** One question, drawn until it has faded: `asked` is null once it is answered. */
+const Asking = ({ question, asked }: { readonly question: Question; readonly asked: Question | null }): ReactElement => {
+  const [value, setValue] = useState(question.value ?? '');
+  const focus = useRef<HTMLElement | null>(null);
+  const first = (element: HTMLElement | null): void => {
+    focus.current = element;
+  };
+  const typed = question.value !== undefined;
+  // One pressed again while it fades is already answered.
+  const answer = (given: string | null): void => asked?.answer(given);
+  const choices = question.choices ?? [];
   return (
-    <div className="menu-backdrop" onPointerDown={closeMenu} onContextMenu={(event) => { event.preventDefault(); closeMenu(); }}>
-      <div ref={element} className="menu" role="menu" style={style} onPointerDown={(event) => event.stopPropagation()}>
-        {menu.entries.map((entry, index) => {
-          if (entry === 'separator') return <div key={index} className="menu-separator" />;
-          if (!isItem(entry)) return <div key={index} className="menu-heading">{entry.heading}</div>;
-          return (
-            <button
-              key={index}
-              type="button"
-              role="menuitem"
-              className="menu-item"
-              data-danger={entry.danger || undefined}
-              disabled={entry.disabled}
-              onClick={() => {
-                closeMenu();
-                entry.onSelect();
-              }}
-            >
-              <span className="menu-check">{entry.checked ? <CheckIcon size={13} /> : null}</span>
-              <span className="menu-label">{entry.label}</span>
-              {entry.hint ? <span className="menu-hint">{entry.hint}</span> : null}
-            </button>
-          );
-        })}
-      </div>
-    </div>
+    <Ask
+      open={asked !== null}
+      title={question.title}
+      body={question.body}
+      focus={focus}
+      // Among several ways to go on, Enter presses the button it is on.
+      onSubmit={() => { if (choices.length === 0) answer(typed ? value : ''); }}
+      onClose={() => answer(null)}
+      actions={(
+        <>
+          <Button onClick={() => answer(null)}>キャンセル</Button>
+          {choices.map((choice, index) => (
+            <Button key={choice.value} ref={index === choices.length - 1 ? first : undefined} look={choice.kind ?? 'outline'} onClick={() => answer(choice.value)}>{choice.label}</Button>
+          ))}
+          {choices.length > 0 ? null : <Button type="submit" ref={typed ? undefined : first} look={question.danger ? 'danger' : 'primary'}>{question.action}</Button>}
+        </>
+      )}
+    >
+      {typed ? <Field ref={first} aria-label={question.title} value={value} placeholder={question.placeholder} onChange={(event) => setValue(event.target.value)} onFocus={(event) => event.target.select()} /> : null}
+    </Ask>
   );
 };
 
 /** The question being asked, if any: a name to type, a yes or no, or a choice. */
 export const QuestionHost = (): ReactElement | null => {
-  const question = useStore(overlay, (state) => state.question);
-  const [value, setValue] = useState('');
-  useEffect(() => setValue(question?.value ?? ''), [question]);
-  if (question === null) return null;
-  const typed = question.value !== undefined;
-  const submit = (): void => question.answer(typed ? value : '');
-  const keys = (event: KeyboardEvent<HTMLDivElement>): void => {
-    if (event.key === 'Escape') question.answer(null);
-    // Among several ways to go on, Enter presses the button it is on.
-    if (event.key === 'Enter' && !event.nativeEvent.isComposing && !question.choices) submit();
-  };
-  return (
-    <div className="dialog-backdrop" onPointerDown={() => question.answer(null)}>
-      <div className="dialog" role="dialog" aria-modal="true" aria-label={question.title} onPointerDown={(event) => event.stopPropagation()} onKeyDown={keys}>
-        <h2>{question.title}</h2>
-        {question.body ? <p>{question.body}</p> : null}
-        {typed ? <input autoFocus className="input" value={value} placeholder={question.placeholder} spellCheck={false} onChange={(event) => setValue(event.target.value)} onFocus={(event) => event.target.select()} /> : null}
-        <div className="dialog-actions">
-          <button type="button" className="button" onClick={() => question.answer(null)}>キャンセル</button>
-          {question.choices ? question.choices.map((choice, index, all) => (
-            <button key={choice.value} type="button" className="button" data-kind={choice.kind} autoFocus={index === all.length - 1} onClick={() => question.answer(choice.value)}>{choice.label}</button>
-          )) : (
-            <button type="button" className="button" data-kind={question.danger ? 'danger' : 'primary'} autoFocus={!typed} onClick={submit}>{question.action}</button>
-          )}
-        </div>
-      </div>
-    </div>
-  );
+  const asked = useStore(overlay, (state) => state.question);
+  const [last, setLast] = useState<{ readonly question: Question; readonly number: number } | null>(null);
+  if (asked !== null && asked !== last?.question) setLast({ question: asked, number: (last?.number ?? 0) + 1 });
+  // Each question is its own, so one asked right after another starts empty and takes the keyboard.
+  return last === null ? null : <Asking key={last.number} question={last.question} asked={asked} />;
 };
 
 /** The messages shown over the screen for a few seconds. */
 export const NoticeHost = (): ReactElement => {
   const shown = useStore(notices, (state) => state);
   return (
-    <div className="notices" role="status" aria-live="polite">
-      {shown.map((notice) => (
-        <div key={notice.id} className="notice" data-kind={notice.kind}>
-          <span>{notice.text}</span>
-          <button type="button" className="icon-button" aria-label="閉じる" onClick={() => dismiss(notice.id)}><XIcon size={13} /></button>
-        </div>
-      ))}
+    <div className="notices" aria-live="polite">
+      {shown.map((notice) => <Note key={notice.id} kind={notice.kind} onClose={() => dismiss(notice.id)}>{notice.text}</Note>)}
     </div>
   );
 };

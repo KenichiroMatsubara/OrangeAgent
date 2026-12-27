@@ -494,10 +494,16 @@ const UNENDED: ReadonlySet<Run['status']> = new Set(['preparing', 'starting', 'r
 
 const OPEN_ITEM: ReadonlySet<TurnItem['status']> = new Set(['running', 'waiting', 'pending']);
 
+/** Closes the questions nobody answered: once the answer that asked them has ended, nothing hears the person's word on them. */
+export const unanswered = (projection: Projection, at: number): DomainEvent[] =>
+  projection.runtimeRequests
+    .filter((request) => request.status === 'pending')
+    .map((request) => requestEvent(projection.thread.id, { ...request, status: 'cancelled', resolvedAt: utc(at) }, at));
+
 /**
  * What ends the answers a conversation still records as being written, which nothing writes once
  * the app was closed: each open item of theirs, and the Run, end as interrupted. So does a
- * subagent left working under an answer that had ended.
+ * subagent left working under an answer that had ended, and a question still waiting is closed.
  */
 export const abandoned = (projection: Projection, at: number): DomainEvent[] =>
   projection.runs.filter((run) => UNENDED.has(run.status)).flatMap((run): DomainEvent[] => [
@@ -508,7 +514,8 @@ export const abandoned = (projection: Projection, at: number): DomainEvent[] =>
   ]).concat(projection.turnItems
     // A subagent outlives the answer that started it, so one may be left working under an answer that ended.
     .filter((item) => item.type === 'subagent' && OPEN_ITEM.has(item.status) && !projection.runs.some((run) => run.id === item.runId && UNENDED.has(run.status)))
-    .map((item) => itemEvent({ ...item, status: 'interrupted', completedAt: utc(at), updatedAt: utc(at) } as TurnItem, at)));
+    .map((item) => itemEvent({ ...item, status: 'interrupted', completedAt: utc(at), updatedAt: utc(at) } as TurnItem, at)))
+    .concat(unanswered(projection, at));
 
 /**
  * Rewinding to an earlier message: the answer it began and every answer after it are rolled

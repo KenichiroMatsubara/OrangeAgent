@@ -2,6 +2,7 @@
  * The change of one file, as chosen in the Git panel: what is staged of it, or what is not yet.
  * Each hunk, and any lines clicked in it, can be staged, unstaged, or thrown away from here.
  */
+import { Badge, Button } from '@mail/t3chat/parts';
 import { type ReactElement, useMemo, useState } from 'react';
 
 import { countLines, hunkPatch, parseDiff, type FileDiff, type Hunk } from './diff';
@@ -99,13 +100,13 @@ export const Review = ({ root, active }: { readonly root: string; readonly activ
         <span className="letter" data-letter={letter}>{letter}</span>
         <span className="file-head-path" title={change.path}><bdi>{change.orig ? `${change.orig} → ` : ''}{change.path}</bdi></span>
         {counts ? <><span className="plus">+{counts.added}</span><span className="minus">−{counts.removed}</span></> : null}
-        <span className="tag" data-tone={staged ? 'add' : 'accent'}>{staged ? 'ステージ済み' : 'まだステージしていない変更'}</span>
+        <Badge tone={staged ? 'add' : 'accent'}>{staged ? 'ステージ済み' : 'まだステージしていない変更'}</Badge>
         <ViewTools />
         {isStaged(change) && isUnstaged(change) ? (
-          <button type="button" className="button" data-size="small" onClick={() => picked.set({ path: change.path, staged: !staged })}>{staged ? 'ステージしていない側を見る' : 'ステージ済みの側を見る'}</button>
+          <Button size="small" onClick={() => picked.set({ path: change.path, staged: !staged })}>{staged ? 'ステージしていない側を見る' : 'ステージ済みの側を見る'}</Button>
         ) : null}
-        {letter === 'D' ? null : <button type="button" className="button" data-size="small" onClick={() => openFile(wholePath(state, change.path))}>ファイルを開く</button>}
-        <button type="button" className="button" data-size="small" onClick={() => void whole(staged ? 'git.unstage' : 'git.stage')}>{staged ? 'ファイルごと外す' : 'ファイルごとステージ'}</button>
+        {letter === 'D' ? null : <Button size="small" onClick={() => openFile(wholePath(state, change.path))}>ファイルを開く</Button>}
+        <Button size="small" onClick={() => void whole(staged ? 'git.unstage' : 'git.stage')}>{staged ? 'ファイルごと外す' : 'ファイルごとステージ'}</Button>
       </div>
       <div className="diff-scroll">
         {diff && isImage(change.path) ? <Pictures root={root} before={before} after={after} version={loaded?.patch.patch ?? ''} /> : null}
