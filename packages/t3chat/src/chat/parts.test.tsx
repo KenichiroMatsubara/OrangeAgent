@@ -22,6 +22,19 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe('the caret', () => {
+  it('leaves an editor with the focus, and stays while the focus is inside it', () => {
+    render(<PartsFrame><div contentEditable="true" suppressContentEditableWarning data-testid="draft">下書き<a href="#top">リンク</a></div><button type="button">外</button></PartsFrame>);
+    const draft = screen.getByTestId('draft');
+    // The event alone, as WebKit has it: jsdom's own focus would move the selection along.
+    document.getSelection()?.collapse(draft.firstChild, 2);
+    fireEvent.focusIn(screen.getByRole('link', { name: 'リンク' }));
+    expect(document.getSelection()?.anchorNode).toBe(draft.firstChild);
+    fireEvent.focusIn(screen.getByRole('button', { name: '外' }));
+    expect(document.getSelection()?.rangeCount).toBe(0);
+  });
+});
+
 describe('a button', () => {
   it('does nothing while disabled, and still says why', async () => {
     const press = vi.fn();

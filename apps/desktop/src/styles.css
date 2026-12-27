@@ -165,9 +165,10 @@ input, textarea, [contenteditable='true'], [data-slot='dialog-popup'] { user-sel
 .remote-meter { height: 4px; border-radius: 2px; background: var(--desk-raised); overflow: hidden; }
 .remote-meter span { display: block; height: 100%; background: var(--desk-accent); }
 .remote-meter span[data-reached] { background: var(--desk-remove); }
-.side { flex: 0 1 auto; min-width: 180px; display: flex; flex-direction: column; min-height: 0; background: var(--desk-panel); border-right: 1px solid var(--desk-border); }
+/* As narrow as the head of the Git panel stays whole: its two tabs and three buttons. */
+.side { flex: 0 1 auto; min-width: 220px; display: flex; flex-direction: column; min-height: 0; background: var(--desk-panel); border-right: 1px solid var(--desk-border); }
 /* The agent keeps its width; in a window too narrow for all three, the panels beside it give way. */
-.center { flex: 1 0 340px; display: flex; flex-direction: column; min-width: 340px; min-height: 0; background: var(--desk-panel); }
+.center { anchor-name: --chat; flex: 1 0 340px; display: flex; flex-direction: column; min-width: 340px; min-height: 0; background: var(--desk-panel); }
 .tools { flex: 0 1 auto; display: flex; flex-direction: column; min-width: 240px; min-height: 0; border-left: 1px solid var(--desk-border); }
 .main { flex: 1; display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--desk-panel); }
 .dock { flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--desk-panel); border-top: 1px solid var(--desk-border); }
@@ -238,9 +239,16 @@ input, textarea, [contenteditable='true'], [data-slot='dialog-popup'] { user-sel
 .section { display: flex; align-items: center; gap: 4px; height: 26px; padding: 0 6px 0 8px; color: var(--desk-muted); font-size: 11px; font-weight: 700; letter-spacing: 0.04em; position: sticky; top: 0; background: var(--desk-panel); z-index: 1; width: 100%; text-align: left; }
 .section > span:first-of-type { flex: 1; }
 .section .row-tools { display: flex; }
+.section > .section-name { flex: 0 1 auto; margin-right: auto; }
+.section-name, .section-place { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.section-place { flex: 0 1 auto; color: var(--desk-faint); font-weight: 400; letter-spacing: 0; }
 
-/* The messages over the screen. Menus, questions, and the finder are the shared parts' own. */
-.notices { position: fixed; right: 14px; bottom: 14px; z-index: 120; display: flex; flex-direction: column; gap: 8px; width: min(420px, 80vw); pointer-events: none; }
+/* The messages over the screen, the app's own and the chat's below them. They stay over the chat: the
+   browser pane is a window above the page, and would hide them anywhere it can be. Menus, questions, and
+   the finder are the shared parts' own. */
+.notices { anchor-name: --notices; position: fixed; position-anchor: --chat; top: calc(var(--desk-bar) + 10px); right: calc(anchor(right, 0px) + 14px); z-index: 120; display: flex; flex-direction: column; gap: 8px; width: min(420px, anchor-size(width, 100vw) - 28px); pointer-events: none; }
+.notices:not(:empty) { padding-bottom: 8px; }
+[data-slot='toast-viewport'] { position-anchor: --chat; top: anchor(--notices bottom, var(--desk-bar)); right: calc(anchor(right, 0px) + 14px); width: min(360px, anchor-size(width, 100vw) - 28px); }
 
 /* The screen before a project is opened. */
 .welcome { position: relative; display: grid; place-items: center; height: 100%; padding: 24px; }

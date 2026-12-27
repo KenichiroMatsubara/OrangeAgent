@@ -32,7 +32,7 @@ import { keep, kept } from './store';
 import { formerMode, loadThread, saveThread, type Children, type ThreadMeta } from './threads';
 import {
   abandoned, addReasoning, addText, answerTurn, emptyProjection, endSubagent, endTool, finishTurn, forkOf, holdTurn, itemEvent, progressSubagent, readSteer, recordUsage, requestEvent, requestInterrupt, rewindTo,
-  runEvent, startSubagent, startTool, startTurn, steerItem, threadEvent, threadOf, UNTITLED, type Change, type Held, type SubagentItem, type Turn, type TurnEnd,
+  runEvent, startSubagent, startTool, startTurn, steerItem, threadEvent, threadOf, unanswered, UNTITLED, type Change, type Held, type SubagentItem, type Turn, type TurnEnd,
 } from './timeline';
 import { callPrompt, EFFORT_CHOICES, MODEL_CHOICES, START_EFFORT, words } from './words';
 
@@ -459,6 +459,7 @@ const create = (meta: ThreadMeta, loaded: Projection, keptChildren: Children = n
     const done = finishTurn(ended, outcome, now());
     apply(done.changes);
     flush();
+    for (const event of unanswered(projection, now())) push(event);
     push(runEvent('run.updated', done.run, now()));
     const anchor = meta.anchors[ended.runId];
     if (anchor) {

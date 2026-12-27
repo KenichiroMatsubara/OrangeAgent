@@ -26,6 +26,7 @@ import { I18nProvider } from '~/i18n/I18nProvider';
 
 import { startLanguage } from './language.ts';
 import type { AreaProps, AskProps, BadgeProps, BadgeTone, ButtonLook, ButtonProps, ButtonSize, CheckProps, FieldProps, MenuEntry, MenuProps, MenuRow, NoteProps, PartsFrameProps, PickProps, PointMenu, SeekProps } from './parts.types.ts';
+import { useCaret } from './caret.ts';
 import { InParts, usePopups } from './popups.ts';
 
 const LOOKS = { outline: 'outline', primary: 'default', danger: 'destructive', 'danger-outline': 'destructive-outline', quiet: 'ghost-muted', 'quiet-danger': 'ghost-destructive' } as const satisfies Record<ButtonLook, string>;
@@ -41,6 +42,7 @@ const hints = TooltipPrimitive.createHandle<Hint>();
 
 export function PartsFrame({ className, children }: PartsFrameProps): ReactElement {
   startLanguage();
+  useCaret();
   const hold = usePopups();
   return (
     <InParts value={true}>

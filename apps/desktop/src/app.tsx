@@ -113,7 +113,7 @@ const Main = ({ root }: { readonly root: string }): ReactElement => {
       {open.length === 0 ? (
         <Empty>
           <span>会話の横に、変更・ファイル・履歴・ページを開けます。</span>
-          <span style={{ display: 'flex', gap: 8 }}>
+          <span style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 8 }}>
             <Button onClick={() => seekFor('files')}>ファイルを開く</Button>
             <Button onClick={openChanges}>変更</Button>
             <Button onClick={openCompare}>ブランチ差分</Button>
@@ -137,7 +137,7 @@ const Main = ({ root }: { readonly root: string }): ReactElement => {
 /** One project. It stays as it was left while another is in front, read again only when it comes back. */
 const Project = ({ root }: { readonly root: string }): ReactElement => {
   const [layout, setLayout] = useState<Layout>(() => ({ ...FIRST_LAYOUT, ...kept<Partial<Layout>>(LAYOUT_KEY, {}) }));
-  const [sideWidth, setSideWidth] = useSize({ key: 'side', initial: 270, min: 180, max: 560 });
+  const [sideWidth, setSideWidth] = useSize({ key: 'side', initial: 270, min: 220, max: 560 });
   const [dockHeight, setDockHeight] = useSize({ key: 'dock', initial: 280, min: 100, max: 900 });
   const [toolsWidth, setToolsWidth] = useSize({ key: 'tools', initial: 640, min: 340, max: 1600 });
   const state = useProject(status, (current) => current) ?? NO_STATUS;

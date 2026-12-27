@@ -9,6 +9,7 @@ import { ArrowLeftIcon, ArrowRightIcon, RotateCwIcon } from 'lucide-react';
 import { type FormEvent, type ReactElement, useEffect, useRef, useState } from 'react';
 
 import { addressOf } from './address';
+import { reached } from './cover';
 import { callWindow, listen, native } from './host';
 import { fail } from './notice';
 import { covered, overlay } from './overlay';
@@ -83,9 +84,9 @@ export const Browser = ({ id, url, active }: BrowserProps): ReactElement => {
     let last = '';
     const follow = (): void => {
       if (place.current === null) return;
-      const bounds = boundsOf(place.current);
+      const bounds = reached(place.current) ? null : boundsOf(place.current);
       const key = JSON.stringify(bounds);
-      if (key === last || bounds.width < 2 || bounds.height < 2) return;
+      if (key === last || (bounds !== null && (bounds.width < 2 || bounds.height < 2))) return;
       last = key;
       void ask(id, 'browser_place', { bounds }).catch(() => undefined);
     };

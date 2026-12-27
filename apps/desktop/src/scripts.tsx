@@ -62,7 +62,7 @@ export const Scripts = ({ root, onRun }: ScriptsProps): ReactElement => {
         {listed.packages.length > 0 && !some ? <Empty>package.json にスクリプトがありません。</Empty> : null}
         {listed.packages.filter((pack) => pack.scripts.length > 0).map((pack) => (
           <div key={pack.dir} role="group" aria-label={pack.name}>
-            <div className="section"><span>{pack.name}</span><span className="row-dim" style={{ flex: 'none' }}>{pack.dir}</span></div>
+            <div className="section"><span className="section-name">{pack.name}</span><span className="section-place" title={pack.dir}>{pack.dir}</span></div>
             {pack.scripts.map((script) => {
               const id = running(pack, script);
               return (

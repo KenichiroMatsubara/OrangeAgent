@@ -214,6 +214,27 @@ describe('a conversation read from the agent\'s lines', () => {
     expect(left.turnItems.find((item) => item.type === 'subagent')).toMatchObject({ status: 'interrupted' });
   });
 
+  it('asks no longer once the answer that asked has ended, and in a conversation the app was closed on while it asked', async () => {
+    const conversation = await agent.startConversation('/project');
+    const ask = async (text: string, id: string): Promise<void> => {
+      await conversation.transport.send(text);
+      played.emit(assistant({ type: 'tool_use', id: `call-${id}`, name: 'Bash', input: { command: 'rm a.txt', description: 'Remove a.txt' } }));
+      played.emit({ type: 'control_request', request_id: id, request: { subtype: 'can_use_tool', tool_name: 'Bash', tool_use_id: `call-${id}`, input: { command: 'rm a.txt' } } });
+    };
+    await ask('ファイルを消して', 'stopped');
+    expect((await read(conversation, conversation.id)).runtimeRequests).toMatchObject([{ id: 'stopped', status: 'pending' }]);
+    await conversation.transport.interrupt();
+    played.emit({ type: 'result', subtype: 'error_during_execution', is_error: true });
+    expect((await read(conversation, conversation.id)).runtimeRequests).toMatchObject([{ id: 'stopped', status: 'cancelled' }]);
+
+    // A question kept as waiting, as the versions before kept it, closes when the conversation is opened.
+    const { abandoned } = await import('./timeline');
+    const kept = await read(conversation, conversation.id);
+    const waiting: Projection = { ...kept, runtimeRequests: kept.runtimeRequests.map((request) => ({ ...request, status: 'pending', resolvedAt: null })) };
+    expect(abandoned(waiting, Date.now())).toMatchObject([{ type: 'runtime-request.updated', payload: { id: 'stopped', status: 'cancelled' } }]);
+    await conversation.rest();
+  });
+
   it('does a task an Account hands it as a conversation of its own, answers with what it cost, and refuses the next once the month’s limit is reached', async () => {
     const remote = await import('./remote');
     const { workspace } = await import('./workspace');
